@@ -1,0 +1,239 @@
+'use client';
+
+/**
+ * ══════════════════════════════════════════════════════════════════════════
+ * THE PURCHASE ENQUIRY — the start of a conversation, not a checkout.
+ *
+ * A native modal <dialog>: the browser traps focus, Escape closes it, and the
+ * page behind is inert. A side panel on wide screens, a full sheet on phones.
+ * It keeps the work's identity (image, number, title) in view throughout.
+ *
+ * Nothing is sold, reserved or held: the copy says so above the button. The
+ * request goes to the same enquiry endpoint as the website's other forms, as
+ * type `gallery-artwork-enquiry` (or `gallery-enquiry` without a work).
+ * ══════════════════════════════════════════════════════════════════════════
+ */
+
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { brand, contact, ENQUIRY_ENDPOINT } from '@/lib/content/brand';
+import { G } from '@/lib/gallery/copy';
+import { catalogueNumber } from '@/lib/gallery/format';
+import { EMAIL_PATTERN } from '@/components/enquiry/enquiry-fields';
+import { firstNameOf } from '@/lib/success/receipt';
+import { Arrow, useG } from '@/components/gallery/primitives';
+
+export interface EnquiryWork {
+  slug: string;
+  number: number;
+  title: string;
+  artist?: string;
+  thumb?: string;
+}
+
+type Status = 'idle' | 'sending' | 'error' | 'success';
+
+export function EnquiryPanel({ open, onClose, work }: { open: boolean; onClose: () => void; work?: EnquiryWork }) {
+  const { tr, locale } = useG();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [shown, setShown] = useState(false);
+  const [status, setStatus] = useState<Status>('idle');
+  const [touched, setTouched] = useState(false);
+  const [form, setForm] = useState({ name: '', email: '', phone: '', message: '' });
+  const ids = useId();
+
+  // Open: showModal, then let the next frame start the transition.
+  useEffect(() => {
+    const d = dialog.current;
+    if (!d) return;
+    if (open && !d.open) {
+      d.showModal();
+      document.documentElement.style.overflow = 'hidden';
+      requestAnimationFrame(() => {
+        setShown(true);
+        heading.current?.focus({ preventScroll: true });
+      });
+    }
+  }, [open]);
+
+  const close = useCallback(() => {
+    const d = dialog.current;
+    setShown(false);
+    const done = () => {
+      d?.close();
+      document.documentElement.style.overflow = '';
+      onClose();
+      // A fresh panel next time, unless the visitor was mid-way through typing.
+      setStatus((s) => (s === 'success' ? 'idle' : s === 'error' ? 'idle' : s));
+      if (status === 'success') setForm({ name: '', email: '', phone: '', message: '' });
+      setTouched(false);
+    };
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) done();
+    else window.setTimeout(done, 300);
+  }, [onClose, status]);
+
+  // Escape: animate out instead of the browser's instant close.
+  useEffect(() => {
+    const d = dialog.current;
+    if (!d) return;
+    const onCancel = (e: Event) => {
+      e.preventDefault();
+      close();
+    };
+    d.addEventListener('cancel', onCancel);
+    return () => d.removeEventListener('cancel', onCancel);
+  }, [close]);
+
+  const nameOk = form.name.trim().length >= 2;
+  const emailOk = EMAIL_PATTERN.test(form.email.trim());
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setTouched(true);
+    if (!nameOk || !emailOk || status === 'sending') return;
+    setStatus('sending');
+    try {
+      const response = await fetch(ENQUIRY_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: work ? 'gallery-artwork-enquiry' : 'gallery-enquiry',
+          gallery: 'Galerie 26',
+          artwork: work ? { slug: work.slug, number: work.number, title: work.title, artist: work.artist ?? null } : null,
+          guest: {
+            name: form.name.trim(),
+            email: form.email.trim(),
+            phone: form.phone.trim() || null,
+            message: form.message.trim() || null,
+            locale,
+          },
+          meta: { source: 'galerie-26', brand: brand.name, page: typeof window !== 'undefined' ? window.location.pathname : null },
+        }),
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      setStatus('success');
+      requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
+    } catch {
+      setStatus('error');
+    }
+  };
+
+  const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const first = firstNameOf(form.name);
+
+  return (
+    <dialog ref={dialog} className="g-panel" data-open={shown} aria-labelledby={`${ids}-h`} onClick={(e) => e.target === dialog.current && close()}>
+      <div className="g-panel-inner">
+        <div className="g-panel-head">
+          <span className="g-label g-label--quiet">Galerie 26</span>
+          <button type="button" className="g-close g-label" onClick={close}>
+            {tr(G.enquiry.close)}
+            <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M1 1l12 12M13 1L1 13" /></svg>
+          </button>
+        </div>
+
+        <div className="g-panel-body">
+          {work && (
+            <div className="g-panel-work">
+              {/* eslint-disable-next-line @next/next/no-img-element -- images are unoptimized site-wide */}
+              {work.thumb ? <img src={work.thumb} alt="" width={72} height={72} /> : <span style={{ width: 72, height: 72, background: 'var(--g-paper-deep)' }} />}
+              <div>
+                <div className="g-label g-label--quiet g-num">{catalogueNumber(work.number)}{work.artist ? ` · ${work.artist}` : ''}</div>
+                <div className="g-caption-title" style={{ marginTop: 6 }}>{work.title}</div>
+              </div>
+            </div>
+          )}
+
+          {status === 'success' ? (
+            <div className="g-success" role="status">
+              <svg className="g-check" viewBox="0 0 56 56" aria-hidden="true">
+                <circle cx="28" cy="28" r="26" />
+                <path d="M18 29l7 7 13-15" />
+              </svg>
+              <h2 ref={heading} tabIndex={-1} id={`${ids}-h`} className="g-title g-panel-title" style={{ outline: 'none' }}>
+                {tr(G.enquiry.successTitle)}{first ? `, ${first}` : ''}.
+              </h2>
+              <p className="g-prose">
+                {work ? <>{tr(G.enquiry.successWork)} <em>{work.title}</em> </> : <>{tr(G.enquiry.successGallery)} </>}
+                {tr(G.enquiry.successArrived)} {tr(G.enquiry.successNext)}
+              </p>
+              <p className="g-small">{tr(G.enquiry.nonBinding)}</p>
+              <div>
+                <button type="button" className="g-link g-label" onClick={close}>
+                  {work ? tr(G.enquiry.done) : tr(G.enquiry.doneGallery)}
+                  <Arrow />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div style={{ display: 'grid', gap: 12 }}>
+                <h2 ref={heading} tabIndex={-1} id={`${ids}-h`} className="g-title g-panel-title" style={{ outline: 'none' }}>
+                  {work ? tr(G.enquiry.titleWork) : tr(G.enquiry.titleGallery)}
+                </h2>
+                <p className="g-prose" style={{ fontSize: '1.06rem' }}>{tr(G.enquiry.lead)}</p>
+              </div>
+
+              <form className="g-form" onSubmit={submit} noValidate>
+                <Field id={`${ids}-name`} label={tr(G.enquiry.name)} invalid={touched && !nameOk} error={tr(G.enquiry.nameError)}>
+                  <input id={`${ids}-name`} name="name" autoComplete="name" value={form.name} onChange={set('name')} aria-invalid={touched && !nameOk} aria-describedby={touched && !nameOk ? `${ids}-name-e` : undefined} />
+                </Field>
+                <Field id={`${ids}-email`} label={tr(G.enquiry.email)} invalid={touched && !emailOk} error={tr(G.enquiry.emailError)}>
+                  <input id={`${ids}-email`} name="email" type="email" inputMode="email" autoComplete="email" value={form.email} onChange={set('email')} aria-invalid={touched && !emailOk} aria-describedby={touched && !emailOk ? `${ids}-email-e` : undefined} />
+                </Field>
+                <Field id={`${ids}-phone`} label={tr(G.enquiry.phone)} optional={tr(G.enquiry.optional)}>
+                  <input id={`${ids}-phone`} name="phone" type="tel" inputMode="tel" autoComplete="tel" value={form.phone} onChange={set('phone')} />
+                </Field>
+                <Field id={`${ids}-message`} label={tr(G.enquiry.message)} optional={tr(G.enquiry.optional)}>
+                  <textarea id={`${ids}-message`} name="message" rows={3} placeholder={tr(G.enquiry.messageHint)} value={form.message} onChange={set('message')} />
+                </Field>
+
+                <p className="g-small">{tr(G.enquiry.nonBinding)}</p>
+
+                {status === 'error' && (
+                  <div className="g-form-error" role="alert">
+                    <span>{tr(G.enquiry.sendError)}</span>
+                    <a className="g-link" href={contact.whatsapp} target="_blank" rel="noopener noreferrer" style={{ justifySelf: 'start' }}>
+                      {tr(G.visit.whatsapp)} <Arrow />
+                    </a>
+                  </div>
+                )}
+
+                <button type="submit" className="g-button g-button--full" disabled={status === 'sending'} aria-busy={status === 'sending'}>
+                  {status === 'sending' ? (
+                    <span className="g-sending">{tr(G.enquiry.sending)} <i aria-hidden="true" /></span>
+                  ) : (
+                    <>
+                      <span>{tr(G.enquiry.submit)}</span>
+                      <Arrow />
+                    </>
+                  )}
+                </button>
+
+                <p className="g-small" style={{ fontSize: 12 }}>
+                  {tr(G.enquiry.privacyLead)}{' '}
+                  <a href="/datenschutz" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline', textUnderlineOffset: 3 }}>{tr(G.enquiry.privacy)}</a>.
+                </p>
+              </form>
+            </>
+          )}
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+function Field({ id, label, optional, invalid = false, error, children }: { id: string; label: string; optional?: string; invalid?: boolean; error?: string; children: React.ReactNode }) {
+  return (
+    <div className="g-field" data-invalid={invalid}>
+      <label htmlFor={id}>
+        <span>{label}</span>
+        {optional && <span>{optional}</span>}
+      </label>
+      {children}
+      <span className="g-field-line" aria-hidden="true" />
+      {invalid && error && <span className="g-field-error" id={`${id}-e`}>{error}</span>}
+    </div>
+  );
+}
