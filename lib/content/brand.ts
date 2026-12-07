@@ -26,10 +26,18 @@ export const brand = {
 } as const;
 
 /**
- * NEEDS CONFIRMATION — the production domain is not yet decided.
- * Used for canonical URLs, sitemap and Open Graph. Change in one place.
+ * The canonical production origin, confirmed by the owners (7 Dec 2026):
+ * https://bolagio-residences.de — without www. The www host must permanently
+ * redirect here (configured at the domain, not in this application).
+ * The single source of truth for canonical URLs, hreflang, sitemap, robots,
+ * structured data, Open Graph, payment return URLs, email links and the
+ * Galerie 26 QR codes. Never use the former placeholder domain bolagio.de —
+ * it is not owned by BoLaGio.
  */
-export const SITE_URL = 'https://bolagio.de';
+export const SITE_URL = 'https://bolagio-residences.de';
+
+/** The bare host of SITE_URL, for visitor-facing text ("book directly on …"). */
+export const SITE_HOST = new URL(SITE_URL).host;
 
 /**
  * Contact channels.

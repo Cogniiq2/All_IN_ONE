@@ -87,7 +87,7 @@ The booking AGB brief: `docs/legal/agb-booking-draft.md`.
 ## 3. Art. 14 information for platform guests — applies today
 
 - **Issue.** Guests who booked through Booking.com or Airbnb never entered
-  data on bolagio.de. BoLaGio receives their data through Beds24.
+  data on the BoLaGio website (bolagio-residences.de). BoLaGio receives their data through Beds24.
   `/datenschutz` §7 now describes this processing. **The guests themselves are
   not yet pointed to it.**
 - **Why it matters.** Art. 14 Abs. 3 GDPR: the information is due at the

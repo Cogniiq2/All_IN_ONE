@@ -14,7 +14,7 @@ is the mechanism for that, and it is deliberately not a coupon programme.
 ## 1. The URL in the QR code
 
 ```
-https://bolagio.de/guest/privileges?property=schulstrasse-i&campaign=residence-privileges
+https://bolagio-residences.de/guest/privileges?property=schulstrasse-i&campaign=residence-privileges
 ```
 
 | parameter | meaning | required |
@@ -285,7 +285,7 @@ only, and the token is single-use and expires in 72 hours.
 The link the email must contain:
 
 ```
-https://bolagio.de/api/guest/privileges/verify?token=<token>
+https://bolagio-residences.de/api/guest/privileges/verify?token=<token>
 ```
 
 ---

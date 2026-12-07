@@ -30,6 +30,7 @@
  */
 
 import type { Localized } from '@/lib/content/apartments';
+import { SITE_HOST } from '@/lib/content/brand';
 
 export type SuccessSceneId =
   | 'booking-confirmed'
@@ -561,8 +562,8 @@ export const SUCCESS_SCENES: Record<SuccessSceneId, SuccessScene> = {
     eyebrow: { de: 'Residence Privileges', en: 'Residence Privileges' },
     title: { de: 'Ihre Vorteile sind hinterlegt.', en: 'Your benefits are on file.' },
     lede: {
-      de: 'Buchen Sie beim nächsten Mal direkt auf bolagio.de mit dieser E-Mail-Adresse — Ihre Konditionen werden automatisch erkannt.',
-      en: 'Next time, book directly on bolagio.de with this email address and your terms will be recognised automatically.',
+      de: `Buchen Sie beim nächsten Mal direkt auf ${SITE_HOST} mit dieser E-Mail-Adresse — Ihre Konditionen werden automatisch erkannt.`,
+      en: `Next time, book directly on ${SITE_HOST} with this email address and your terms will be recognised automatically.`,
     },
     steps: [
       {

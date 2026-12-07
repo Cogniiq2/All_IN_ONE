@@ -90,7 +90,7 @@ Recommended: a dedicated workflow on BoLaGio's own n8n
     "title": "<from the catalogue>",
     "artist": "Milan Marin",
     "displayOrder": 3,
-    "url": "https://bolagio.de/gallery/werke/g26-003",
+    "url": "https://bolagio-residences.de/gallery/werke/g26-003",
     "availability": "available",
     "price": { "display": "on_request", "cents": null, "currency": "EUR", "note": null }
   },

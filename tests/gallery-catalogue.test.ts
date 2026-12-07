@@ -61,7 +61,8 @@ describe('the real catalogue', () => {
 
   it('builds permanent URLs from the canonical domain and the id only', () => {
     expect(artworkUrl('g26-001')).toBe(`${SITE_URL}/gallery/werke/g26-001`);
-    expect(SITE_URL).toBe('https://bolagio.de');
+    // The owners' confirmed canonical origin: no www, never the former placeholder bolagio.de.
+    expect(SITE_URL).toBe('https://bolagio-residences.de');
   });
 });
 

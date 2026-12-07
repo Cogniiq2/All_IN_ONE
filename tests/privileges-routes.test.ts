@@ -12,6 +12,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { SITE_URL } from '@/lib/content/brand';
 
 const h = vi.hoisted(() => ({
   /** Identities the fake database holds, by normalised email. */
@@ -93,7 +94,7 @@ let clientSeq = 0;
  * second one fail for a reason that has nothing to do with what it asserts.
  */
 function post(body: unknown, ip = `198.18.${Math.floor(clientSeq / 250) % 250}.${(clientSeq++ % 250) + 1}`): NextRequest {
-  return new NextRequest('https://bolagio.de/api/guest/privileges/signup', {
+  return new NextRequest(`${SITE_URL}/api/guest/privileges/signup`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip },
     body: JSON.stringify(body),
@@ -244,7 +245,7 @@ describe('signup hygiene', () => {
 
 describe('verification', () => {
   function link(token: string | null, ip = '203.0.113.7'): NextRequest {
-    const url = new URL('https://bolagio.de/api/guest/privileges/verify');
+    const url = new URL(`${SITE_URL}/api/guest/privileges/verify`);
     if (token !== null) url.searchParams.set('token', token);
     return new NextRequest(url, { method: 'GET', headers: { 'cf-connecting-ip': ip } });
   }
@@ -282,13 +283,13 @@ describe('verification', () => {
   });
 
   it('redirects only to its own origin, never to a parameter', async () => {
-    const url = new URL('https://bolagio.de/api/guest/privileges/verify');
+    const url = new URL(`${SITE_URL}/api/guest/privileges/verify`);
     url.searchParams.set('token', 'x'.repeat(43));
     url.searchParams.set('next', 'https://attacker.example/steal');
     url.searchParams.set('redirect', 'https://attacker.example/steal');
     const response = await verify(new NextRequest(url, { method: 'GET', headers: { 'cf-connecting-ip': '203.0.113.200' } }));
     const location = response.headers.get('location') ?? '';
-    expect(location.startsWith('https://bolagio.de/guest/privileges')).toBe(true);
+    expect(location.startsWith(`${SITE_URL}/guest/privileges`)).toBe(true);
     expect(location).not.toContain('attacker.example');
   });
 

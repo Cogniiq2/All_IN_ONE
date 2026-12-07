@@ -34,6 +34,7 @@ import {
   verifyUnsubscribe,
 } from '@/lib/privileges/marketing';
 import { GET as unsubscribeGet, POST as unsubscribePost } from '@/app/api/guest/privileges/unsubscribe/route';
+import { SITE_URL } from '@/lib/content/brand';
 
 const SECRET = 's'.repeat(40);
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -103,8 +104,8 @@ describe('signed unsubscribe links', () => {
   });
 
   it('carry no email address, and come with RFC 8058 one-click headers', async () => {
-    const links = await unsubscribeLinks(ID, 'https://bolagio.de');
-    expect(links.url).toMatch(/^https:\/\/bolagio\.de\/api\/guest\/privileges\/unsubscribe\?id=/);
+    const links = await unsubscribeLinks(ID, SITE_URL);
+    expect(links.url.startsWith(`${SITE_URL}/api/guest/privileges/unsubscribe?id=`)).toBe(true);
     expect(links.url).not.toContain('@');
     expect(links.headers['List-Unsubscribe']).toBe(`<${links.url}>`);
     expect(links.headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
@@ -126,7 +127,7 @@ describe('no marketing before the unsubscribe mechanism exists', () => {
 
 describe('the unsubscribe endpoint', () => {
   function url(params: Record<string, string>) {
-    const u = new URL('https://bolagio.de/api/guest/privileges/unsubscribe');
+    const u = new URL(`${SITE_URL}/api/guest/privileges/unsubscribe`);
     for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
     return u;
   }
@@ -136,7 +137,7 @@ describe('the unsubscribe endpoint', () => {
     const response = await unsubscribeGet(new NextRequest(url({ id: ID, sig }), { headers: { 'cf-connecting-ip': ip() } }));
     expect(response.status).toBe(303);
     const location = response.headers.get('location') ?? '';
-    expect(location.startsWith('https://bolagio.de/guest/privileges/unsubscribe?')).toBe(true);
+    expect(location.startsWith(`${SITE_URL}/guest/privileges/unsubscribe?`)).toBe(true);
     expect(location).toContain(`id=${ID}`);
     expect(h.withdrawals).toHaveLength(0);
   });

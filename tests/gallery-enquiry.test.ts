@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleEnquiry, parseEnquiry, type EnquiryDeps, type EnquiryPayload, type ResolvedArtwork } from '@/lib/gallery/enquiry';
+import { SITE_URL } from '@/lib/content/brand';
 
 const work = (over: Partial<ResolvedArtwork> = {}): ResolvedArtwork => ({
   id: 'g26-003',
   title: 'Server Title',
   artist: 'Milan Marin',
   displayOrder: 3,
-  url: 'https://bolagio.de/gallery/werke/g26-003',
+  url: `${SITE_URL}/gallery/werke/g26-003`,
   availability: 'available',
   price: { display: 'on_request', cents: null, currency: 'EUR', note: null },
   ...over,
@@ -130,7 +131,7 @@ describe('POST /api/gallery/enquiry', () => {
   });
 
   const post = (b: unknown, ip = '203.0.113.7') =>
-    new Request('https://bolagio.de/api/gallery/enquiry', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip, 'x-forwarded-for': ip }, body: JSON.stringify(b) });
+    new Request(`${SITE_URL}/api/gallery/enquiry`, { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip, 'x-forwarded-for': ip }, body: JSON.stringify(b) });
 
   it('answers 503 not_configured without a delivery URL, and 404 for a draft', async () => {
     delete process.env.GALLERY_ENQUIRY_WEBHOOK_URL;

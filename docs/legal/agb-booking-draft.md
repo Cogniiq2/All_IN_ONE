@@ -40,7 +40,7 @@ state and the refund obligations all follow from that answer.
 
 | § | Clause | Intent (balanced) | Flag |
 |---|---|---|---|
-| 1 | Scope; contracting party | BoLaGio GmbH (identity from `lib/legal/company.ts`). Covers direct bookings on bolagio.de. Bookings through a platform are governed by what the guest accepted there | **Counsel:** how these AGB relate to Booking.com and Airbnb bookings |
+| 1 | Scope; contracting party | BoLaGio GmbH (identity from `lib/legal/company.ts`). Covers direct bookings on the BoLaGio website (bolagio-residences.de). Bookings through a platform are governed by what the guest accepted there | **Counsel:** how these AGB relate to Booking.com and Airbnb bookings |
 | 2 | Conclusion of contract | Mirrors the process above. The website presentation is not an offer. The guest's click is the offer; BoLaGio accepts by `[capture / confirmation]` | **Counsel** |
 | 3 | Prices and payment | Total price as shown, including `[VAT, cleaning]`. Payment in full via PayPal at booking. No surcharge for the payment method (§ 270a BGB) | Tax adviser: VAT wording |
 | 4 | Cancellation by the guest; no-show | Incorporates the approved `CANCELLATION_POLICIES` text verbatim. The guest may always show that the loss was lower | **Counsel:** § 309 Nr. 5 BGB |

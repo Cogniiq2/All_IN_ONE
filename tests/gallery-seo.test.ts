@@ -9,6 +9,7 @@ import { metadata as galleryHome } from '@/app/(gallery)/gallery/page';
 import { dynamicParams, generateStaticParams } from '@/app/(gallery)/gallery/werke/[id]/page';
 import { GALLERY } from '@/lib/gallery/content';
 import { gallerySitemapEntries } from '@/lib/gallery/sitemap';
+import { SITE_URL } from '@/lib/content/brand';
 
 describe('gallery SEO — prepared, not activated', () => {
   it('is not indexable until the owners switch it on', () => {
@@ -25,7 +26,7 @@ describe('gallery SEO — prepared, not activated', () => {
 
   it('keeps the accommodation sitemap and robots as they were', () => {
     const urls = sitemap().map((e) => e.url);
-    for (const p of ['', '/apartments', '/mieten', '/book-direct', '/bayreuth-2026', '/about', '/contact', '/faq', '/journal']) expect(urls).toContain(`https://bolagio.de${p}`);
+    for (const p of ['', '/apartments', '/mieten', '/book-direct', '/bayreuth-2026', '/about', '/contact', '/faq', '/journal']) expect(urls).toContain(`${SITE_URL}${p}`);
     const r = robots();
     expect(r.rules).toEqual([{ userAgent: '*', allow: '/', disallow: ['/api/', '/booking/return'] }]);
   });

@@ -34,6 +34,7 @@ vi.mock('@/lib/booking/commands', () => ({
 import { renderMessage, TemplateRenderError } from '@/lib/messaging/render';
 import { prepareGuestMessage } from '@/lib/messaging/deliveries';
 import { createLogger } from '@/lib/booking/logger';
+import { SITE_URL } from '@/lib/content/brand';
 
 const BASE = {
   firstName: 'Ada', reference: 'BLG-AAAAAA', unitName: 'Schulstraße I', checkInDate: '10.03.2027', checkOutDate: '12.03.2027',
@@ -41,7 +42,7 @@ const BASE = {
 };
 const TERMS = {
   contractingParty: 'BoLaGio GmbH, X 1, 95444 Bayreuth', cancellationPolicy: 'Storno-Text', withdrawalNotice: 'Kein Widerrufsrecht',
-  termsUrl: 'https://bolagio.de/agb', privacyUrl: 'https://bolagio.de/datenschutz',
+  termsUrl: `${SITE_URL}/agb`, privacyUrl: `${SITE_URL}/datenschutz`,
 };
 
 beforeEach(() => {

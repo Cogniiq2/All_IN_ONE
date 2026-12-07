@@ -15,8 +15,8 @@ Related: [gallery.md](gallery.md) (architecture) · [gallery-import.md](gallery-
 | Decision | Verdict | Why |
 |---|---|---|
 | **Private staging demonstration (Stage A)** | **GO**, once the staging worker serves this commit (§ 13) | Twenty demonstration works, every screen, viewer, enquiry (test mode), access control, QA below — all verified on a production build. |
-| **Production publication (Stage C)** | **NO-GO** | No real artwork content yet (all twenty records are drafts); enquiry delivery not configured; price/VAT wording not approved; privacy notice additions pending; `bolagio.de` routing to the gallery not verified; indexing/navigation not decided. |
-| **Final QR label printing** | **NO-GO** | Codes are generated and independently decoded (20/20), but the production destinations are not verified (drafts → 404 by design) and no physical print scan test has taken place. 0/20 approved. |
+| **Production publication (Stage C)** | **NO-GO** | No real artwork content yet (all twenty records are drafts); enquiry delivery not configured; price/VAT wording not approved; privacy notice additions pending; bolagio-residences.de does not yet serve the website (GoDaddy parking — see `docs/domain-bolagio-residences.md`); indexing/navigation not decided. |
+| **Final QR label printing** | **NO-GO** | Package v2 (bolagio-residences.de) is generated and independently decoded (40/40 files), but the domain does not serve the website yet (live check 7 Dec 2026: 0/20 — parking page), the works are drafts, and no physical print scan test has taken place. 0/20 approved. **Version 1 (bolagio.de) is withdrawn — never print it.** |
 
 Nothing was merged or deployed to production. No DNS, production secret, Supabase
 object or n8n workflow was changed.
@@ -30,7 +30,7 @@ object or n8n workflow was changed.
 | Pre-exhibition page (staging) | https://bolagio-staging.popovic-lazar0603.workers.dev/gallery |
 | Private demonstration (staging) | https://bolagio-staging.popovic-lazar0603.workers.dev/admin/galerie-vorschau → sign in to BoLaGio Control → forwarded to `/gallery/vorschau` |
 | Demonstration works | `/gallery/vorschau/werke/demo-01` … `/gallery/vorschau/werke/demo-20` (twenty links, same host; all 404 without the preview cookie) |
-| Permanent artwork URLs (production, once published) | `https://bolagio.de/gallery/werke/g26-001` … `g26-020` |
+| Permanent artwork URLs (production, once published) | `https://bolagio-residences.de/gallery/werke/g26-001` … `g26-020` |
 
 The preview cookie is valid for eight hours and only for `/gallery/vorschau`.
 Without it every preview URL is a plain 404 that reveals nothing.
@@ -62,11 +62,11 @@ Status: **Done** (implemented and verified) · **Partial** · **Open** (not impl
 | 6 | Real content (titles, specs, photos, prices) | **Blocker** | Owners must supply and approve (Stage B). |
 | 7 | One typed model | Done | `lib/gallery/schema.ts` (zod); view models shared by real and demo works. |
 | 8 | Permanent URL, sold stays, unknown → 404, drafts private | Done | `dynamicParams=false`; tests; `g26-999` and drafts 404. |
-| 8 | Production route `bolagio.de/gallery/werke/…` | **Unverified / Blocker** | Production is not deployed from here; verify after Stage C deployment. |
+| 8 | Production route `bolagio-residences.de/gallery/werke/…` | **Unverified / Blocker** | Production is not deployed from here; verify after Stage C deployment. |
 | 9–10 | Artwork page and viewer | Done | Browser journey (§ 6): zoom to 600 %, keyboard/drag/wheel pan, focus return, reduced motion. |
 | 11–15 | 20 static QR codes, Model 2, ECC Q, 4-module quiet zone, black on white, deterministic | Done | `--check` reproduces byte-identical files. |
-| 11–15 | SVG + PNG ≥ 1200 px, manifests, verification, README, ZIP | Done | `deliverables/galerie-26-qr-package/` + `.zip` (not under `public/`, never served). |
-| 11–15 | Independent decoding | Done | jsQR and ZBar on PNGs and on Chromium rasterisations (413 px, 945 px, 96 px smoothed). |
+| 11–15 | SVG + PNG ≥ 1200 px, manifests, label data, print specifications, verification, README, ZIP | Done | `deliverables/Galerie-26-QR-Assets-v2/` + `.zip` (not under `public/`, never served). v1 withdrawn. |
+| 11–15 | Independent decoding | Done | jsQR and ZBar on PNGs and on Chromium rasterisations (413 px, 945 px, 104 px smoothed); cross-checked from the ZIP with OpenCV + ZBar. |
 | 11–15 | Six separate states, nothing approved prematurely | Done | 20 generated · 20 decoded · 20 destination configured · **0** production verified · **0** print-scanned · **0** approved. |
 | 11–15 | Physical print scan | **Open / Blocker for printing** | Protocol in § 7; needs printed proofs and phones. |
 | 16 | No label design | Done | Only print rules for whoever designs the label. |
@@ -100,7 +100,7 @@ Status: **Done** (implemented and verified) · **Partial** · **Open** (not impl
 | 3 | VAT / price wording | Tax adviser | Whether sales are by BoLaGio GmbH, commission or on the artist's behalf; standard rate, the reduced rate for works of art (§ 12 (2) Nr. 13 UStG — only for certain sellers) or the margin scheme (§ 25a UStG); the exact price note (PAngV: final price incl. VAT where applicable). Until then: `on_request`. |
 | 4 | Enquiry delivery | Owners | Dedicated n8n workflow + Cloudflare secrets ([gallery-enquiry.md](gallery-enquiry.md)); staging test with a real inbox. |
 | 5 | Privacy notice | Owners / legal | Additions in § 10. |
-| 6 | Production deployment and routing | Owners | Explicit approval; then verify `https://bolagio.de/gallery/werke/g26-0NN` for every published work. |
+| 6 | Production deployment and routing | Owners | Explicit approval; then verify `https://bolagio-residences.de/gallery/werke/g26-0NN` for every published work. |
 | 7 | Physical QR test | Owners / printer | § 7, on the real label stock, after 6. |
 | 8 | Indexing and navigation | Owners | Set `GALLERY.indexable` and apply § 12 — only after real works are published. |
 | 9 | Seller identity on the page | Owners | Who is the contracting party for a sale (BoLaGio GmbH? the artist?) — affects § 3 and the enquiry copy. |
@@ -124,7 +124,7 @@ verified canonical domain · authentic approved content · correct permanent URL
 correct prices/availability · verified enquiry delivery on production · approved
 privacy and pricing configuration · accommodation regression (`npm test`, SEO
 comparison) · SEO configuration decided · no demonstration content (enforced:
-preview 404 on production) · each published `https://bolagio.de/gallery/werke/g26-0NN`
+preview 404 on production) · each published `https://bolagio-residences.de/gallery/werke/g26-0NN`
 answering 200 · QR decode verified (already) · physical scan test (§ 7) · only then
 mark `production_destination_verified` / `physical_print_scan_verified` /
 `approved_for_final_printing` per code.
@@ -250,9 +250,19 @@ requested.
 
 ## 7. QR codes
 
-Package: `deliverables/galerie-26-qr-package/` and `deliverables/galerie-26-qr-package.zip`
-(496 KB) — `svg/`, `png/`, `manifests/` (CSV + JSON with every field of the
-brief), `verification/` (report .md/.json), `README.md` (print rules).
+Package **v2**: `deliverables/Galerie-26-QR-Assets-v2/` and `deliverables/Galerie-26-QR-Assets-v2.zip`
+— `svg/`, `png/`, `manifest.csv/.json` (every field of the brief and every status),
+`label-data.csv/.json` (the label fields), `print-specifications.md`,
+`verification-report.md/.json`, `README.md`. Encodes
+`https://bolagio-residences.de/gallery/werke/g26-NNN` (apex, no www). The longer domain needs QR
+version 5 (45 modules incl. quiet zone): 0.78 mm/module at 35 mm, 0.89 mm at 40 mm — 40 mm preferred.
+
+**Version 1 (`galerie-26-qr-package`, bolagio.de) is withdrawn and invalid** — see
+`deliverables/Galerie-26-QR-Assets-v1-OBSOLETE.md`.
+
+Encoding vs destination are reported separately: `node scripts/gallery/qr.mjs --live` requests each
+permanent URL (read-only GET) and records the answer; a destination counts as verified only on a direct
+200 whose page names its own URL.
 
 Regenerate: `node scripts/gallery/qr.mjs` · prove unchanged: `node scripts/gallery/qr.mjs --check`.
 The import (`--apply`) runs both automatically.
@@ -266,7 +276,7 @@ The import (`--apply`) runs both automatically.
 3. Scan each code with at least one current iPhone (Camera app) and one current
    Android phone (Google Lens / camera), at 20 cm and 50 cm, straight and at ~30°,
    under the gallery's actual lighting (watch for glare on glossy stock).
-4. Each scan must open `https://bolagio.de/gallery/werke/g26-0NN` for **that**
+4. Each scan must open `https://bolagio-residences.de/gallery/werke/g26-0NN` for **that**
    painting — compare the ID on the label, the file name and the opened page.
 5. Record per code (date, phones, result) and set `physical_print_scan_verified`;
    only then `approved_for_final_printing`.
@@ -416,7 +426,7 @@ operator's credentials) — first owner check for Stage A.
   to undo. The QR codes do not change with a rollback (same URLs, same IDs).
 - **Rollback (production, later):** redeploy the previous worker version
   (`npx wrangler rollback --env production` or the Cloudflare dashboard).
-  Printed QR codes keep working whatever is deployed, as long as `bolagio.de/gallery/werke/<id>`
+  Printed QR codes keep working whatever is deployed, as long as `bolagio-residences.de/gallery/werke/<id>`
   is served.
 
 ## 14. Not testable from this environment

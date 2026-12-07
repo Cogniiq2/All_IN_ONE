@@ -7,6 +7,7 @@ import { useI18n } from '@/lib/i18n';
 import { Section, SectionHeader } from '@/components/ui-kit/section';
 import { Reveal } from '@/components/ui-kit/reveal';
 import { CONTROL_HEIGHT } from '@/components/ui-kit/date-field';
+import { SITE_HOST } from '@/lib/content/brand';
 
 /**
  * The guest-facing privileges page.
@@ -49,7 +50,7 @@ const COPY = {
       'Wir haben Ihnen eine E-Mail geschickt. Ein Klick auf den Link darin bestätigt Ihre Adresse — erst dann sind Ihre Vorteile hinterlegt.',
     verifiedTitle: 'Ihre Vorteile sind hinterlegt.',
     verifiedBody:
-      'Buchen Sie beim nächsten Mal direkt auf bolagio.de mit dieser E-Mail-Adresse — Ihre Konditionen werden automatisch erkannt.',
+      `Buchen Sie beim nächsten Mal direkt auf ${SITE_HOST} mit dieser E-Mail-Adresse — Ihre Konditionen werden automatisch erkannt.`,
     invalidTitle: 'Dieser Link ist nicht mehr gültig.',
     invalidBody:
       'Bestätigungslinks laufen nach 72 Stunden ab und lassen sich nur einmal verwenden. Tragen Sie Ihre Adresse einfach noch einmal ein.',
@@ -83,7 +84,7 @@ const COPY = {
       'We have sent you an email. Clicking the link in it confirms your address — only then are your benefits on file.',
     verifiedTitle: 'Your benefits are on file.',
     verifiedBody:
-      'Next time, book directly on bolagio.de with this email address and your terms will be recognised automatically.',
+      `Next time, book directly on ${SITE_HOST} with this email address and your terms will be recognised automatically.`,
     invalidTitle: 'This link is no longer valid.',
     invalidBody:
       'Confirmation links expire after 72 hours and work only once. Simply enter your address again.',

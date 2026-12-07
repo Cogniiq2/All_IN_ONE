@@ -3,8 +3,10 @@
  * ══════════════════════════════════════════════════════════════════════════
  * GALERIE 26 — permanent QR codes: generate, independently verify, package.
  *
- *   node scripts/gallery/qr.mjs                 → deliverables/galerie-26-qr-package/ (+ .zip)
+ *   node scripts/gallery/qr.mjs                 → deliverables/Galerie-26-QR-Assets-v2/ (+ .zip)
  *   node scripts/gallery/qr.mjs --out <dir>     → elsewhere
+ *   node scripts/gallery/qr.mjs --live          → additionally request each permanent URL on the
+ *                                                 live domain and record the answer (read-only GET)
  *   node scripts/gallery/qr.mjs --check         → regenerate in a temp dir and fail if any
  *                                                 SVG/PNG differs from the committed package
  *
@@ -42,7 +44,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const args = process.argv.slice(2);
 const CHECK = args.includes('--check');
 const outArg = args.indexOf('--out');
-const PACKAGE_NAME = 'galerie-26-qr-package';
+const LIVE = args.includes('--live');
+const PACKAGE_NAME = 'Galerie-26-QR-Assets-v2';
+const PACKAGE_VERSION = 2;
 const OUT_PARENT = CHECK ? fs.mkdtempSync(path.join(os.tmpdir(), 'g26-qr-')) : path.resolve(outArg >= 0 ? args[outArg + 1] : path.join(ROOT, 'deliverables'));
 const OUT = path.join(OUT_PARENT, PACKAGE_NAME);
 
@@ -53,6 +57,17 @@ const PRINT_MM = [35, 40];
 const ROUTE = '/gallery/werke/';
 const ID = /^g26-\d{3}$/;
 const FORBIDDEN_HOST = /(workers\.dev|pages\.dev|staging|preview|localhost|127\.0\.0\.1|netlify|vercel)/i;
+/**
+ * The owners' confirmed production host (7 Dec 2026). SITE_URL stays the single source; this is
+ * a tripwire, so a changed SITE_URL can never silently re-target printed codes.
+ * Version 1 of this package encoded `bolagio.de`, a domain BoLaGio does not own — it is
+ * withdrawn and must never be printed (deliverables/Galerie-26-QR-Assets-v1-OBSOLETE.md).
+ */
+const EXPECTED_HOST = 'bolagio-residences.de';
+const INVALID_HOSTS = ['bolagio.de'];
+const isInvalidHost = (h) => INVALID_HOSTS.some((bad) => h === bad || h.endsWith(`.${bad}`));
+/** Any trace of a withdrawn or non-canonical host in a text: the old domain, a www host, a staging host. */
+const FORBIDDEN_TEXT = /(?<![\w-])bolagio\.de\b|\bwww\.|workers\.dev|pages\.dev|localhost|127\.0\.0\.1/i;
 
 function fail(msg) {
   console.error(`✗ ${msg}`);
@@ -67,7 +82,10 @@ function canonicalOrigin() {
   const u = new URL(m[1]);
   if (u.protocol !== 'https:') fail(`SITE_URL is not https: ${m[1]}`);
   if (FORBIDDEN_HOST.test(u.hostname)) fail(`SITE_URL is not a production domain: ${u.hostname}`);
-  if (u.pathname !== '/' || u.search || u.hash) fail(`SITE_URL must be a bare origin: ${m[1]}`);
+  if (u.hostname.startsWith('www.')) fail(`SITE_URL must be the apex domain, without www: ${m[1]}`);
+  if (isInvalidHost(u.hostname)) fail(`SITE_URL names a domain BoLaGio does not own: ${u.hostname}`);
+  if (u.hostname !== EXPECTED_HOST) fail(`SITE_URL host ${u.hostname} is not the confirmed production host ${EXPECTED_HOST} — change EXPECTED_HOST only on the owners' instruction`);
+  if (u.port || u.pathname !== '/' || u.search || u.hash || m[1] !== u.origin) fail(`SITE_URL must be a bare origin: ${m[1]}`);
   return u.origin;
 }
 
@@ -202,7 +220,7 @@ function svgStructure(svg, total) {
   return { wellFormedRoot: svg.includes('<svg xmlns="http://www.w3.org/2000/svg"') && svg.trim().endsWith('</svg>'), onlyRectAndPath: allowed, noDecoration: !forbidden.test(svg), integerCoordinates: coordsInteger, opaqueWhiteBackground: background, black: svg.includes('fill="#000000"') };
 }
 
-async function rasteriseSvgs(items, dir) {
+async function rasteriseSvgs(items, dir, modulesAcross) {
   let chromium;
   try {
     ({ chromium } = require('playwright'));
@@ -220,8 +238,11 @@ async function rasteriseSvgs(items, dir) {
   }
   const page = await browser.newPage({ deviceScaleFactor: 1 });
   const results = {};
-  // 35 mm at 300 dpi ≈ 413 px; 40 mm at 600 dpi ≈ 945 px; 96 px ≈ a poor camera capture (~2.3 px per module).
-  const sizes = [{ key: 'print35mm300dpi', px: 413, smooth: false }, { key: 'print40mm600dpi', px: 945, smooth: false }, { key: 'camera96px', px: 96, smooth: true }];
+  // 35 mm at 300 dpi ≈ 413 px; 40 mm at 600 dpi ≈ 945 px; plus a deliberately poor, smoothed camera-like
+  // capture at 2.3 px per module (96 px for a 41-module symbol, 104 px for 45) — the same stress per module
+  // whatever the symbol version.
+  const cameraPx = Math.round(modulesAcross * 2.3);
+  const sizes = [{ key: 'print35mm300dpi', px: 413, smooth: false }, { key: 'print40mm600dpi', px: 945, smooth: false }, { key: 'cameraPoor', px: cameraPx, smooth: true }];
   for (const it of items) {
     results[it.id] = {};
     const svg = fs.readFileSync(path.join(dir, 'svg', `${it.id}.svg`), 'utf8');
@@ -240,6 +261,39 @@ async function rasteriseSvgs(items, dir) {
   }
   await browser.close();
   return { available: true, sizes, results };
+}
+
+// ── Live destination (read-only GET, never followed) ───────────────────────
+/**
+ * Encoding verification proves what a phone will open; this proves what that address answers today.
+ * A destination counts as verified only when it answers 200 directly (no redirect) with a page that
+ * names its own permanent URL. curl honours the environment's proxy settings; nothing is sent but a GET.
+ */
+function probe(url) {
+  const tmp = path.join(os.tmpdir(), `g26-live-${createHash('sha1').update(url).digest('hex').slice(0, 8)}`);
+  try {
+    const out = execFileSync('curl', ['-sS', '-o', tmp, '--max-time', '20', '-A', 'galerie-26-qr-verification', '-w', '%{http_code} %{redirect_url}', url], { encoding: 'utf8' });
+    const [code, location = ''] = out.trim().split(' ');
+    const body = fs.existsSync(tmp) ? fs.readFileSync(tmp, 'utf8') : '';
+    return { status: Number(code), location: location || null, bodyNamesUrl: body.includes(url), bodyBytes: Buffer.byteLength(body) };
+  } catch (e) {
+    return { status: null, location: null, bodyNamesUrl: false, error: String(e.stderr || e.message).trim().split('\n')[0] };
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+function liveCheck(per, origin) {
+  if (!LIVE) return { performed: false, reason: 'run with --live to request the permanent URLs' };
+  const results = Object.fromEntries(per.map((p) => [p.artwork_id, probe(p.url)]));
+  const host = new URL(origin).host;
+  const wwwProbe = probe(`https://www.${host}${ROUTE}${per[0].artwork_id}?redirect-check=1`);
+  return {
+    performed: true,
+    checkedAt: new Date().toISOString(),
+    results,
+    wwwRedirect: { request: `https://www.${host}${ROUTE}${per[0].artwork_id}?redirect-check=1`, ...wwwProbe, permanentToApexPreservingPathAndQuery: [301, 308].includes(wwwProbe.status) && wwwProbe.location === `${origin}${ROUTE}${per[0].artwork_id}?redirect-check=1` },
+  };
 }
 
 // ── Deterministic ZIP (stored timestamps fixed, sorted entries) ─────────────
@@ -295,7 +349,7 @@ async function main() {
   const artists = artistNames();
 
   fs.rmSync(OUT, { recursive: true, force: true });
-  for (const d of ['svg', 'png', 'manifests', 'verification']) fs.mkdirSync(path.join(OUT, d), { recursive: true });
+  for (const d of ['svg', 'png']) fs.mkdirSync(path.join(OUT, d), { recursive: true });
 
   const items = works.map((w) => {
     const url = `${origin}${ROUTE}${w.id}`;
@@ -309,7 +363,7 @@ async function main() {
 
   // ── Verification ──────────────────────────────────────────────────────────
   const zbar = zbarAvailable();
-  const raster = await rasteriseSvgs(items.map((i) => ({ id: i.w.id })), OUT);
+  const raster = await rasteriseSvgs(items.map((i) => ({ id: i.w.id })), OUT, items[0].q.n + 2 * QUIET);
   const routeFile = fs.existsSync(path.join(ROOT, 'app/(gallery)/gallery/werke/[id]/page.tsx'));
   const nextConfig = fs.readFileSync(path.join(ROOT, 'next.config.js'), 'utf8');
   const redirectTouchesGallery = /source:\s*['"`]\/gallery/.test(nextConfig);
@@ -323,6 +377,9 @@ async function main() {
     const svgCheck = svgStructure(svg, q.n + 2 * QUIET);
     const svgDecodes = raster.available ? raster.results[w.id] : null;
     const svgOk = svgDecodes ? Object.values(svgDecodes).every((r) => r.jsqr === url && (!zbar || r.zbar === url)) : false;
+    // The SVG (print) and PNG (screen/proof) of one id must carry the same destination, byte for byte.
+    const svgDecoded = svgDecodes ? [...new Set(Object.values(svgDecodes).flatMap((r) => [r.jsqr, ...(zbar ? [r.zbar] : [])]))] : [];
+    const svgPngSameDestination = svgDecoded.length === 1 && svgDecoded[0] === jsqr?.text && (!zbar || zb === jsqr?.text);
     const urlChecks = {
       https: u.protocol === 'https:',
       canonicalHost: u.origin === origin,
@@ -330,8 +387,11 @@ async function main() {
       noQuery: u.search === '',
       noFragment: u.hash === '',
       noStagingHost: !FORBIDDEN_HOST.test(u.hostname),
+      apexNotWww: !u.hostname.startsWith('www.'),
+      notWithdrawnDomain: !isInvalidHost(u.hostname),
+      confirmedProductionHost: u.hostname === EXPECTED_HOST,
     };
-    const decodeVerified = jsqr?.text === url && (!zbar || zb === url) && svgOk;
+    const decodeVerified = jsqr?.text === url && (!zbar || zb === url) && svgOk && svgPngSameDestination;
     return {
       artwork_id: w.id,
       display_order: w.displayOrder,
@@ -342,7 +402,7 @@ async function main() {
         png: `png/${w.id}.png`, pngSha256: sha(png.bytes), pngBytes: png.bytes.length, pngPx: png.size, pngPxPerModule: png.scale,
       },
       decode: { pngJsQR: jsqr?.text ?? null, pngZbar: zbar ? zb : 'zbar not installed', svgRasterised: svgDecodes },
-      checks: { ...urlChecks, filenameMatchesId: true, svg: svgCheck, png: geom },
+      checks: { ...urlChecks, svgPngSameDestination, filenameMatchesId: true, svg: svgCheck, png: geom },
       status: {
         generated: true,
         decode_verified: decodeVerified,
@@ -373,6 +433,11 @@ async function main() {
     allDecode: per.every((p) => p.status.decode_verified),
     decodedUrlMatchesAssignedArtwork: decodedMatch && crossCheck,
     noStagingDomains: per.every((p) => p.checks.noStagingHost && p.checks.canonicalHost),
+    noWwwHost: per.every((p) => p.checks.apexNotWww),
+    noWithdrawnDomain: per.every((p) => p.checks.notWithdrawnDomain),
+    confirmedProductionHost: per.every((p) => p.checks.confirmedProductionHost),
+    svgAndPngSameDestination: per.every((p) => p.checks.svgPngSameDestination),
+    fortyAssetsDecodedByTwoDecoders: zbar && raster.available && per.every((p) => p.status.decode_verified),
     noDuplicateDestinations: urls.size === per.length,
     noQueryParameters: per.every((p) => p.checks.noQuery && p.checks.noFragment),
     noRedirectRuleForGalleryRoutes: !redirectTouchesGallery,
@@ -386,6 +451,14 @@ async function main() {
   };
 
   const print = PRINT_MM.map((mm) => ({ printedSizeMm: mm, includesQuietZone: true, modulesAcross: modulesTotal, moduleMm: +(mm / modulesTotal).toFixed(3), codeAreaWithoutQuietZoneMm: +((mm * per[0].qr.modules) / modulesTotal).toFixed(2), suggestedMaxScanDistanceCm: Math.round(mm) }));
+
+  // ── Live destination (separate from encoding) ─────────────────────────────
+  const live = liveCheck(per, origin);
+  for (const p of per) {
+    const r = live.performed ? live.results[p.artwork_id] : null;
+    p.status.production_destination_verified = Boolean(r && r.status === 200 && !r.location && r.bodyNamesUrl);
+    p.live = r;
+  }
 
   // ── Manifests ─────────────────────────────────────────────────────────────
   const manifest = items.map(({ w, url }) => {
@@ -407,7 +480,7 @@ async function main() {
       qr_png_filename: `${w.id}.png`,
       publication_status: w.publication,
       qr_decode_verified: p.status.decode_verified,
-      production_route_verified: false,
+      production_route_verified: p.status.production_destination_verified,
       // Further explicit states, never collapsed into one flag.
       qr_generated: true,
       destination_configured: p.status.destination_configured,
@@ -420,42 +493,119 @@ async function main() {
       qr_png_sha256: p.files.pngSha256,
     };
   });
-  const cols = Object.keys(manifest[0]);
+  // The label data export — exactly the fields a label designer needs, regenerated on every import,
+  // so a corrected title or dimension never has to be retyped. Empty = not yet supplied, never "none".
+  const labels = items.map(({ w, url }) => ({
+    artworkId: w.id,
+    title: w.title ?? '',
+    artist: artists[w.artistId] ?? '',
+    year: w.year ?? '',
+    technique: w.technique?.de ?? '',
+    style: w.style?.de ?? '',
+    heightCm: w.heightCm ?? '',
+    widthCm: w.widthCm ?? '',
+    depthCm: w.depthCm ?? '',
+    permanentUrl: url,
+    qrSvgFilename: `${w.id}.svg`,
+    qrPngFilename: `${w.id}.png`,
+  }));
   // UTF-8 with BOM, semicolon-separated, CRLF: opens correctly (umlauts included) in Excel with German
   // regional settings, LibreOffice and Numbers; Google Sheets detects the separator on import.
-  const csv = '﻿' + [cols.join(';'), ...manifest.map((r) => cols.map((c) => csvCell(r[c])).join(';'))].join('\r\n') + '\r\n';
-  fs.writeFileSync(path.join(OUT, 'manifests', 'artwork-manifest.csv'), csv);
-  fs.writeFileSync(path.join(OUT, 'manifests', 'artwork-manifest.json'), JSON.stringify({ schema: 'galerie-26.qr-manifest.v1', canonicalOrigin: origin, route: `${ROUTE}<artwork_id>`, artworks: manifest }, null, 2) + '\n');
+  const toCsv = (rows) => {
+    const cols = Object.keys(rows[0]);
+    return '﻿' + [cols.join(';'), ...rows.map((r) => cols.map((c) => csvCell(r[c])).join(';'))].join('\r\n') + '\r\n';
+  };
+  const files = {
+    'manifest.csv': toCsv(manifest),
+    'manifest.json': JSON.stringify({ schema: 'galerie-26.qr-manifest.v2', packageVersion: PACKAGE_VERSION, canonicalOrigin: origin, route: `${ROUTE}<artwork_id>`, artworks: manifest }, null, 2) + '\n',
+    'label-data.csv': toCsv(labels),
+    'label-data.json': JSON.stringify({ schema: 'galerie-26.label-data.v1', packageVersion: PACKAGE_VERSION, note: 'German technique/style; empty = not yet supplied. Regenerated by every import.', labels }, null, 2) + '\n',
+  };
 
-  const allPass = Object.values(global).every(Boolean);
+  const notYetVerified = [
+    live.performed
+      ? `production_destination_verified: ${per.filter((p) => p.status.production_destination_verified).length}/20 permanent URLs answered 200 with their own page at ${live.checkedAt}. ${per.find((p) => !p.status.production_destination_verified) ? `Not verified, e.g. ${per.find((p) => !p.status.production_destination_verified).artwork_id}: ${describeLive(per.find((p) => !p.status.production_destination_verified).live)}.` : ''} The twenty artwork pages are also drafts (404 by design) until the real works are imported and published.`
+      : `production_destination_verified: not checked in this run. ${new URL(origin).host} must serve the BoLaGio website and each published work must answer 200 at its permanent URL.`,
+    'physical_print_scan_verified: requires a printed proof at final size, on the final label stock, scanned with current iOS and Android camera apps.',
+    'approved_for_final_printing: only after both of the above.',
+  ];
+
   const report = {
-    schema: 'galerie-26.qr-verification.v1',
+    schema: 'galerie-26.qr-verification.v2',
+    packageVersion: PACKAGE_VERSION,
     verifiedAt: new Date().toISOString(),
     canonicalOrigin: origin,
     canonicalOriginSource: 'lib/content/brand.ts → SITE_URL',
+    supersedes: 'Version 1 (galerie-26-qr-package) — withdrawn: it encoded a domain BoLaGio does not own. Never print it.',
     tooling: { encoder: `qrcode@${require('qrcode/package.json').version}`, decoders: [`jsqr@${require('jsqr/package.json').version}`, zbar ? execFileSync('zbarimg', ['--version'], { encoding: 'utf8' }).trim().replace(/^/, 'zbar ') : 'zbar: not installed', raster.available ? 'chromium (playwright) SVG rasterisation' : 'SVG rasterisation: not available'] },
-    result: allPass ? 'PASS' : 'FAIL',
-    global,
+    result: 'PENDING',
+    global: { ...global, noForbiddenHostInAnyFile: true },
+    encodingVerification: 'What each code contains: decoded from all 40 files by two independent decoders and compared with the assigned URL.',
+    destinationVerification: live.performed ? 'What each address answers on the live domain: see live.' : 'Not performed in this run.',
+    live,
     qr: { model: 2, versions, errorCorrection: ECL, quietZoneModules: QUIET, modules: per[0].qr.modules, modulesWithQuietZone: modulesTotal },
     print,
-    statusSummary: {
+    statusSummary: {},
+    notYetVerified,
+    artworks: per,
+  };
+  const summarise = () => {
+    report.statusSummary = {
       generated: per.filter((p) => p.status.generated).length,
       decode_verified: per.filter((p) => p.status.decode_verified).length,
       destination_configured: per.filter((p) => p.status.destination_configured).length,
-      production_destination_verified: 0,
+      production_destination_verified: per.filter((p) => p.status.production_destination_verified).length,
       physical_print_scan_verified: 0,
       approved_for_final_printing: 0,
-    },
-    notYetVerified: [
-      'production_destination_verified: the twenty artwork pages are drafts (404 by design) and bolagio.de routing to the gallery is not verified from this environment.',
-      'physical_print_scan_verified: requires a printed proof at final size, scanned with current iOS and Android camera apps.',
-      'approved_for_final_printing: only after both of the above, and after the label design is final.',
-    ],
-    artworks: per,
+    };
+    report.result = Object.values(report.global).every(Boolean) ? 'PASS' : 'FAIL';
   };
-  fs.writeFileSync(path.join(OUT, 'verification', 'qr-verification-report.json'), JSON.stringify(report, null, 2) + '\n');
-  fs.writeFileSync(path.join(OUT, 'verification', 'qr-verification-report.md'), reportMd(report));
-  fs.writeFileSync(path.join(OUT, 'README.md'), readme(report));
+  const render = () => {
+    summarise();
+    return {
+      ...files,
+      'verification-report.json': JSON.stringify(report, null, 2) + '\n',
+      'verification-report.md': reportMd(report),
+      'print-specifications.md': printSpecs(report),
+      'README.md': readme(report),
+    };
+  };
+
+  // No file of the active package may name the withdrawn domain, a www host or a staging host —
+  // and every URL anywhere in it must be on the canonical origin.
+  const svgTexts = Object.fromEntries(items.map((i) => [`svg/${i.w.id}.svg`, i.svg]));
+  // Active assets (codes, manifests, label data): no withdrawn domain, no www, no staging host, and every
+  // URL on the canonical origin. Explanatory documents (README, specification, report) may describe the
+  // www redirect rule and record the www check, so for them only the withdrawn domain and staging hosts count.
+  const ACTIVE = /^(svg\/|manifest\.|label-data\.)/;
+  const DOC_FORBIDDEN = /(?<![\w-])bolagio\.de\b|workers\.dev|pages\.dev|localhost|127\.0\.0\.1/i;
+  const scan = (texts) => {
+    const hits = [];
+    for (const [name, raw] of Object.entries(texts)) {
+      const text = raw.replaceAll('xmlns="http://www.w3.org/2000/svg"', ''); // the SVG namespace is a name, not a link
+      if (!ACTIVE.test(name)) {
+        if (DOC_FORBIDDEN.test(text)) hits.push(`${name}: ${text.match(DOC_FORBIDDEN)[0]}`);
+        continue;
+      }
+      if (FORBIDDEN_TEXT.test(text)) hits.push(`${name}: ${text.match(FORBIDDEN_TEXT)[0]}`);
+      for (const m of text.matchAll(/https?:\/\/[^\s"'<>|;)\]`]+/g)) {
+        let host = null;
+        try { host = new URL(m[0]).host; } catch { /* not a URL */ }
+        if (host !== new URL(origin).host) hits.push(`${name}: ${m[0]}`);
+      }
+    }
+    for (const p of per) for (const t of [p.decode.pngJsQR, p.decode.pngZbar, ...Object.values(p.decode.svgRasterised ?? {}).flatMap((r) => [r.jsqr, r.zbar])]) {
+      if (typeof t === 'string' && t !== p.url) hits.push(`${p.artwork_id} decoded: ${t}`);
+    }
+    return hits;
+  };
+  let texts = render();
+  const hits = scan({ ...texts, ...svgTexts });
+  report.global.noForbiddenHostInAnyFile = hits.length === 0;
+  report.forbiddenHostFindings = hits;
+  texts = render();
+  for (const [name, text] of Object.entries(texts)) fs.writeFileSync(path.join(OUT, name), text);
+  const allPass = report.result === 'PASS';
 
   const zip = zipDir(OUT, PACKAGE_NAME);
   fs.writeFileSync(path.join(OUT_PARENT, `${PACKAGE_NAME}.zip`), zip);
@@ -473,7 +623,9 @@ async function main() {
   }
 
   console.log(`${allPass ? '✓' : '✗'} ${per.length} codes · version ${versions.join('/')} · ${modulesTotal} modules incl. quiet zone · ${print.map((p) => `${p.printedSizeMm} mm → ${p.moduleMm} mm/module`).join(' · ')}`);
-  for (const [k, v] of Object.entries(global)) if (!v) console.log(`  ✗ ${k}`);
+  for (const [k, v] of Object.entries(report.global)) if (!v) console.log(`  ✗ ${k}`);
+  for (const h of report.forbiddenHostFindings) console.log(`  ✗ ${h}`);
+  if (live.performed) console.log(`  live: ${report.statusSummary.production_destination_verified}/20 destinations verified · www → apex 301/308: ${live.wwwRedirect.permanentToApexPreservingPathAndQuery ? 'yes' : 'no'}`);
   if (!CHECK) console.log(`→ ${path.relative(ROOT, OUT)}/ and ${path.relative(ROOT, path.join(OUT_PARENT, PACKAGE_NAME + '.zip'))}`);
   if (!allPass) process.exit(1);
 }
@@ -482,21 +634,40 @@ function yes(b) {
   return b ? 'yes' : '**no**';
 }
 
+function describeLive(r) {
+  if (!r) return 'not checked';
+  if (r.status === null) return `no answer (${r.error ?? 'connection failed'})`;
+  if (r.location) return `HTTP ${r.status} → ${r.location}`;
+  return `HTTP ${r.status}${r.status === 200 && !r.bodyNamesUrl ? ', but not the artwork page' : ''}`;
+}
+
 function reportMd(r) {
   const g = r.global;
-  return `# Galerie 26 — QR verification report
+  return `# Galerie 26 — QR verification report (package v${r.packageVersion})
 
 Result: **${r.result}** · verified ${r.verifiedAt}
 
 Canonical origin: \`${r.canonicalOrigin}\` (from ${r.canonicalOriginSource})
 Encoder: ${r.tooling.encoder} · decoders: ${r.tooling.decoders.join(' · ')}
 
+> ${r.supersedes}
+
+## Two different questions
+
+| | Question | Result |
+|---|---|---|
+| **Encoding** | Does each file contain exactly its own permanent URL? | ${r.statusSummary.decode_verified} / 20 codes (all ${r.statusSummary.decode_verified * 2} SVG + PNG files) decoded by two independent decoders and matched |
+| **Destination** | Does that URL, on the live domain, answer with the artwork's page? | ${r.live.performed ? `${r.statusSummary.production_destination_verified} / 20 (checked ${r.live.checkedAt})` : 'not checked in this run'} |
+
+A code can be perfectly encoded and still lead nowhere: encoding is proven here, the destination only
+once the domain serves the website and the work is published.
+
 ## Global checks
 
 | Check | Result |
 |---|---|
 ${Object.entries(g).map(([k, v]) => `| ${k} | ${v ? 'pass' : '**FAIL**'} |`).join('\n')}
-
+${r.forbiddenHostFindings?.length ? `\nForbidden-host findings:\n\n${r.forbiddenHostFindings.map((h) => `- ${h}`).join('\n')}\n` : ''}
 ## Symbol
 
 QR Code Model 2 · version ${r.qr.versions.join('/')} · error correction ${r.qr.errorCorrection} (≈25 % recovery) ·
@@ -513,10 +684,10 @@ the ≈ 0.4–0.5 mm commonly treated as the practical minimum for phone cameras
 
 ## Status per code
 
-| ID | URL | Generated | Decode verified | Destination configured | Production destination verified | Print scan verified | Approved for printing |
+| ID | URL | Decode verified | SVG = PNG | Live answer | Production destination verified | Print scan verified | Approved for printing |
 |---|---|---|---|---|---|---|---|
-${r.artworks.map((a) => `| ${a.artwork_id} | ${a.url} | ${yes(a.status.generated)} | ${yes(a.status.decode_verified)} | ${yes(a.status.destination_configured)} | ${yes(a.status.production_destination_verified)} | ${yes(a.status.physical_print_scan_verified)} | ${yes(a.status.approved_for_final_printing)} |`).join('\n')}
-
+${r.artworks.map((a) => `| ${a.artwork_id} | ${a.url} | ${yes(a.status.decode_verified)} | ${yes(a.checks.svgPngSameDestination)} | ${describeLive(a.live)} | ${yes(a.status.production_destination_verified)} | ${yes(a.status.physical_print_scan_verified)} | ${yes(a.status.approved_for_final_printing)} |`).join('\n')}
+${r.live.performed ? `\nwww host: \`${r.live.wwwRedirect.request}\` → ${describeLive(r.live.wwwRedirect)} · permanent redirect to the apex, path and query kept: ${yes(r.live.wwwRedirect.permanentToApexPreservingPathAndQuery)}\n` : ''}
 ## Not yet verified
 
 ${r.notYetVerified.map((n) => `- ${n}`).join('\n')}
@@ -524,46 +695,97 @@ ${r.notYetVerified.map((n) => `- ${n}`).join('\n')}
 ## How each code was decoded
 
 - PNG → jsQR (pure JavaScript decoder, independent of the encoder)${g.secondDecoderZbar ? '\n- PNG → ZBar (`zbarimg`, a second, unrelated C decoder)' : ''}
-- SVG → rendered by Chromium at 413 px (35 mm @ 300 dpi), 945 px (40 mm @ 600 dpi) and 96 px with smoothing
-  (≈ 2.3 px per module, a deliberately poor camera-like capture) → decoded by jsQR${g.secondDecoderZbar ? ' and ZBar' : ''}
-- Each decoded string compared byte-for-byte with the URL assigned to that ID, and with no other.
+- SVG → rendered by Chromium at 413 px (35 mm @ 300 dpi), 945 px (40 mm @ 600 dpi) and ${Math.round(r.qr.modulesWithQuietZone * 2.3)} px with smoothing
+  (2.3 px per module, a deliberately poor camera-like capture) → decoded by jsQR${g.secondDecoderZbar ? ' and ZBar' : ''}
+- Each decoded string compared byte-for-byte with the URL assigned to that ID, and with no other;
+  the SVG and PNG of each ID must decode to the identical string.
+- Every file of the package (SVG titles, manifests, label data, reports, README) is scanned for the
+  withdrawn domain, a www host and staging hosts; every URL in it must be on the canonical origin.
+`;
+}
+
+function printSpecs(r) {
+  const p35 = r.print[0], p40 = r.print[1];
+  return `# Galerie 26 — print specifications for the wall labels
+
+These are production rules for whoever lays out and prints the labels. They do not change the label
+design. **Nothing may be printed for the exhibition until the README's status table shows
+"approved for final printing" 20 / 20.**
+
+## Label
+
+| | |
+|---|---|
+| Format | 120 × 80 mm, landscape |
+| Stock | matte (uncoated or matte-laminated) — no gloss: glare defeats phone cameras |
+| Colour | the QR code always pure black (K 100 %, #000000) on white; never inverted, never tinted |
+| Content | from \`label-data.csv\` / \`.json\` — title, artist, year, technique, style, dimensions, artwork ID |
+| Price | **none** — prices are never printed on the label (they change; the page behind the code shows them) |
+| ID | print the artwork ID (e.g. G26-001) small on the label, so a proof can be checked against the file name |
+
+## QR code on the label
+
+| | |
+|---|---|
+| Source file | \`svg/g26-NNN.svg\` (vector) — the PNG only for screen proofs |
+| Printed size | ${p35.printedSizeMm}–${p40.printedSizeMm} mm square **including** the white quiet zone, which is part of the file |
+| Module size | ${p35.moduleMm} mm at ${p35.printedSizeMm} mm · ${p40.moduleMm} mm at ${p40.printedSizeMm} mm |
+| Symbol | QR Model 2, version ${r.qr.versions.join('/')}, error correction ${r.qr.errorCorrection}, ${r.qr.modulesWithQuietZone} modules across incl. quiet zone |
+| Scaling | proportional only; raster output nearest-neighbour, never smoothed |
+| Clear space | nothing — no text, rule, frame or label edge — inside the quiet zone |
+| Never | recolour, round the modules, add a logo or text inside, distort, crop the quiet zone |
+| Placement | at a comfortable phone height, not in a recess that shadows it; the label beside its own painting |
+| Scan distance | ≈ ${p35.suggestedMaxScanDistanceCm}–${p40.suggestedMaxScanDistanceCm} cm comfortable maximum (10 : 1 rule) |
+
+Every code encodes exactly \`${r.canonicalOrigin}/gallery/werke/<id>\` — the apex domain, no www, no
+parameter. If a decoded proof shows anything else, stop: it is not from this package.
+
+## Proof and approval (in this order)
+
+1. The domain serves the website and all twenty pages answer at their permanent URLs
+   (README status: production destination verified 20 / 20).
+2. Print proofs on the final stock and printer at the final size.
+3. Check under a loupe: square modules, no bleed, quiet zone intact.
+4. Scan each with a current iPhone (Camera app) and a current Android phone (camera / Google Lens),
+   at 20 cm and 50 cm, straight and at about 30°, under the gallery's actual lighting.
+5. Each scan must open the page of **that** painting — compare the ID on the label, the file name
+   and the opened page.
+6. Record per code (date, phones, result); only then approve for final printing.
+
+## Superseded
+
+${r.supersedes}
 `;
 }
 
 function readme(r) {
-  return `# Galerie 26 — QR code package
+  return `# Galerie 26 — QR code package, version ${r.packageVersion}
 
 Twenty static QR codes, one per permanent artwork ID, each pointing directly at its permanent artwork page:
 
     ${r.canonicalOrigin}/gallery/werke/g26-001  …  ${r.canonicalOrigin}/gallery/werke/g26-020
 
+Canonical domain: **${new URL(r.canonicalOrigin).host}** — the apex, without www.
 No shortener, redirect service, tracking parameter or dynamic-QR provider is involved. The codes never change
 when a title, price, photograph, order or sale status changes — only the page behind the URL does.
 
+> ${r.supersedes}
+
 ## Contents
 
-| Folder | |
+| File | |
 |---|---|
 | \`svg/g26-NNN.svg\` | **Primary print asset.** Vector, black (#000000) on opaque white (#FFFFFF), ${r.qr.quietZoneModules}-module quiet zone included, square modules on an integer grid. Nominal size 40 mm — scale freely, proportionally. |
 | \`png/g26-NNN.png\` | ${r.artworks[0].files.pngPx} × ${r.artworks[0].files.pngPx} px, ${r.artworks[0].files.pngPxPerModule} px per module, pure black/white, no anti-aliasing. For screens and proofs. |
-| \`manifests/artwork-manifest.csv\` | ID → title, artist, specs, URL and file names (UTF-8 with BOM, semicolon-separated). Empty cells mean "not yet supplied", never "none". |
-| \`manifests/artwork-manifest.json\` | The same, machine-readable. |
-| \`verification/qr-verification-report.md / .json\` | Independent decoding results and all checks. |
+| \`manifest.csv\` / \`manifest.json\` | ID → title, artist, specs, URL, file names, hashes and every status (UTF-8 with BOM, semicolon-separated). |
+| \`label-data.csv\` / \`label-data.json\` | The label fields only: artworkId, title, artist, year, technique, style, heightCm, widthCm, depthCm, permanentUrl, qrSvgFilename, qrPngFilename. Regenerated by every import. Empty = not yet supplied. |
+| \`print-specifications.md\` | Label format, QR size, stock, colour, proof and approval steps. |
+| \`verification-report.md\` / \`.json\` | Independent decoding of all ${r.statusSummary.generated * 2} files, every check, the live destination result. |
 
 ## Symbol
 
 QR Code Model 2 · version ${r.qr.versions.join('/')} · error correction level ${r.qr.errorCorrection} · ${r.qr.modulesWithQuietZone} modules across including the quiet zone.
-At 35 mm: ${r.print[0].moduleMm} mm per module · at 40 mm: ${r.print[1].moduleMm} mm per module.
-
-## Rules for the label design
-
-1. Do not recolour, round, distort, add a logo to, or place anything inside the code.
-2. Keep the white quiet zone (it is part of the file). Nothing may intrude into it — no frame, text or edge.
-3. Print dark on light only. Never invert. Matte stock avoids glare.
-4. Scale proportionally; for raster output use nearest-neighbour, never smoothing.
-5. Keep each code beside its own painting: the ID is in the file name and printed nowhere inside the code.
-   Check the label's printed ID against the file name on every proof.
-6. Printed size 35–40 mm including the quiet zone.
+At ${r.print[0].printedSizeMm} mm: ${r.print[0].moduleMm} mm per module · at ${r.print[1].printedSizeMm} mm: ${r.print[1].moduleMm} mm per module.
 
 ## Status — read before printing
 
@@ -577,8 +799,9 @@ ${r.notYetVerified.map((n) => `- ${n}`).join('\n')}
 
 ## Regenerating
 
-\`node scripts/gallery/qr.mjs\` regenerates this package; output is byte-for-byte identical for the same domain and IDs.
+\`node scripts/gallery/qr.mjs\` regenerates this package; the codes are byte-for-byte identical for the same domain and IDs.
 \`node scripts/gallery/qr.mjs --check\` proves the committed codes equal a fresh generation.
+\`node scripts/gallery/qr.mjs --live\` also records what each permanent URL answers on the live domain.
 `;
 }
 

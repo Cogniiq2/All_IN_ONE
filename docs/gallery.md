@@ -38,7 +38,7 @@ components/gallery/                  header, footer, viewer, enquiry panel, avai
 scripts/gallery/qr.mjs               QR generation + independent verification + package
 scripts/gallery/import.ts            content import CLI (dry run by default) + image pipeline
 scripts/gallery/fonts.py             reproducible font subsetting
-deliverables/galerie-26-qr-package/  the QR package (+ .zip) — not served by the website
+deliverables/Galerie-26-QR-Assets-v2/ the QR package v2 (+ .zip) — not served by the website
 content/gallery/                     import templates; originals/ and derivatives/ stay out of git
 ```
 
@@ -49,7 +49,7 @@ route, the QR code, the enquiry, the manifest, the image folder. It never
 depends on title, price, artist, photograph, order, availability or
 exhibition, and is never reused. The permanent URL is
 
-    https://bolagio.de/gallery/werke/g26-001
+    https://bolagio-residences.de/gallery/werke/g26-001
 
 built from `SITE_URL` in `lib/content/brand.ts` (the verified canonical
 origin) and the id — nothing else. Consequences:
@@ -87,12 +87,16 @@ never delivered. Demo works carry ids `demo-NN` (never `g26-`), the artist
 
 ## QR codes
 
-`node scripts/gallery/qr.mjs` → `deliverables/galerie-26-qr-package/` and
-`.zip`. Static, Model 2, version 4, error correction Q, 4-module quiet zone,
-41 modules across (0.85 mm/module at 35 mm, 0.98 mm at 40 mm). Verified with
+`node scripts/gallery/qr.mjs` → `deliverables/Galerie-26-QR-Assets-v2/` and
+`.zip`. Static, Model 2, version 5, error correction Q, 4-module quiet zone,
+45 modules across (0.78 mm/module at 35 mm, 0.89 mm at 40 mm). Verified with
 two independent decoders (jsQR, ZBar) on the PNGs and on Chromium
-rasterisations of the SVGs (print resolution and a deliberately poor 96 px
-capture). `--check` proves the committed codes equal a fresh, deterministic
+rasterisations of the SVGs (print resolution and a deliberately poor
+2.3 px-per-module capture). The generator refuses any SITE_URL that is not
+`https://bolagio-residences.de` exactly (no www, never the withdrawn
+bolagio.de) and fails if any active file names another host. `--live` records
+what each permanent URL answers. Version 1 (bolagio.de) is withdrawn —
+`deliverables/Galerie-26-QR-Assets-v1-OBSOLETE.md`. `--check` proves the committed codes equal a fresh, deterministic
 generation. Status per code is kept in six separate states — see the
 package README; **none is approved for printing yet**.
 
@@ -146,5 +150,5 @@ PNGs and compares every SVG module with a fresh encoding.
 See the handover for the full list with owners. In short: the real works
 (facts, photographs, approval), price presentation and tax treatment per
 work (tax adviser), the enquiry delivery endpoint, privacy-notice additions,
-production routing of bolagio.de, a physical QR print test, and the
+connecting bolagio-residences.de to the website (docs/domain-bolagio-residences.md), a physical QR print test, and the
 indexing/navigation decision.
