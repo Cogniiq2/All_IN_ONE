@@ -113,6 +113,7 @@ export const G = {
   },
   enquiry: {
     titleWork: { de: 'Interesse an diesem Werk?', en: 'Interested in this work?' },
+    titleQuestion: { de: 'Fragen zu diesem Werk?', en: 'A question about this work?' },
     titleGallery: { de: 'Anfrage an die Galerie', en: 'Enquire with the gallery' },
     lead: { de: 'Wir beraten Sie gerne persönlich.', en: 'We are glad to advise you in person.' },
     nonBinding: {

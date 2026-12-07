@@ -252,7 +252,7 @@ export function ArtworkView({ work: w, nav, basePath, preview = false }: Artwork
         open={asking}
         onClose={() => setAsking(false)}
         preview={preview}
-        work={{ id: w.id, order: w.order, title: w.title, artist: w.artist?.name, thumb: w.image?.src }}
+        work={{ id: w.id, order: w.order, title: w.title, artist: w.artist?.name, thumb: w.image?.src, forSale }}
       />
     </>
   );

@@ -278,7 +278,9 @@ The import (`--apply`) runs both automatically.
 1. **Curatorial composition** — panorama works span the wall correctly
    (grid rule); varied formats keep their rhythm; no change otherwise.
 2. **Interaction** — viewer, enquiry and focus handling verified; the duplicate
-   hidden "Über das Werk" heading removed.
+   hidden "Über das Werk" heading removed; the enquiry panel of a sold or
+   not-for-sale work now asks "Fragen zu diesem Werk?" instead of "Interesse an
+   diesem Werk?", matching its button (checked on all twenty demo works).
 3. **Mobile QR experience** — on arrival the purchase bar covered the work's
    number and title; it now appears only after the visitor scrolls past the
    label's own button, and the wall image is capped at 60 % of the screen height,

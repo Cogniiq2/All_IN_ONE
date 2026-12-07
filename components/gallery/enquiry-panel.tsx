@@ -32,6 +32,8 @@ export interface EnquiryWork {
   title: string;
   artist?: string;
   thumb?: string;
+  /** Sold or not for sale: the panel asks for questions, not for interest in buying. */
+  forSale?: boolean;
 }
 
 type Status = 'idle' | 'sending' | 'success' | 'test' | 'duplicate' | 'error' | 'unavailable' | 'rate';
@@ -187,7 +189,7 @@ export function EnquiryPanel({ open, onClose, work, preview = false }: { open: b
             <>
               <div style={{ display: 'grid', gap: 12 }}>
                 <h2 ref={heading} tabIndex={-1} id={`${ids}-h`} className="g-title g-panel-title" style={{ outline: 'none' }}>
-                  {work ? tr(G.enquiry.titleWork) : tr(G.enquiry.titleGallery)}
+                  {work ? tr(work.forSale === false ? G.enquiry.titleQuestion : G.enquiry.titleWork) : tr(G.enquiry.titleGallery)}
                 </h2>
                 <p className="g-prose" style={{ fontSize: '1.06rem' }}>{tr(G.enquiry.lead)}</p>
               </div>
