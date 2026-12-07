@@ -373,7 +373,7 @@ sitemap and switches the gallery to `index, follow`.
 - Start: `87e7442` · Gallery work: `01264d7`, `3eabe61` (+ this documentation
   update) on `claude/bolagio-success-screens`. Not merged; no pull request.
 
-### CI on `3eabe61`
+### CI on `3eabe61` / `00ee010`
 
 | Check | Result | vs. start `87e7442` |
 |---|---|---|
@@ -383,7 +383,7 @@ sitemap and switches the gallery to `index, follow`.
 | Real Postgres | failure: `inside a 120-day horizon it is derived` (cleaning turnover) | **pre-existing** — identical failure on `87e7442` and the six commits before it |
 | End-to-end (Playwright) | 32 passed, 5 failed: G16, G01 (guest booking), F01, F02, F07 (finance) | **pre-existing** — the identical five fail on `87e7442`; no gallery test involved |
 | Workers Builds: bolagio-staging | success (deployed) | same |
-| Workers Builds: bolagio-preview | **failure** | new; the log is only in the Cloudflare dashboard (not reachable from here). The same commit built and deployed on the staging worker, and the bundle builds locally (`npm run cf:build`, `wrangler deploy --dry-run`), so the cause is not established — owners: open the build log in Cloudflare and retry. The gallery's review target is the staging worker. |
+| Workers Builds: bolagio-preview | failure on `3eabe61`, **success on `00ee010`** (same code + docs) | transient Cloudflare build failure; both workers build and deploy the final code |
 
 The pre-existing failures are in booking and finance flows this work does not
 touch; they were not changed or skipped.
