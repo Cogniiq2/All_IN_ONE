@@ -370,9 +370,46 @@ sitemap and switches the gallery to `index, follow`.
 
 ## 13. Commits, CI, staging, rollback
 
-- Start: `87e7442` · Final: the commit carrying this document on
-  `claude/bolagio-success-screens` (hash in the delivery report).
-- CI and staging status: see the delivery report (checked after push).
+- Start: `87e7442` · Gallery work: `01264d7`, `3eabe61` (+ this documentation
+  update) on `claude/bolagio-success-screens`. Not merged; no pull request.
+
+### CI on `3eabe61`
+
+| Check | Result | vs. start `87e7442` |
+|---|---|---|
+| Typecheck, lint, unit tests | success | same |
+| Next build and OpenNext (Cloudflare) build | success | same |
+| Integration — real code against the local stack | success | same |
+| Real Postgres | failure: `inside a 120-day horizon it is derived` (cleaning turnover) | **pre-existing** — identical failure on `87e7442` and the six commits before it |
+| End-to-end (Playwright) | 32 passed, 5 failed: G16, G01 (guest booking), F01, F02, F07 (finance) | **pre-existing** — the identical five fail on `87e7442`; no gallery test involved |
+| Workers Builds: bolagio-staging | success (deployed) | same |
+| Workers Builds: bolagio-preview | **failure** | new; the log is only in the Cloudflare dashboard (not reachable from here). The same commit built and deployed on the staging worker, and the bundle builds locally (`npm run cf:build`, `wrangler deploy --dry-run`), so the cause is not established — owners: open the build log in Cloudflare and retry. The gallery's review target is the staging worker. |
+
+The pre-existing failures are in booking and finance flows this work does not
+touch; they were not changed or skipped.
+
+### Worker size
+
+`wrangler deploy --dry-run`: 12,926 KiB raw / **2,866 KiB gzip**. Like-for-like
+`worker.js`: 2,230 → 2,306 KiB gzip (**+76 KiB** for the gallery); build-only
+code (import, QR libraries) is not in the worker. The rest is pre-existing,
+including ≈ 560 KiB gzip of `next/og` wasm for `/opengraph-image`. **Risk:** on
+the Workers Free plan the limit is 3 MiB gzip — about 200 KiB headroom. Confirm
+the account's plan; on Paid (10 MiB) this is not a concern.
+
+### Staging (`bolagio-staging`, deployed from `3eabe61`, checked without signing in)
+
+| Request | Result |
+|---|---|
+| `/gallery` | 200, new build, `noindex, follow` |
+| `/gallery/vorschau`, `/gallery/vorschau/werke/demo-01`, demo image | 404 (no cookie) |
+| `/gallery/werke/g26-001` (draft), `g26-999` | 404 |
+| `/admin/galerie-vorschau` | 307 → `/admin/login?next=…` |
+| `/`, `/apartments`, `/robots.txt`, `/sitemap.xml` | 200; sitemap 16 URLs, none under `/gallery` |
+| `POST /api/gallery/enquiry` with invalid fields | 422 `invalid` (nothing delivered) |
+
+The signed-in preview on staging was not opened from here (it needs an
+operator's credentials) — first owner check for Stage A.
 - **Rollback (staging):** `git revert <final commit>` on the branch and redeploy,
   or redeploy `87e7442`. The gallery is isolated: reverting removes only gallery
   files, the three dev dependencies and the three sitemap lines; no data migration
