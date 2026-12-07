@@ -14,14 +14,21 @@
  *     write  __CLEAR__ .
  *   • A row may set publication to published/archived only if the merged
  *     record passes publicationProblems(). Otherwise the whole import fails.
- *   • Prices are written in euros ("12500" or "12500,00"); stored as integer
- *     cents. Thousands separators are refused rather than guessed.
+ *   • Prices are written in whole units ("12500" or "12500,00") with a
+ *     `currency` (empty = the configured default, EUR); stored as integer
+ *     cents. Thousands separators are refused rather than guessed. The old
+ *     column name `price_eur` is still read.
+ *   • A record the owners already approved is not changed by accident: a row
+ *     that alters its facts must restate content_review = approved (or send
+ *     it back with pending).
+ *   • Demonstration or example content is refused wherever it appears.
  * ══════════════════════════════════════════════════════════════════════════
  */
 
 import {
   AVAILABILITY,
   CONTENT_REVIEW,
+  CURRENCIES,
   CatalogueSchema,
   PRICE_DISPLAY,
   PUBLICATION,
@@ -44,13 +51,22 @@ export const COLUMNS = [
   'short_description_de', 'short_description_en', 'description_de', 'description_en',
   'process_de', 'process_en', 'context_de', 'context_en', 'interpretation_de', 'interpretation_en',
   'quote_de', 'quote_en', 'quote_source', 'provenance_de', 'provenance_en',
-  'price_eur', 'price_display', 'price_note_de', 'price_note_en', 'availability',
+  'price', 'currency', 'price_display', 'price_note_de', 'price_note_en', 'availability',
   'publication', 'published_at', 'content_review',
   'image_original', 'image_alt_de', 'image_alt_en', 'image_caption_de', 'image_caption_en',
   'detail_images', 'detail_alts_de', 'detail_alts_en',
   'seo_title', 'seo_description', 'notes',
 ] as const;
 export type Column = (typeof COLUMNS)[number];
+/** Former column names, still read: a sheet started from the first template keeps working. */
+export const COLUMN_ALIASES: Record<string, Column> = { price_eur: 'price' };
+const columnOf = (h: string): Column | null => ((COLUMNS as readonly string[]).includes(h) ? (h as Column) : COLUMN_ALIASES[h] ?? null);
+
+/**
+ * Text that only the demonstration catalogue or the fictional example contains. A real record carrying
+ * any of it is refused — demonstration content must never reach the real exhibition.
+ */
+export const DEMO_MARKERS = /demonstrationstext|demonstration text|kein reales werk|no real work|demonstration — kein|\bdemo-\d{2}\b|\/gallery\/vorschau|lorem ipsum|fiktives beispiel|fictional example|nicht importieren|do not import/i;
 export type Row = Partial<Record<Column, string>>;
 
 const TEXT_FIELDS = [
@@ -87,6 +103,10 @@ export interface ImageFacts {
   exists: boolean;
   width?: number;
   height?: number;
+  /** The file cannot be used (wrong format, unreadable, too small) — an error. */
+  error?: string;
+  /** Worth checking before publication (no colour profile, low resolution, CMYK) — warnings. */
+  warnings?: string[];
   /** The record the CLI built (variants, hi-res) — absent in a dry run, where the existing record is kept. */
   record?: Omit<ArtworkImage, 'alt' | 'caption'>;
 }
@@ -124,7 +144,8 @@ export function parseCsv(text: string): Row[] {
   return records.slice(1).map((r) => {
     const row: Row = {};
     header.forEach((h, i) => {
-      if ((COLUMNS as readonly string[]).includes(h)) row[h as Column] = r[i] ?? '';
+      const col = columnOf(h);
+      if (col && !(col !== h && row[col])) row[col] = r[i] ?? '';
     });
     return row;
   });
@@ -136,7 +157,8 @@ export function parseJson(text: string): Row[] {
   return raw.artworks.map((o) => {
     const row: Row = {};
     for (const [k, v] of Object.entries(o as Record<string, unknown>)) {
-      if ((COLUMNS as readonly string[]).includes(k)) row[k as Column] = v === null || v === undefined ? '' : String(v);
+      const col = columnOf(k);
+      if (col && !(col !== k && row[col])) row[col] = v === null || v === undefined ? '' : String(v);
     }
     return row;
   });
@@ -148,12 +170,12 @@ export function unknownColumns(text: string, kind: 'csv' | 'json'): string[] {
     const src = text.replace(/^﻿/, '');
     const header = src.slice(0, src.search(/\r?\n|$/));
     const sep = (header.match(/;/g)?.length ?? 0) >= (header.match(/,/g)?.length ?? 0) ? ';' : ',';
-    return header.split(sep).map((h) => h.replace(/^"|"$/g, '').trim().toLowerCase()).filter((h) => h && !(COLUMNS as readonly string[]).includes(h));
+    return header.split(sep).map((h) => h.replace(/^"|"$/g, '').trim().toLowerCase()).filter((h) => h && !columnOf(h));
   }
   const raw = JSON.parse(text) as { artworks?: Record<string, unknown>[] };
   const keys = new Set<string>();
   for (const a of raw.artworks ?? []) for (const k of Object.keys(a)) keys.add(k);
-  return Array.from(keys).filter((k) => !(COLUMNS as readonly string[]).includes(k));
+  return Array.from(keys).filter((k) => !columnOf(k));
 }
 
 // ── Value conversion ────────────────────────────────────────────────────────
@@ -223,7 +245,15 @@ export function runImport({ catalogue, rows, knownArtists, image, now }: ImportI
     if (!current) return err(n, id, 'artwork_id', `unknown id ${id} — an import never creates or renames permanent ids`);
 
     const before = JSON.stringify(current);
+    const wasApproved = current.contentReview === 'approved';
     const a: Artwork = current;
+
+    // Demonstration or example content, anywhere in the row.
+    for (const [col, value] of Object.entries(row)) {
+      if (col === 'notes' || typeof value !== 'string') continue;
+      const hit = value.match(DEMO_MARKERS);
+      if (hit) err(n, id, col, `looks like demonstration or example content ("${hit[0]}") — only verified facts about the real work may be imported`);
+    }
     const touched: string[] = [];
     const set = <K extends keyof Artwork>(k: K, v: Artwork[K]) => {
       if (JSON.stringify(a[k]) !== JSON.stringify(v)) touched.push(String(k));
@@ -276,11 +306,16 @@ export function runImport({ catalogue, rows, knownArtists, image, now }: ImportI
     }
 
     // Commercial
-    if (isClear(row.price_eur)) set('priceCents', null);
-    else if (has(row.price_eur)) {
-      const c = eurosToCents(row.price_eur);
-      if (c === null) err(n, id, 'price_eur', `invalid price "${row.price_eur}" — write euros without thousands separators, e.g. 12500 or 12500,00`);
+    if (isClear(row.price)) set('priceCents', null);
+    else if (has(row.price)) {
+      const c = eurosToCents(row.price);
+      if (c === null) err(n, id, 'price', `invalid price "${row.price}" — a positive amount without thousands separators or currency sign, e.g. 12500 or 12500,00`);
       else set('priceCents', c);
+    }
+    if (has(row.currency) && !isClear(row.currency)) {
+      const cur = row.currency.trim().toUpperCase();
+      if (!(CURRENCIES as readonly string[]).includes(cur)) err(n, id, 'currency', `currency "${row.currency.trim()}" is not configured — allowed: ${CURRENCIES.join(', ')} (lib/gallery/schema.ts)`);
+      else set('currency', cur as Artwork['currency']);
     }
     const pick = <T extends string>(col: Column, allowed: readonly T[], key: keyof Artwork) => {
       const v = row[col]?.trim();
@@ -308,7 +343,9 @@ export function runImport({ catalogue, rows, knownArtists, image, now }: ImportI
         const other = file.match(/^(g26-\d{3})-/)?.[1];
         err(n, id, 'image_original', other && other !== id ? `image "${file}" belongs to ${other}, not ${id}` : `image name must be ${id}-original.jpg (or .png/.tif), got "${file}"`);
       } else if (!facts.exists) err(n, id, 'image_original', `image file not found: ${file}`);
+      else if (facts.error) err(n, id, 'image_original', `${file}: ${facts.error}`);
       else {
+        for (const w of facts.warnings ?? []) warn(n, id, 'image_original', `${file}: ${w}`);
         const alt = mergeText(a.image?.alt ?? null, row.image_alt_de, row.image_alt_en);
         if (!alt) err(n, id, 'image_alt_de', 'the primary image needs a German alt text (what the photograph shows)');
         else {
@@ -339,6 +376,8 @@ export function runImport({ catalogue, rows, knownArtists, image, now }: ImportI
         }
         const facts = image(id, file);
         if (!facts.exists) return err(n, id, 'detail_images', `detail image not found: ${file}`);
+        if (facts.error) return err(n, id, 'detail_images', `${file}: ${facts.error}`);
+        for (const w of facts.warnings ?? []) warn(n, id, 'detail_images', `${file}: ${w}`);
         if (!altsDe[i]) return err(n, id, 'detail_alts_de', `detail ${file} needs a German alt text (detail_alts_de, same order, separated by |)`);
         const previous = a.details.find((d) => d.original === file);
         const record = facts.record ?? previous ?? null;
@@ -356,6 +395,13 @@ export function runImport({ catalogue, rows, knownArtists, image, now }: ImportI
         if (v.trim().length > max) err(n, id, col, `${col} is ${v.trim().length} characters; at most ${max}`);
         else set(key, v.trim());
       }
+    }
+
+    // An approved record changes its facts only when the row says so.
+    const routine = new Set(['availability', 'priceDisplay', 'publication', 'publishedAt', 'displayOrder', 'contentReview']);
+    const factual = touched.filter((f) => !routine.has(f));
+    if (wasApproved && factual.length > 0 && row.content_review?.trim() !== 'approved' && row.content_review?.trim() !== 'pending') {
+      err(n, id, 'content_review', `${id} is already approved; this row changes ${factual.join(', ')} — write "approved" in content_review to confirm the change (or "pending" to send it back to review)`);
     }
 
     // Publication guard: a record going public must be complete.

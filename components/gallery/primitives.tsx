@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import { useI18n } from '@/lib/i18n';
+import { GALLERY } from '@/lib/gallery/content';
 /** Any bilingual text; English falls back to German where none is given. */
 export type TextLike = { de: string; en?: string };
 
@@ -10,6 +11,56 @@ export function useG() {
   const { locale, setLocale } = useI18n();
   const tr = useCallback((l: TextLike) => (locale === 'en' && l.en ? l.en : l.de), [locale]);
   return { locale, setLocale, tr, de: locale === 'de' };
+}
+
+/**
+ * An artwork photograph at its exact intrinsic size (no layout shift). With AVIF derivatives the
+ * browser picks the smaller AVIF of the same pixels; otherwise — and in browsers without AVIF — the
+ * JPEG. `picture` is laid out as `display: contents`, so the image behaves as a direct child.
+ */
+export function ArtworkImg({
+  image,
+  alt,
+  sizes,
+  className,
+  loading,
+  fetchPriority,
+}: {
+  image: { src: string; srcSet: string; avifSrcSet: string | null; width: number; height: number };
+  alt: string;
+  sizes: string;
+  className?: string;
+  loading?: 'eager' | 'lazy';
+  fetchPriority?: 'high' | 'low' | 'auto';
+}) {
+  // eslint-disable-next-line @next/next/no-img-element -- images are unoptimized site-wide; the exact intrinsic size is set
+  const img = <img className={className} src={image.src} srcSet={image.srcSet} sizes={sizes} width={image.width} height={image.height} alt={alt} loading={loading} fetchPriority={fetchPriority} decoding="async" />;
+  if (!image.avifSrcSet) return img;
+  return (
+    <picture>
+      <source type="image/avif" srcSet={image.avifSrcSet} sizes={sizes} />
+      {img}
+    </picture>
+  );
+}
+
+/**
+ * The gallery's name as a mark: the official logo when configured (lib/gallery/content.ts), else the
+ * typographic wordmark. Rendered inside the existing `.g-wordmark` element, so size and placement
+ * follow it. `decorative` when the surrounding link already carries the accessible name.
+ */
+export function GalleryMark({ decorative = false }: { decorative?: boolean }) {
+  const logo = GALLERY.logo;
+  if (!logo) {
+    return (
+      <>
+        <i>Galerie</i>
+        <b>26</b>
+      </>
+    );
+  }
+  // eslint-disable-next-line @next/next/no-img-element -- a small vector/PNG mark at its intrinsic ratio
+  return <img className="g-logo" src={logo.src} width={logo.width} height={logo.height} alt={decorative ? '' : GALLERY.name} decoding="async" />;
 }
 
 /** The gallery arrow: a hairline shaft and head that move apart on hover (see gallery.css). */

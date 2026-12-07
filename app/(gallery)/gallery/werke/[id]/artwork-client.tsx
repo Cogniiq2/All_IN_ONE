@@ -20,7 +20,7 @@ import type { NeighbourVM, WorkVM } from '@/lib/gallery/view';
 import { G } from '@/lib/gallery/copy';
 import { catalogueNumber, formatDimensions, formatPrice, paragraphs, referenceLabel } from '@/lib/gallery/format';
 import { GalleryHeader } from '@/components/gallery/header';
-import { Arrow, useG, useReveals } from '@/components/gallery/primitives';
+import { Arrow, ArtworkImg, useG, useReveals } from '@/components/gallery/primitives';
 import { AvailabilityMark } from '@/components/gallery/availability';
 import { EnquiryPanel } from '@/components/gallery/enquiry-panel';
 import { Viewer } from '@/components/gallery/viewer';
@@ -61,7 +61,7 @@ export function ArtworkView({ work: w, nav, basePath, preview = false }: Artwork
 
   const forSale = w.availability === 'available' || w.availability === 'reserved';
   const cta = !forSale ? G.artwork.enquireSold : w.availability === 'reserved' ? G.artwork.enquireReserved : G.artwork.enquire;
-  const priceText = w.price.kind === 'price' ? formatPrice(w.price.cents, locale) : null;
+  const priceText = w.price.kind === 'price' ? formatPrice(w.price.cents, locale, w.price.currency) : null;
 
   return (
     <>
@@ -74,18 +74,7 @@ export function ArtworkView({ work: w, nav, basePath, preview = false }: Artwork
             {w.image ? (
               <>
                 <button ref={wallButton} type="button" className="g-wall-button" onClick={() => setViewing(true)} aria-label={`${tr(G.artwork.enlarge)}: ${w.title}`}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- images are unoptimized site-wide; the exact intrinsic size is set */}
-                  <img
-                    className="g-wall-img"
-                    src={w.image.src}
-                    srcSet={w.image.srcSet}
-                    sizes="(max-width: 960px) 92vw, 60vw"
-                    width={w.image.width}
-                    height={w.image.height}
-                    alt={tr(w.image.alt)}
-                    fetchPriority="high"
-                    decoding="async"
-                  />
+                  <ArtworkImg className="g-wall-img" image={w.image} sizes="(max-width: 960px) 92vw, 60vw" alt={tr(w.image.alt)} fetchPriority="high" />
                 </button>
                 <span className="g-wall-hint g-label" aria-hidden="true">
                   {tr(G.artwork.enlarge)}
@@ -195,8 +184,7 @@ export function ArtworkView({ work: w, nav, basePath, preview = false }: Artwork
                 <h2 className="g-label">{tr(G.artwork.details)}</h2>
                 <div className="g-details">
                   {w.details.map((d) => (
-                    // eslint-disable-next-line @next/next/no-img-element -- images are unoptimized site-wide; the exact intrinsic size is set
-                    <img key={d.src} src={d.src} srcSet={d.srcSet} sizes="(max-width: 860px) 92vw, 40vw" width={d.width} height={d.height} alt={tr(d.alt)} loading="lazy" decoding="async" />
+                    <ArtworkImg key={d.src} image={d} sizes="(max-width: 860px) 92vw, 40vw" alt={tr(d.alt)} loading="lazy" />
                   ))}
                 </div>
               </section>

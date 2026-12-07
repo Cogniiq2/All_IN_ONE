@@ -15,6 +15,8 @@ import { priceLine } from '@/lib/gallery/schema';
 export interface ImageVM {
   src: string;
   srcSet: string;
+  /** The same sizes as AVIF — only when every size has one, so the browser never mixes sets. */
+  avifSrcSet: string | null;
   width: number;
   height: number;
   hiRes: string;
@@ -64,6 +66,7 @@ export function imageVM(img: ArtworkImage): ImageVM {
   return {
     src: mid.src,
     srcSet: variants.map((v) => `${v.src} ${v.width}w`).join(', '),
+    avifSrcSet: variants.every((v) => v.avif) ? variants.map((v) => `${v.avif} ${v.width}w`).join(', ') : null,
     width: img.width,
     height: img.height,
     hiRes: img.hiRes,

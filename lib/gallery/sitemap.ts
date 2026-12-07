@@ -1,8 +1,10 @@
 import 'server-only';
 import type { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/content/brand';
-import { artworkUrl, exhibitedArtworks } from '@/lib/gallery/catalogue';
 import { GALLERY } from '@/lib/gallery/content';
+import raw from '@/lib/gallery/data/sitemap-index.json';
+import type { SitemapIndex } from '@/lib/gallery/sitemap-index';
+import { artworkUrl } from '@/lib/gallery/urls';
 
 /**
  * Galerie 26 sitemap entries — prepared, inactive.
@@ -12,10 +14,13 @@ import { GALLERY } from '@/lib/gallery/content';
  * Never drafts, never archived works (their URLs keep answering for printed
  * QR codes but are not promoted), never the preview or its demonstration
  * works — those live under /gallery/vorschau, which this never lists.
+ *
+ * Reads the small sitemap index, not the catalogue: see lib/gallery/sitemap-index.ts.
  */
+const index = raw as SitemapIndex;
 export function gallerySitemapEntries(): MetadataRoute.Sitemap {
   if (!GALLERY.indexable) return [];
-  const works = exhibitedArtworks();
+  const works = index.works;
   if (works.length === 0) return [];
   return [
     { url: `${SITE_URL}/gallery`, changeFrequency: 'weekly', priority: 0.7 },

@@ -20,7 +20,7 @@ import type { Artist } from '@/lib/gallery/content';
 import { G } from '@/lib/gallery/copy';
 import { catalogueNumber, paragraphs } from '@/lib/gallery/format';
 import { GalleryHeader } from '@/components/gallery/header';
-import { Arrow, useG, useReveals } from '@/components/gallery/primitives';
+import { Arrow, ArtworkImg, useG, useReveals } from '@/components/gallery/primitives';
 import { EnquiryPanel } from '@/components/gallery/enquiry-panel';
 import { AvailabilityMark } from '@/components/gallery/availability';
 
@@ -137,18 +137,7 @@ export function GalleryHome({ works, artist, exhibitionTitle: titleText, basePat
                   <Link href={w.href} onClick={remember} className="g-work-link" aria-label={`${catalogueNumber(w.order)} — ${w.title}${w.year ? `, ${w.year}` : ''}`}>
                     <div className="g-work-figure" data-reveal="mask">
                       {w.image ? (
-                        // eslint-disable-next-line @next/next/no-img-element -- images are unoptimized site-wide; the exact intrinsic size is set
-                        <img
-                          className="g-work-img"
-                          src={w.image.src}
-                          srcSet={w.image.srcSet}
-                          sizes="(max-width: 860px) 92vw, 50vw"
-                          width={w.image.width}
-                          height={w.image.height}
-                          alt={tr(w.image.alt)}
-                          loading={i < 2 ? 'eager' : 'lazy'}
-                          decoding="async"
-                        />
+                        <ArtworkImg className="g-work-img" image={w.image} sizes="(max-width: 860px) 92vw, 50vw" alt={tr(w.image.alt)} loading={i < 2 ? 'eager' : 'lazy'} />
                       ) : (
                         <div className="g-work-img" style={{ aspectRatio: String(w.aspect) }} />
                       )}

@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { SITE_URL } from '@/lib/content/brand';
 import { artworkUrl, exhibitedArtworks, findArtist, findPublicArtwork, publicArtworks } from '@/lib/gallery/catalogue';
 import { GALLERY } from '@/lib/gallery/content';
+import { galleryShare, shareImageOf } from '@/lib/gallery/seo';
 import { neighbours, workVM } from '@/lib/gallery/view';
 import { JsonLd } from '@/components/shared/json-ld';
 import { ArtworkView } from '@/app/(gallery)/gallery/werke/[id]/artwork-client';
@@ -26,13 +27,15 @@ export function generateMetadata({ params }: { params: { id: string } }): Metada
   const artist = findArtist(a.artistId);
   const who = artist?.name ?? GALLERY.name;
   const facts = [a.year, a.technique?.de].filter(Boolean).join(', ');
-  const image = a.image?.variants.at(-1);
+  const title = a.seoTitle ?? `${a.title} — ${who}`;
+  const description = a.seoDescription ?? `${who}, „${a.title}“${facts ? ` (${facts})` : ''}. Original in der Galerie 26, Bayreuth.`;
   return {
-    title: a.seoTitle ?? `${a.title} — ${who}`,
-    description: a.seoDescription ?? `${who}, „${a.title}“${facts ? ` (${facts})` : ''}. Original in der Galerie 26, Bayreuth.`,
+    title,
+    description,
     alternates: { canonical: `/gallery/werke/${a.id}` },
     robots: GALLERY.indexable && a.publication === 'published' ? { index: true, follow: true } : { index: false, follow: true },
-    openGraph: image ? { images: [{ url: image.src, alt: a.image!.alt.de }] } : undefined,
+    // The share title carries the gallery name the page <title> gets from the layout template.
+    ...galleryShare({ title: `${title} — Galerie 26, Bayreuth`, description, image: shareImageOf(a.image) }),
   };
 }
 

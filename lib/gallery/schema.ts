@@ -25,12 +25,20 @@ export const PUBLICATION = ['draft', 'published', 'archived'] as const;
 export const AVAILABILITY = ['available', 'reserved', 'sold', 'not_for_sale'] as const;
 export const PRICE_DISPLAY = ['shown', 'on_request', 'hidden'] as const;
 export const CONTENT_REVIEW = ['pending', 'approved'] as const;
+/**
+ * The currencies a work may be priced in (ISO 4217) and the default when a price is given without one.
+ * The gallery sells in Bayreuth to German consumers: euro only. Add a code here only on the owners'
+ * and the tax adviser's instruction — formatting, the enquiry payload and the import follow it.
+ */
+export const CURRENCIES = ['EUR'] as const;
+export const DEFAULT_CURRENCY: (typeof CURRENCIES)[number] = 'EUR';
 
 /** German is the gallery's language; English is optional and falls back to German. */
 export const TextSchema = z.object({ de: z.string().trim().min(1), en: z.string().trim().min(1).optional() }).strict();
 const OptText = TextSchema.nullable().default(null);
 
-export const ImageVariantSchema = z.object({ width: z.number().int().positive(), src: z.string().min(1) }).strict();
+/** One web size of a photograph: a JPEG (every browser) and, when built, an AVIF of the same pixels (4:4:4, sRGB). */
+export const ImageVariantSchema = z.object({ width: z.number().int().positive(), src: z.string().min(1), avif: z.string().min(1).optional() }).strict();
 
 export const ArtworkImageSchema = z
   .object({
@@ -81,7 +89,7 @@ export const ArtworkSchema = z
     provenance: OptText,
 
     priceCents: z.number().int().positive().max(100_000_000).nullable().default(null),
-    currency: z.literal('EUR').default('EUR'),
+    currency: z.enum(CURRENCIES).default(DEFAULT_CURRENCY),
     availability: z.enum(AVAILABILITY),
     priceDisplay: z.enum(PRICE_DISPLAY),
     /** The verified price statement for this work (PAngV), e.g. "inkl. 7 % MwSt." — set with the tax adviser. */
@@ -119,6 +127,7 @@ export type Catalogue = z.infer<typeof CatalogueSchema>;
 export type Publication = (typeof PUBLICATION)[number];
 export type Availability = (typeof AVAILABILITY)[number];
 export type PriceDisplay = (typeof PRICE_DISPLAY)[number];
+export type Currency = (typeof CURRENCIES)[number];
 
 /**
  * What must be true before a record may be published. Returns readable
@@ -154,9 +163,9 @@ export function isExhibited(a: Artwork): boolean {
 }
 
 /** The price line a visitor sees, or why there is none. Never invents a tax statement. */
-export function priceLine(a: Artwork): { kind: 'price'; cents: number; note: Text } | { kind: 'on_request' } | { kind: 'none' } {
+export function priceLine(a: Artwork): { kind: 'price'; cents: number; currency: Currency; note: Text } | { kind: 'on_request' } | { kind: 'none' } {
   if (a.availability === 'sold' || a.availability === 'not_for_sale') return { kind: 'none' };
-  if (a.priceDisplay === 'shown' && a.priceCents !== null && a.priceNote) return { kind: 'price', cents: a.priceCents, note: a.priceNote };
+  if (a.priceDisplay === 'shown' && a.priceCents !== null && a.priceNote) return { kind: 'price', cents: a.priceCents, currency: a.currency, note: a.priceNote };
   if (a.priceDisplay === 'on_request' || a.priceDisplay === 'shown') return { kind: 'on_request' };
   return { kind: 'none' };
 }

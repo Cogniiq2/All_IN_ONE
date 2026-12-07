@@ -1,6 +1,5 @@
 import 'server-only';
 import raw from '@/lib/gallery/data/artworks.json';
-import { SITE_URL } from '@/lib/content/brand';
 import { GALLERY, type Artist } from '@/lib/gallery/content';
 import { CatalogueSchema, isExhibited, isPublic, publicationProblems, type Artwork } from '@/lib/gallery/schema';
 
@@ -23,10 +22,7 @@ for (const a of CATALOGUE.artworks) {
   if (problems.length > 0) throw new Error(`Galerie 26: ${a.id} is ${a.publication} but not publishable: ${problems.join('; ')}`);
 }
 
-/** The permanent URL of a work — what its QR code encodes. Never derived from the title. */
-export function artworkUrl(id: string): string {
-  return `${SITE_URL}/gallery/werke/${id}`;
-}
+export { artworkUrl } from '@/lib/gallery/urls';
 
 export function exhibitedArtworks(): Artwork[] {
   return CATALOGUE.artworks.filter(isExhibited).sort((a, b) => a.displayOrder - b.displayOrder);

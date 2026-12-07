@@ -8,9 +8,18 @@
  * says about a work is believed. The enquiry is never a purchase, payment or
  * reservation, and the payload says so.
  *
- * "Delivered" is reported only when the delivery endpoint answered 2xx.
- * Preview (demonstration) enquiries are validated and then deliberately not
- * delivered, and the visitor is told exactly that.
+ * "Delivered" is reported only when the delivery endpoint explicitly accepted
+ * THIS enquiry: HTTP 2xx with the JSON body {"accepted": true, "id": "<id>"}.
+ * A bare 200 (e.g. an n8n webhook set to "respond immediately", before any
+ * notification exists) is not acceptance. Preview (demonstration) enquiries
+ * are validated and then deliberately not delivered, and the visitor is told
+ * exactly that.
+ *
+ * Idempotency: every enquiry carries a unique `id`. If delivery fails and the
+ * visitor sends the identical enquiry again, the SAME `id` is reused, so the
+ * receiver can drop a repeat it already processed (a timed-out request may
+ * have arrived). `dedupeKey` identifies identical enquiries across server
+ * instances. The website itself never retries automatically.
  *
  * Pure apart from the injected `deliver`, so every path is testable without
  * a network. Isolated from accommodation booking and payments: it shares no
@@ -18,7 +27,7 @@
  * ══════════════════════════════════════════════════════════════════════════
  */
 
-export const ENQUIRY_SCHEMA = 'galerie-26.enquiry.v1';
+export const ENQUIRY_SCHEMA = 'galerie-26.enquiry.v2';
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,63}$/;
 const DUPLICATE_WINDOW_MS = 10 * 60_000;
 
@@ -39,8 +48,12 @@ export interface ResolvedArtwork {
   displayOrder: number;
   url: string;
   availability: 'available' | 'reserved' | 'sold' | 'not_for_sale';
-  price: { display: 'shown' | 'on_request' | 'hidden'; cents: number | null; currency: 'EUR'; note: string | null };
+  price: { display: 'shown' | 'on_request' | 'hidden'; cents: number | null; currency: string; note: string | null };
 }
+
+/** Why a delivery was not accepted — logged (no personal data), never shown to the visitor. */
+export type DeliveryFailure = 'http_status' | 'timeout' | 'network' | 'ack_missing' | 'ack_mismatch';
+export type DeliveryResult = { accepted: true } | { accepted: false; reason: DeliveryFailure; httpStatus?: number };
 
 export type EnquiryOutcome =
   | { status: 'delivered'; reference: string; httpStatus: 200 }
@@ -50,17 +63,21 @@ export type EnquiryOutcome =
   | { status: 'invalid'; fields: string[]; httpStatus: 422 }
   | { status: 'unknown_artwork'; httpStatus: 404 }
   | { status: 'not_configured'; httpStatus: 503 }
-  | { status: 'delivery_failed'; httpStatus: 502 };
+  | { status: 'delivery_failed'; httpStatus: 502; reason: DeliveryFailure; upstreamStatus?: number };
 
 export interface EnquiryDeps {
   resolve: (id: string, preview: boolean) => ResolvedArtwork | null;
-  /** POSTs the payload; true only for a 2xx answer. Absent: delivery is not configured. */
-  deliver: ((payload: EnquiryPayload) => Promise<boolean>) | null;
+  /** POSTs the payload; accepted only on an explicit acknowledgement. Absent: delivery is not configured. */
+  deliver: ((payload: EnquiryPayload) => Promise<DeliveryResult>) | null;
   environment: string;
   now: () => Date;
   newId: () => string;
-  /** Recently delivered enquiries (key → reference, expiry), to refuse sending the same one twice. */
-  seen: Map<string, { reference: string; until: number }>;
+  /**
+   * Recent enquiries by fingerprint: the id they were given, whether the receiver accepted them, and
+   * until when they count as repeats. Accepted → a repeat is answered "duplicate" and not sent again.
+   * Not accepted → a repeat is sent again under the SAME id (idempotency key for the receiver).
+   */
+  seen: Map<string, { reference: string; until: number; accepted: boolean }>;
 }
 
 export interface EnquiryPayload {
@@ -70,6 +87,10 @@ export interface EnquiryPayload {
   intent: 'purchase' | 'interest' | 'question' | 'general';
   receivedAt: string;
   environment: string;
+  /** true everywhere but production: the receiver must not notify the enquirer or treat it as real. */
+  test: boolean;
+  /** Same value for the same enquirer, work and message — lets the receiver drop repeats across server instances. */
+  dedupeKey: string;
   nonBinding: true;
   gallery: 'Galerie 26';
   artwork: ResolvedArtwork | null;
@@ -131,11 +152,13 @@ export async function handleEnquiry(body: Record<string, unknown>, deps: Enquiry
   });
   const key = await fingerprint(input);
   const earlier = deps.seen.get(key);
-  if (earlier) return { status: 'duplicate', reference: earlier.reference, httpStatus: 200 };
+  if (earlier?.accepted) return { status: 'duplicate', reference: earlier.reference, httpStatus: 200 };
 
   if (!deps.deliver) return { status: 'not_configured', httpStatus: 503 };
 
-  const reference = deps.newId();
+  // A resend of an enquiry whose delivery failed keeps its id: if the first attempt did reach the
+  // receiver (e.g. it answered after our timeout), the receiver recognises the repeat by `id`.
+  const reference = earlier?.reference ?? deps.newId();
   const intent: EnquiryPayload['intent'] = !artwork
     ? 'general'
     : artwork.availability === 'available'
@@ -150,19 +173,41 @@ export async function handleEnquiry(body: Record<string, unknown>, deps: Enquiry
     intent,
     receivedAt: deps.now().toISOString(),
     environment: deps.environment,
+    test: deps.environment !== 'production',
+    dedupeKey: key,
     nonBinding: true,
     gallery: 'Galerie 26',
     artwork,
     enquirer: { name: input.name, email: input.email, phone: input.phone, message: input.message, locale: input.locale },
   };
 
-  let ok = false;
+  let result: DeliveryResult;
   try {
-    ok = await deps.deliver(payload);
+    result = await deps.deliver(payload);
   } catch {
-    ok = false;
+    result = { accepted: false, reason: 'network' };
   }
-  if (!ok) return { status: 'delivery_failed', httpStatus: 502 };
-  deps.seen.set(key, { reference, until: now + DUPLICATE_WINDOW_MS });
+  if (!result.accepted) {
+    deps.seen.set(key, { reference, until: now + DUPLICATE_WINDOW_MS, accepted: false });
+    return { status: 'delivery_failed', httpStatus: 502, reason: result.reason, ...(result.httpStatus ? { upstreamStatus: result.httpStatus } : {}) };
+  }
+  deps.seen.set(key, { reference, until: now + DUPLICATE_WINDOW_MS, accepted: true });
   return { status: 'delivered', reference, httpStatus: 200 };
+}
+
+/**
+ * Did the receiver accept THIS enquiry? 2xx and a JSON body {"accepted": true, "id": <the enquiry id>}.
+ * Anything else is not acceptance — the visitor is never told "received" on a guess.
+ */
+export async function readAcknowledgement(res: Response, id: string): Promise<DeliveryResult> {
+  if (!res.ok) return { accepted: false, reason: 'http_status', httpStatus: res.status };
+  let body: unknown;
+  try {
+    body = JSON.parse(await res.text());
+  } catch {
+    return { accepted: false, reason: 'ack_missing', httpStatus: res.status };
+  }
+  if (!body || typeof body !== 'object' || (body as { accepted?: unknown }).accepted !== true) return { accepted: false, reason: 'ack_missing', httpStatus: res.status };
+  if ((body as { id?: unknown }).id !== id) return { accepted: false, reason: 'ack_mismatch', httpStatus: res.status };
+  return { accepted: true };
 }

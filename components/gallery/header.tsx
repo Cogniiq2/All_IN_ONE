@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { G } from '@/lib/gallery/copy';
-import { Arrow, useG } from '@/components/gallery/primitives';
+import { Arrow, GalleryMark, useG } from '@/components/gallery/primitives';
 
 /**
  * One header, two states: the exhibition (sections) and a single work (the
@@ -45,8 +45,7 @@ export function GalleryHeader({ work, basePath = '/gallery' }: { work?: { number
         </Link>
       ) : (
         <Link href={basePath} className="g-wordmark" aria-label="Galerie 26 — Bayreuth">
-          <i>Galerie</i>
-          <b>26</b>
+          <GalleryMark decorative />
         </Link>
       )}
 
@@ -64,8 +63,7 @@ export function GalleryHeader({ work, basePath = '/gallery' }: { work?: { number
       <nav className="g-nav g-label" aria-label="Galerie 26">
         {work ? (
           <Link href={basePath} className="g-wordmark g-nav-section" aria-label="Galerie 26" style={{ fontSize: 17, letterSpacing: 0, textTransform: 'none' }}>
-            <i>Galerie</i>
-            <b>26</b>
+            <GalleryMark decorative />
           </Link>
         ) : (
           <>

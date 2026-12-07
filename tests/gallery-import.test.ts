@@ -81,9 +81,9 @@ describe('runImport', () => {
   });
 
   it('detects invalid dimensions, prices, states and years', () => {
-    const r = run([{ artwork_id: 'g26-001', height_cm: '-1', width_cm: '5000', price_eur: '12.500', publication: 'live', availability: 'gone', price_display: 'yes', year: '3000' }]);
+    const r = run([{ artwork_id: 'g26-001', height_cm: '-1', width_cm: '5000', price: '12.500', publication: 'live', availability: 'gone', price_display: 'yes', year: '3000' }]);
     const e = errors(r).join('\n');
-    for (const f of ['height_cm', 'width_cm', 'price_eur', 'publication', 'availability', 'price_display', 'year']) expect(e).toContain(`:${f}:`);
+    for (const f of ['height_cm', 'width_cm', 'price', 'publication', 'availability', 'price_display', 'year']) expect(e).toContain(`:${f}:`);
   });
 
   it('detects missing images and images that belong to another work', () => {
@@ -111,7 +111,8 @@ describe('runImport', () => {
     expect(kept.year).toBe(2021);
     expect(kept.title).toBe('Ohne Titel (Rot)');
     expect(kept.description).toEqual({ de: 'Text', en: 'Text EN' });
-    const cleared = run([{ artwork_id: 'g26-001', year: CLEAR, description_en: CLEAR }], first).catalogue!.artworks[0];
+    // Clearing facts of an approved record is a change to it: the row restates the approval.
+    const cleared = run([{ artwork_id: 'g26-001', year: CLEAR, description_en: CLEAR, content_review: 'approved' }], first).catalogue!.artworks[0];
     expect(cleared.year).toBeNull();
     expect(cleared.description).toEqual({ de: 'Text' });
   });
@@ -121,7 +122,7 @@ describe('runImport', () => {
   });
 
   it('refuses a shown price without a verified price note', () => {
-    const e = errors(run([{ ...COMPLETE, price_eur: '9800', price_display: 'shown' }])).join();
+    const e = errors(run([{ ...COMPLETE, price: '9800', price_display: 'shown' }])).join();
     expect(e).toMatch(/without a verified priceNote/);
   });
 
@@ -139,6 +140,59 @@ describe('runImport', () => {
     const r = run([{ artwork_id: 'g26-001', title: 'Žuta kuća', description_de: 'Größe „Ä“ — 100 × 80 cm, 4.800 €' }]);
     const w = r.issues.filter((i) => i.level === 'warning').map((i) => i.message).join();
     expect(w.match(/outside the gallery fonts: (.*?) — they/)?.[1]).toBe('Ž ć');
+  });
+
+  it('reads the currency, defaults to EUR, and refuses one that is not configured', () => {
+    const ok = run([{ artwork_id: 'g26-002', price: '4800', currency: 'eur' }]);
+    expect(errors(ok)).toEqual([]);
+    expect(ok.catalogue!.artworks.find((a) => a.id === 'g26-002')).toMatchObject({ priceCents: 480_000, currency: 'EUR' });
+    const noCurrency = run([{ artwork_id: 'g26-002', price: '4800' }]);
+    expect(noCurrency.catalogue!.artworks.find((a) => a.id === 'g26-002')!.currency).toBe('EUR');
+    expect(errors(run([{ artwork_id: 'g26-002', price: '4800', currency: 'USD' }])).join()).toMatch(/currency "USD" is not configured — allowed: EUR/);
+  });
+
+  it('still reads a sheet that uses the former column name price_eur', () => {
+    const rows = parseCsv('artwork_id;price_eur\ng26-002;2900\n');
+    expect(rows).toEqual([{ artwork_id: 'g26-002', price: '2900' }]);
+    expect(unknownColumns('artwork_id;price_eur\ng26-002;2900\n', 'csv')).toEqual([]);
+  });
+
+  it('refuses demonstration or example content in any field', () => {
+    for (const [col, value] of [
+      ['description_de', 'Kurzer Demonstrationstext. Er beschreibt kein reales Werk.'],
+      ['title', 'FIKTIVES BEISPIEL — NICHT IMPORTIEREN'],
+      ['image_alt_de', 'siehe /gallery/vorschau/werke/demo-03'],
+      ['short_description_en', 'Lorem ipsum dolor sit amet'],
+    ] as const) {
+      const r = run([{ artwork_id: 'g26-003', [col]: value }]);
+      expect(r.ok).toBe(false);
+      expect(errors(r).join()).toMatch(/demonstration or example content/);
+    }
+    // Ordinary German wording is not mistaken for it.
+    expect(errors(run([{ artwork_id: 'g26-003', description_de: 'Zum Beispiel zeigt das Bild eine Demonstration von Licht.' }]))).toEqual([]);
+  });
+
+  it('refuses an unusable image file with the reason, and passes image warnings through', () => {
+    const facts = (id: string, file: string): ImageFacts =>
+      file === 'g26-001-original.jpg' ? { exists: true, error: 'the file is HEIF, not JPEG — export it as JPEG, PNG or TIFF' } : image(id, file);
+    const r = runImport({ catalogue: catalogue(), rows: [COMPLETE], knownArtists: ['milan-marin'], image: facts, now: new Date('2026-12-12T13:00:00Z') });
+    expect(errors(r).join()).toMatch(/HEIF, not JPEG/);
+    const warned = (id: string, file: string): ImageFacts => ({ ...image(id, file), warnings: ['no embedded colour profile — treated as sRGB'] });
+    const w = runImport({ catalogue: catalogue(), rows: [COMPLETE], knownArtists: ['milan-marin'], image: warned, now: new Date('2026-12-12T13:00:00Z') });
+    expect(w.ok).toBe(true);
+    expect(w.issues.some((i) => i.level === 'warning' && /colour profile/.test(i.message))).toBe(true);
+  });
+
+  it('does not change an approved record by accident', () => {
+    const first = run([COMPLETE]);
+    const approved = first.catalogue!;
+    // A later sheet changes the title without restating the approval → refused.
+    const sloppy = run([{ artwork_id: 'g26-001', title: 'Neuer Titel' }], approved);
+    expect(sloppy.ok).toBe(false);
+    expect(errors(sloppy).join()).toMatch(/already approved; this row changes title — write "approved"/);
+    // Restating the approval confirms it; routine changes (sold, hidden price) need no restatement.
+    expect(run([{ artwork_id: 'g26-001', title: 'Neuer Titel', content_review: 'approved' }], approved).ok).toBe(true);
+    expect(run([{ artwork_id: 'g26-001', availability: 'sold', price_display: 'hidden' }], approved).ok).toBe(true);
   });
 
   it('accepts an empty import without changing anything', () => {

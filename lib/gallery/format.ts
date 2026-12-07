@@ -17,10 +17,10 @@ export function formatDimensions(d: { heightCm: number; widthCm: number; depthCm
   return `${parts.join(' × ')} cm`;
 }
 
-/** "4.800 €" / "€4,800" from integer cents — whole euros unless cents are set. */
-export function formatPrice(cents: number, locale: Locale): string {
+/** "4.800 €" / "€4,800" from integer cents — whole units unless cents are set. */
+export function formatPrice(cents: number, locale: Locale, currency = 'EUR'): string {
   const whole = cents % 100 === 0;
-  return new Intl.NumberFormat(locale === 'de' ? 'de-DE' : 'en-GB', { style: 'currency', currency: 'EUR', minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(cents / 100);
+  return new Intl.NumberFormat(locale === 'de' ? 'de-DE' : 'en-GB', { style: 'currency', currency, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(cents / 100);
 }
 
 export function paragraphs(text: string): string[] {

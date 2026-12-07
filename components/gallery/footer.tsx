@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { G } from '@/lib/gallery/copy';
-import { useG } from '@/components/gallery/primitives';
+import { GalleryMark, useG } from '@/components/gallery/primitives';
 
 export function GalleryFooter({ operator }: { operator: string }) {
   const { tr } = useG();
@@ -11,8 +11,7 @@ export function GalleryFooter({ operator }: { operator: string }) {
       <footer className="g-footer g-frame g-small">
         <span>
           <span className="g-wordmark" style={{ fontSize: 15, color: 'var(--g-ink)' }}>
-            <i>Galerie</i>
-            <b>26</b>
+            <GalleryMark />
           </span>
           <span> · Bayreuth · {tr(G.visit.operator)} {operator}</span>
         </span>

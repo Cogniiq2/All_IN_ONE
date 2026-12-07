@@ -8,3 +8,5 @@ derivatives/
 # until the owners decide otherwise. The templates are committed.
 import/artworks.csv
 import/artworks.json
+# Catalogue backups written by every --apply (git history is the primary rollback).
+backups/

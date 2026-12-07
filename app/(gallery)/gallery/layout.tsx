@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import { I18nProvider } from '@/lib/i18n';
 import { GALLERY } from '@/lib/gallery/content';
+import { galleryShare } from '@/lib/gallery/seo';
 import { GalleryFooter } from '@/components/gallery/footer';
 import './gallery.css';
 
@@ -50,13 +51,7 @@ export const metadata: Metadata = {
   // Not indexed until the owners approve the launch (lib/gallery/content.ts).
   robots: GALLERY.indexable ? { index: true, follow: true } : { index: false, follow: true },
   alternates: { canonical: '/gallery' },
-  openGraph: {
-    type: 'website',
-    locale: 'de_DE',
-    siteName: 'Galerie 26 — Bayreuth',
-    title: 'Galerie 26 — Bayreuth',
-    description: 'Originale in Bayreuth. Aktuelle Ausstellung: Malerei von Milan Marin.',
-  },
+  ...galleryShare({ title: 'Galerie 26 — Bayreuth', description: 'Originale in Bayreuth. Aktuelle Ausstellung: Malerei von Milan Marin.', image: null }),
 };
 
 export const viewport: Viewport = {

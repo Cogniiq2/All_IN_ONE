@@ -1,110 +1,349 @@
-# Galerie 26 — purchase enquiries
+# Galerie 26 — enquiry delivery contract (`galerie-26.enquiry.v2`)
 
-## What exists
+The website side is complete and tested. The receiving workflow (n8n) is the
+owners' responsibility and is **not** part of this repository. This document is
+the contract between the two. The website never sends anything until the
+variables in [§ How to connect](#how-to-connect-the-owner-provided-n8n-webhook)
+are set; until then the form says honestly that sending is not possible right now.
+
+Code: `app/api/gallery/enquiry/route.ts` (delivery, config) and
+`lib/gallery/enquiry.ts` (validation, payload, acknowledgement).
+Tests: `tests/gallery-enquiry.test.ts`.
+Local reference receiver: `scripts/gallery/enquiry-mock-receiver.mjs`.
+
+---
+
+## 1. Flow
+
+```
+Browser ──POST /api/gallery/enquiry──▶ Website (Worker)
+          { artworkId, name, email,      │ validate, rate-limit, honeypot
+            phone?, message?, locale }   │ resolve the work from the catalogue (server side)
+                                         │ build the payload, sign it
+                                         ▼
+                                 POST <GALLERY_ENQUIRY_WEBHOOK_URL>   (server → server, HTTPS)
+                                         │
+                                         ▼
+                          n8n (owners) — store / notify, then answer
+                          200 {"accepted": true, "id": "<payload.id>"}
+```
+
+The browser never sees the webhook URL, the token or the secret, and it never
+sends artwork data the website believes: title, artist, availability, price and
+URL come from the catalogue on the server.
+
+## 2. The request the website sends
 
 | | |
 |---|---|
-| Endpoint | `POST /api/gallery/enquiry` (`app/api/gallery/enquiry/route.ts`, core `lib/gallery/enquiry.ts`) |
-| Request (browser → website) | `{ artworkId: "g26-003" \| null, name, email, phone?, message?, locale: "de"\|"en", website: "" (honeypot), preview?: boolean }` |
-| Trusted resolution | title, artist, order, availability, price and URL come from the server catalogue; anything else the browser sends is ignored |
-| Validation | name 2–120, email ≤ 254 and well-formed, phone ≤ 40 (digits and `+()./-`), message ≤ 2000, id `g26-NNN` / `demo-NN` |
-| Abuse protection | 5 enquiries / 10 min / client (in-memory, per worker isolate), honeypot (silently dropped), 10-minute duplicate suppression |
-| Isolation | no shared table, queue, route or state with accommodation booking or payments; its own env variables |
-| Delivery | HTTPS POST to `GALLERY_ENQUIRY_WEBHOOK_URL`, 8 s timeout, success = 2xx only |
-| Authentication | optional HMAC: `x-bolagio-timestamp`, `x-bolagio-signature: v1=<hex HMAC-SHA256 of "v1:<ts>:<raw body>">` with `GALLERY_ENQUIRY_WEBHOOK_SECRET` (same scheme as the booking webhooks, `lib/n8n/signing.ts`) |
-| Retry | none server-side; on failure the visitor is told so (502) and can resend; a failed attempt is not recorded as a duplicate |
-| Customer confirmation | none is sent by the website; the visitor sees "received" only after the endpoint answered 2xx |
-| Logging | one JSON line per enquiry: outcome, artwork id, duration — no name, email, phone, message or IP |
-| Preview | demonstration enquiries are validated and **never delivered** (`status: "test"`) |
+| Method | `POST` |
+| URL | `GALLERY_ENQUIRY_WEBHOOK_URL` — must be `https://` (plain `http://127.0.0.1`/`localhost` is accepted only when `APP_ENV` is `local` or `test`) |
+| Body | the JSON payload (§ 3), UTF-8 |
+| Redirects | refused (`redirect: error`) — the URL must be the final one |
+| Timeout | 8 s. No answer within 8 s = failure |
+| Retries | **none automatic.** The visitor is told it failed and can resend |
 
-### Responses
+Headers:
+
+| Header | Value |
+|---|---|
+| `content-type` | `application/json` |
+| `accept` | `application/json` |
+| `x-galerie-26-schema` | `galerie-26.enquiry.v2` |
+| `x-galerie-26-enquiry-id` | the payload `id` (idempotency key) |
+| `authorization` | `Bearer <GALLERY_ENQUIRY_WEBHOOK_TOKEN>` — when the token is set |
+| `x-bolagio-timestamp` | Unix seconds — when the secret is set |
+| `x-bolagio-signature` | `v1=<hex HMAC-SHA256(secret, "v1:<timestamp>:<raw body>")>` — when the secret is set |
+
+### Environment variables (Cloudflare Worker secrets)
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `GALLERY_ENQUIRY_WEBHOOK_URL` | yes | the n8n production webhook URL (`…/webhook/<path>`, **not** `…/webhook-test/…`) |
+| `GALLERY_ENQUIRY_WEBHOOK_TOKEN` | one of the two | bearer token — matches n8n's built-in **Header Auth** credential |
+| `GALLERY_ENQUIRY_WEBHOOK_SECRET` | one of the two | HMAC secret — the same scheme as the booking webhooks (`lib/n8n/signing.ts`) |
+
+A URL without any credential counts as **not configured** (503). Set them as
+secrets, never as plain `vars` in `wrangler.jsonc` and never in the repository.
+Generate each with `openssl rand -hex 32`.
+
+**Which authentication?** The token is enough and needs nothing but n8n's
+standard Header Auth credential. The HMAC signature additionally binds the
+request to its body and time (a captured request is useless after 5 minutes),
+but verifying it in n8n needs a Code node with `crypto` — on a self-hosted n8n
+that may require `NODE_FUNCTION_ALLOW_BUILTIN=crypto`, an instance-level
+change. Recommendation: **token now; add the secret later if the workflow can
+verify it without changing the instance.** If both are set, the website sends both.
+
+Verifying the signature (reference: the mock receiver, lines 60–66):
+
+```js
+const expected = 'v1=' + crypto.createHmac('sha256', SECRET).update(`v1:${ts}:${rawBody}`).digest('hex');
+// valid when |now - ts| <= 300 s and timingSafeEqual(signatureHeader, expected)
+```
+
+`rawBody` must be the bytes exactly as received — re-serialised JSON can differ.
+
+## 3. Payload
+
+Two types, one schema.
+
+### 3a. `gallery-artwork-enquiry` — about a specific work
+
+Generated by the real handler (`handleEnquiry`) with fictional enquirer data:
+
+```json
+{
+  "schema": "galerie-26.enquiry.v2",
+  "id": "7c1e2f0a-3b4d-4e5f-8a9b-0c1d2e3f4a5b",
+  "type": "gallery-artwork-enquiry",
+  "intent": "purchase",
+  "receivedAt": "2026-12-12T15:42:07.000Z",
+  "environment": "production",
+  "test": false,
+  "dedupeKey": "4343a9a79ee3f93fdbccd793141a27490c6b0badf68a3db2815791831d03136f",
+  "nonBinding": true,
+  "gallery": "Galerie 26",
+  "artwork": {
+    "id": "g26-001",
+    "title": "<Titel aus dem Katalog>",
+    "artist": "Milan Marin",
+    "displayOrder": 1,
+    "url": "https://bolagio-residences.de/gallery/werke/g26-001",
+    "availability": "available",
+    "price": { "display": "shown", "cents": 480000, "currency": "EUR", "note": null }
+  },
+  "enquirer": {
+    "name": "Erika Mustermann",
+    "email": "erika@example.com",
+    "phone": "+49 921 000000",
+    "message": "Ist das Werk noch verfügbar?",
+    "locale": "de"
+  }
+}
+```
+
+### 3b. `gallery-enquiry` — general (no work)
+
+```json
+{
+  "schema": "galerie-26.enquiry.v2",
+  "id": "b2a1c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "type": "gallery-enquiry",
+  "intent": "general",
+  "receivedAt": "2026-12-12T15:42:07.000Z",
+  "environment": "staging",
+  "test": true,
+  "dedupeKey": "59e0b2104e6508ba1b0aa9941c00f4cffdfbf7c797a2e44a38ba7d0174ff85dd",
+  "nonBinding": true,
+  "gallery": "Galerie 26",
+  "artwork": null,
+  "enquirer": {
+    "name": "Max Mustermann",
+    "email": "max@example.com",
+    "phone": null,
+    "message": "Wann ist die Galerie geöffnet?",
+    "locale": "de"
+  }
+}
+```
+
+### Fields
+
+| Field | Always present | Meaning |
+|---|---|---|
+| `schema` | ✓ | `galerie-26.enquiry.v2`. A breaking change gets a new version |
+| `id` | ✓ | UUID — **the idempotency key**. Echo it in the acknowledgement |
+| `type` | ✓ | `gallery-artwork-enquiry` \| `gallery-enquiry` |
+| `intent` | ✓ | `purchase` (available) · `interest` (reserved) · `question` (sold / not for sale) · `general` (no work) |
+| `receivedAt` | ✓ | ISO 8601, UTC |
+| `environment` | ✓ | `production` · `staging` · `preview` · `local` · `test` |
+| `test` | ✓ | `true` everywhere except production — see § 6 |
+| `dedupeKey` | ✓ | SHA-256 of e-mail + work + message — the same for identical enquiries |
+| `nonBinding` | ✓ | always `true`. An enquiry is never a purchase, reservation or payment |
+| `gallery` | ✓ | `Galerie 26` |
+| `artwork` | ✓ (may be `null`) | `null` exactly when `type` is `gallery-enquiry` |
+| `artwork.title` | ✓ | the catalogue title (falls back to the id if a title is missing) |
+| `artwork.artist` | ✓ (may be `null`) | |
+| `artwork.url` | ✓ | canonical public URL on `https://bolagio-residences.de` |
+| `artwork.price.display` | ✓ | `shown` · `on_request` · `hidden` — what the public page shows |
+| `artwork.price.cents` | ✓ (may be `null`) | the catalogue price in cents **even when it is not shown publicly** — internal information; never forward it to the enquirer automatically |
+| `artwork.price.currency` | ✓ | ISO 4217, currently always `EUR` |
+| `artwork.price.note` | ✓ (may be `null`) | e.g. "inkl. Rahmen" |
+| `enquirer.name` | ✓ | 2–120 characters, whitespace normalised |
+| `enquirer.email` | ✓ | validated, lower-cased, ≤ 254 |
+| `enquirer.phone` | ✓ (may be `null`) | digits and `+()./-`, ≤ 40 |
+| `enquirer.message` | ✓ (may be `null`) | ≤ 2000 characters, plain text — escape it before putting it into HTML e-mail |
+| `enquirer.locale` | ✓ | `de` \| `en` — the language to answer in |
+
+## 4. The acknowledgement — what n8n must answer
+
+The website reports **"received"** to the visitor only if the receiver answers:
+
+```
+HTTP 2xx
+content-type: application/json
+
+{"accepted": true, "id": "<the payload id>"}
+```
+
+Anything else is a failure and the visitor is told so:
+
+| Receiver answers | Website logs `reason` | Visitor sees |
+|---|---|---|
+| 2xx + `{"accepted":true,"id":<same id>}` | — (`delivered`) | thank you, received |
+| 2xx, body not JSON / no `accepted:true` (e.g. n8n "Workflow was started") | `ack_missing` | could not be sent |
+| 2xx + `accepted:true` but another id | `ack_mismatch` | could not be sent |
+| 4xx / 5xx (e.g. 401 bad token, 500 workflow error) | `http_status` + status | could not be sent |
+| nothing within 8 s | `timeout` | could not be sent |
+| DNS / TLS / connection / redirect | `network` | could not be sent |
+
+So: in n8n, the Webhook node must respond **"Using 'Respond to Webhook' node"**,
+and that node must run **after** the enquiry is safely stored or the
+notification is sent. If the workflow fails before it, n8n answers 500 and the
+visitor is told the truth. The whole workflow must answer within **8 seconds**.
+
+## 5. Duplicates and idempotency
+
+| Situation | What the website does | What the receiver should do |
+|---|---|---|
+| Same enquiry sent again after it was **accepted** (within 10 min, same server instance) | answers `duplicate`, sends nothing | — |
+| Same enquiry sent again after it **failed** | sends again with the **same `id`** | if this `id` was already processed (e.g. it arrived but answered after the timeout), answer `{"accepted":true,"id":…}` again **without notifying twice** |
+| Identical enquiry on another server instance | sends with a new `id` but the same `dedupeKey` | optionally drop by `dedupeKey` within a time window |
+
+The website's duplicate memory is per Worker isolate and in memory; it is a
+convenience, not a guarantee. The receiver's id check is the real one.
+
+## 6. Test enquiries never reach real customers
+
+- `test: true` on every environment except production, and on production the
+  website sends `false`. The receiver must, for `test: true`: send **no**
+  message to `enquirer.email`, route the notification only to an internal
+  test inbox, and mark it (e.g. subject prefix `[TEST]`).
+- The private preview (`/gallery/vorschau`, demonstration works) **never
+  delivers anything** — it answers `test` after validation.
+- Use only addresses you own (or `@example.com`) for test enquiries.
+
+## 7. Browser-facing behaviour (unchanged contract with the form)
 
 | HTTP | `status` | Visitor sees |
 |---|---|---|
 | 200 | `delivered` (+ `reference`) | thank you — received |
 | 200 | `duplicate` (+ `reference`) | already received, not sent twice |
 | 200 | `test` | preview: checked, deliberately not delivered |
-| 200 | `ignored` | (honeypot) error message — never success |
+| 200 | `ignored` | (honeypot) — an error message, never success |
 | 422 | `invalid`, `fields[]` | field errors |
 | 404 | `unknown_artwork` | error |
 | 429 | `rate_limited` | try again in a few minutes |
-| 503 | `not_configured` | not possible right now — write directly (WhatsApp link) |
+| 503 | `not_configured` | not possible right now — write directly |
 | 502 | `delivery_failed` | could not be sent — try again or write directly |
 
-## Production blocker — delivery is not configured
+The browser response never contains the URL, credential, upstream status or reason.
 
-`GALLERY_ENQUIRY_WEBHOOK_URL` is set on **no** environment. Until it is, the
-form honestly answers "not possible right now". The previous build posted
-from the browser to the accommodation enquiry webhook with client-supplied
-titles; that path is removed.
+Protection: server-side validation; honeypot field `website`; 5 enquiries per
+10 minutes per client (in memory, per isolate — a speed bump, not a guarantee;
+a Cloudflare rate-limiting rule on `/api/gallery/enquiry` is the durable
+option); payload size bounded by the field limits.
 
-The existing Cogniiq n8n instance and its workflows were **not** touched.
+Logging (Worker logs): one JSON line per enquiry — outcome, artwork id,
+reference, failure reason and upstream status, which variable is missing,
+duration. **Never** name, e-mail, phone, message or IP.
 
-## Configuring delivery (manual, needs the owners)
+---
 
-Recommended: a dedicated workflow on BoLaGio's own n8n
-(`n8n/runbooks/`), not the Cogniiq instance.
+## How to connect the owner-provided n8n webhook
 
-1. **n8n — new workflow "Galerie 26 enquiry"**
-   - Webhook node: `POST`, path e.g. `galerie-26-enquiry`, respond "When last node finishes".
-   - Code node — verify the signature (reject when invalid or older than 5 min):
-     ```js
-     const crypto = require('crypto');
-     const ts = $json.headers['x-bolagio-timestamp'];
-     const sig = $json.headers['x-bolagio-signature'];
-     const raw = JSON.stringify($json.body); // enable "Raw body" on the webhook and use it here if available
-     const expected = 'v1=' + crypto.createHmac('sha256', $env.GALLERY_ENQUIRY_WEBHOOK_SECRET).update(`v1:${ts}:${raw}`).digest('hex');
-     if (!ts || Math.abs(Date.now() / 1000 - Number(ts)) > 300 || sig !== expected) throw new Error('bad signature');
-     return $input.all();
-     ```
-     (Use the webhook's raw body for the HMAC; re-serialised JSON can differ.)
-   - IF `body.environment` ≠ `production` → send only to the test inbox.
-   - Email node → the gallery's inbox: subject
-     `Galerie 26 — Anfrage {{ $json.body.artwork?.id ?? 'allgemein' }} — {{ $json.body.enquirer.name }}`,
-     reply-to = `body.enquirer.email`. Body: artwork id, title, URL,
-     availability, intent, message, phone, locale, reference (`body.id`).
-   - Respond 200 only after the email node succeeded.
-2. **Cloudflare (staging first):**
-   `npx wrangler secret put GALLERY_ENQUIRY_WEBHOOK_URL --env staging`
-   `npx wrangler secret put GALLERY_ENQUIRY_WEBHOOK_SECRET --env staging`
-   (production: the same with `--env production`, after the staging test).
-3. **Verify (staging):** send one enquiry from a published test work (or with
-   `artworkId: null`) — expect `delivered`, the email in the test inbox, a
-   matching `reference`; send it again — expect `duplicate`, no second email;
-   stop the workflow — expect `delivery_failed` and the honest message.
+Everything on the website side is done. These are the steps once the workflow exists.
 
-## Payload (`galerie-26.enquiry.v1`)
+### A. What the workflow must do (contract, not a design)
 
-```json
-{
-  "schema": "galerie-26.enquiry.v1",
-  "id": "6f1d3c1e-7c43-4bb4-9a50-1f0c1b7a2f10",
-  "type": "gallery-artwork-enquiry",
-  "intent": "purchase",
-  "receivedAt": "2026-12-12T14:32:05.120Z",
-  "environment": "production",
-  "nonBinding": true,
-  "gallery": "Galerie 26",
-  "artwork": {
-    "id": "g26-003",
-    "title": "<from the catalogue>",
-    "artist": "Milan Marin",
-    "displayOrder": 3,
-    "url": "https://bolagio-residences.de/gallery/werke/g26-003",
-    "availability": "available",
-    "price": { "display": "on_request", "cents": null, "currency": "EUR", "note": null }
-  },
-  "enquirer": { "name": "Anna Beispiel", "email": "anna@example.de", "phone": null, "message": "Wann kann ich das Werk sehen?", "locale": "de" }
-}
+1. **Webhook node** — method `POST`; path of your choice; *Authentication:*
+   Header Auth with a credential **Name** `Authorization`, **Value**
+   `Bearer <token>`; *Respond:* "Using 'Respond to Webhook' node".
+2. Process the enquiry (store / notify the gallery). Honour `test` (§ 6) and
+   the idempotency rule (§ 5). Treat `enquirer.message` as untrusted text.
+3. **Respond to Webhook node**, last — *Respond with* JSON, status 200, body:
+   ```
+   {"accepted": true, "id": "{{ $('Webhook').item.json.body.id }}"}
+   ```
+   (adjust `'Webhook'` to the name of your webhook node).
+4. Activate the workflow and copy the **Production URL** (`/webhook/…`). The
+   `/webhook-test/…` URL only works while the editor is listening.
+
+### B. Configure staging first
+
+```bash
+# from the repository root; each command prompts for the value — nothing is echoed or stored in git
+npx wrangler secret put GALLERY_ENQUIRY_WEBHOOK_URL   --env staging
+npx wrangler secret put GALLERY_ENQUIRY_WEBHOOK_TOKEN --env staging
+# optional, only if the workflow verifies the HMAC:
+npx wrangler secret put GALLERY_ENQUIRY_WEBHOOK_SECRET --env staging
 ```
 
-`intent`: `purchase` (available), `interest` (reserved), `question` (sold /
-not for sale), `general` (no work; then `type` is `gallery-enquiry` and
-`artwork` is `null`). `nonBinding` is always `true`: an enquiry is never a
-purchase, reservation or payment obligation.
+Secrets take effect immediately (no redeploy). Check the names without values:
+`npx wrangler secret list --env staging`.
+
+### C. Verify on staging (5 minutes)
+
+Staging has only works that are published there. Before content import, use a
+general enquiry (no work); after import, one per state.
+
+```bash
+S=https://bolagio-staging.popovic-lazar0603.workers.dev
+curl -s -w ' HTTP %{http_code}\n' -H 'content-type: application/json' \
+  -d '{"name":"Staging Test","email":"<your own address>","message":"Verbindungstest","locale":"de","website":""}' \
+  $S/api/gallery/enquiry
+```
+
+| Step | Expected |
+|---|---|
+| 1. send once | `{"status":"delivered","reference":"<uuid>"}` HTTP 200; the n8n execution shows the same `id`, `test: true`; only the internal test inbox is notified |
+| 2. send the identical body again | `{"status":"duplicate", …}` HTTP 200 (or, if a different isolate answers, `delivered` with the same `dedupeKey` in n8n) — no second notification |
+| 3. deactivate the workflow, send a new message | HTTP 502 `delivery_failed`; Worker log `reason: http_status, upstreamStatus: 404` |
+| 4. wrong token (change the n8n credential temporarily) | HTTP 502; n8n rejects with 403/401 |
+| 5. the form in a browser (`/gallery`, "Anfrage") | the success screen only in step 1; the honest error otherwise |
+
+Worker logs: `npx wrangler tail --env staging --format pretty` (shows the
+`scope: gallery` lines, no personal data).
+
+### D. Production
+
+Only after C passed and with the owners' authorisation of the production release:
+
+```bash
+npx wrangler secret put GALLERY_ENQUIRY_WEBHOOK_URL   --env production
+npx wrangler secret put GALLERY_ENQUIRY_WEBHOOK_TOKEN --env production
+```
+
+Then one real enquiry from a published work with your own address: expect
+`delivered`, `test: false` in n8n, and exactly the production notification.
+
+### E. Local rehearsal without n8n
+
+```bash
+GALLERY_MOCK_TOKEN=tok GALLERY_MOCK_SECRET=sec node scripts/gallery/enquiry-mock-receiver.mjs --mode accept
+# other terminal, after `npx next build`:
+APP_ENV=local GALLERY_ENQUIRY_WEBHOOK_URL=http://127.0.0.1:8787/hook \
+  GALLERY_ENQUIRY_WEBHOOK_TOKEN=tok GALLERY_ENQUIRY_WEBHOOK_SECRET=sec npx next start
+```
+
+Modes `immediate`, `reject`, `slow`, `wrong-id` show every failure path.
+Measured on 2026-12-07 (all five modes, website build ↔ mock receiver):
+`accept` → delivered then duplicate, token and signature verified; `immediate`
+→ 502 `ack_missing`; `reject` → 502 `http_status 500`; `wrong-id` → 502
+`ack_mismatch`; `slow` → 502 `timeout` after 8.0 s. In every failure the resend
+carried the same `id`. No personal data appeared in either log.
+
+### F. Rollback
+
+`npx wrangler secret delete GALLERY_ENQUIRY_WEBHOOK_URL --env <env>` — the
+form immediately returns to "not possible right now — write directly". No
+deploy needed, no data lost on the website side (it stores none).
 
 ## Privacy
 
-Personal data: name, email, optional phone and message, the artwork concerned.
-Not stored by the website; forwarded once to the configured endpoint. See the
-handover § Privacy notice for the additions the notice needs.
+Personal data processed: name, e-mail, optional phone and message, the work
+concerned, the language. The website stores none of it; it forwards it once to
+the configured endpoint and logs no personal data. Storage, retention and
+deletion happen in the owners' workflow and mailbox — they must be covered by
+the privacy notice (draft: `docs/legal/gallery-privacy-draft.md`, for legal review).

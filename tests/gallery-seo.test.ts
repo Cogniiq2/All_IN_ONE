@@ -41,3 +41,13 @@ describe('gallery SEO — prepared, not activated', () => {
     expect(JSON.stringify(galleryHome.title)).toMatch(/Galerie 26/);
   });
 });
+
+describe('gallery share cards', () => {
+  it('never carry the accommodation site card on gallery pages', () => {
+    for (const m of [galleryLayout, galleryHome]) {
+      expect(m.twitter).toMatchObject({ title: expect.stringMatching(/Galerie 26/) });
+      expect(m.openGraph).toMatchObject({ siteName: 'Galerie 26 — Bayreuth' });
+      expect(JSON.stringify([m.twitter, m.openGraph])).not.toMatch(/Apartments/);
+    }
+  });
+});

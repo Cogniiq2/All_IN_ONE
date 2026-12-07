@@ -102,7 +102,7 @@ describe('publication guard', () => {
 
 describe('price presentation', () => {
   it('never shows a price without a verified note, and none for sold or not-for-sale works', () => {
-    expect(priceLine(complete({ priceDisplay: 'shown', priceCents: 1_250_000, priceNote: { de: 'inkl. MwSt.' } }))).toEqual({ kind: 'price', cents: 1_250_000, note: { de: 'inkl. MwSt.' } });
+    expect(priceLine(complete({ priceDisplay: 'shown', priceCents: 1_250_000, priceNote: { de: 'inkl. MwSt.' } }))).toEqual({ kind: 'price', cents: 1_250_000, currency: 'EUR', note: { de: 'inkl. MwSt.' } });
     expect(priceLine(complete({ priceDisplay: 'shown', priceCents: 1_250_000 }))).toEqual({ kind: 'on_request' });
     expect(priceLine(complete({ priceDisplay: 'on_request' }))).toEqual({ kind: 'on_request' });
     expect(priceLine(complete({ priceDisplay: 'hidden' }))).toEqual({ kind: 'none' });

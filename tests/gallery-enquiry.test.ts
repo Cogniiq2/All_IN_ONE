@@ -20,7 +20,7 @@ function deps(over: Partial<EnquiryDeps> = {}) {
     resolve: (id, preview) => (preview ? (id === 'demo-01' ? work({ id: 'demo-01', title: 'Demo' }) : null) : id === 'g26-003' ? work() : null),
     deliver: async (p) => {
       sent.push(p);
-      return true;
+      return { accepted: true };
     },
     environment: 'staging',
     now: () => new Date(t),
@@ -55,7 +55,8 @@ describe('handleEnquiry', () => {
     expect(out).toEqual({ status: 'delivered', reference: 'ref-1', httpStatus: 200 });
     expect(sent).toHaveLength(1);
     expect(sent[0].artwork).toEqual(work());
-    expect(sent[0]).toMatchObject({ schema: 'galerie-26.enquiry.v1', type: 'gallery-artwork-enquiry', intent: 'purchase', nonBinding: true, environment: 'staging' });
+    expect(sent[0]).toMatchObject({ schema: 'galerie-26.enquiry.v2', type: 'gallery-artwork-enquiry', intent: 'purchase', nonBinding: true, environment: 'staging', test: true });
+    expect(sent[0].dedupeKey).toMatch(/^[0-9a-f]{64}$/);
     expect(sent[0].enquirer.email).toBe('anna@example.de');
     expect(JSON.stringify(sent[0])).not.toMatch(/Fake/);
   });
@@ -96,14 +97,34 @@ describe('handleEnquiry', () => {
     expect(await handleEnquiry(body(), d)).toEqual({ status: 'not_configured', httpStatus: 503 });
   });
 
-  it('reports failed delivery as failure and lets the visitor retry', async () => {
+  it('reports failed delivery as failure and lets the visitor retry — under the same id', async () => {
     let ok = false;
-    const { d } = deps({ deliver: async () => ok });
-    expect((await handleEnquiry(body(), d)).status).toBe('delivery_failed');
-    const thrown = deps({ deliver: async () => { throw new Error('timeout'); } });
+    const ids: string[] = [];
+    let n = 0;
+    const { d } = deps({
+      deliver: async (p) => {
+        ids.push(p.id);
+        return ok ? { accepted: true } : { accepted: false, reason: 'timeout' };
+      },
+      newId: () => `ref-${++n}`,
+    });
+    expect(await handleEnquiry(body(), d)).toEqual({ status: 'delivery_failed', httpStatus: 502, reason: 'timeout' });
+    const thrown = deps({ deliver: async () => { throw new Error('boom'); } });
     expect((await handleEnquiry(body(), thrown.d)).status).toBe('delivery_failed');
     ok = true;
-    expect((await handleEnquiry(body(), d)).status).toBe('delivered');
+    expect(await handleEnquiry(body(), d)).toEqual({ status: 'delivered', reference: 'ref-1', httpStatus: 200 });
+    // The resend carried the first attempt's id, so a receiver that did get the first one can drop it.
+    expect(ids).toEqual(['ref-1', 'ref-1']);
+    expect(await handleEnquiry(body(), d)).toEqual({ status: 'duplicate', reference: 'ref-1', httpStatus: 200 });
+    expect(ids).toHaveLength(2);
+  });
+
+  it('marks everything outside production as a test, and production as real', async () => {
+    for (const [environment, test] of [['production', false], ['staging', true], ['preview', true], ['local', true]] as const) {
+      const { d, sent } = deps({ environment });
+      await handleEnquiry(body(), d);
+      expect(sent[0].test).toBe(test);
+    }
   });
 
   it('does not send the same enquiry twice within ten minutes', async () => {
@@ -143,32 +164,83 @@ describe('POST /api/gallery/enquiry', () => {
     expect(r2.status).toBe(404);
   });
 
-  it('delivers a signed payload to the configured HTTPS endpoint', async () => {
+  /** An n8n-style receiver: acknowledges by echoing the enquiry id, unless told otherwise. */
+  const receiver = (answer: (payload: { id: string }) => Response = (p) => Response.json({ accepted: true, id: p.id })) =>
+    vi.fn(async (_url: string, init: RequestInit) => answer(JSON.parse(init.body as string)));
+
+  it('needs a credential: a URL alone is "not configured", and nothing is sent', async () => {
     process.env.GALLERY_ENQUIRY_WEBHOOK_URL = 'https://hooks.example.test/gallery';
+    delete process.env.GALLERY_ENQUIRY_WEBHOOK_TOKEN;
+    delete process.env.GALLERY_ENQUIRY_WEBHOOK_SECRET;
+    const fetchMock = receiver();
+    vi.stubGlobal('fetch', fetchMock);
+    const { POST } = await import('@/app/api/gallery/enquiry/route');
+    const res = await POST(post(body({ artworkId: null }), '203.0.113.20'));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ status: 'not_configured' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('delivers a signed, token-authenticated payload and reports success only on an explicit acknowledgement', async () => {
+    process.env.GALLERY_ENQUIRY_WEBHOOK_URL = 'https://hooks.example.test/gallery';
+    process.env.GALLERY_ENQUIRY_WEBHOOK_TOKEN = 'tok-123';
     process.env.GALLERY_ENQUIRY_WEBHOOK_SECRET = 'sig-secret';
-    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    const fetchMock = receiver();
     vi.stubGlobal('fetch', fetchMock);
     const { POST } = await import('@/app/api/gallery/enquiry/route');
     const res = await POST(post(body({ artworkId: null }), '203.0.113.12'));
     expect(res.status).toBe(200);
-    expect((await res.json()).status).toBe('delivered');
+    const json = await res.json();
+    expect(json.status).toBe('delivered');
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://hooks.example.test/gallery');
+    expect(init.method).toBe('POST');
+    expect(init.redirect).toBe('error');
     const headers = init.headers as Record<string, string>;
+    expect(headers['content-type']).toBe('application/json');
+    expect(headers.authorization).toBe('Bearer tok-123');
     expect(headers['x-bolagio-signature']).toMatch(/^v1=[0-9a-f]{64}$/);
     expect(headers['x-bolagio-timestamp']).toMatch(/^\d{10}$/);
     const { sign } = await import('@/lib/n8n/signing');
     expect(headers['x-bolagio-signature']).toBe(`v1=${await sign('sig-secret', headers['x-bolagio-timestamp'], init.body as string)}`);
-    expect(JSON.parse(init.body as string)).toMatchObject({ nonBinding: true, type: 'gallery-enquiry' });
+    const payload = JSON.parse(init.body as string);
+    expect(headers['x-galerie-26-enquiry-id']).toBe(payload.id);
+    expect(json.reference).toBe(payload.id);
+    expect(payload).toMatchObject({ schema: 'galerie-26.enquiry.v2', nonBinding: true, type: 'gallery-enquiry', artwork: null, test: true, environment: 'staging' });
+    // Nothing about the delivery reaches the browser.
+    expect(JSON.stringify(json)).not.toMatch(/hooks\.example|tok-123|sig-secret/);
   });
 
-  it('reports 502 when the endpoint fails, never success', async () => {
+  it.each([
+    ['a bare 200 without acknowledgement ("respond immediately")', () => new Response('Workflow was started', { status: 200 })],
+    ['an empty JSON 200', () => Response.json({})],
+    ['an acknowledgement of another enquiry', () => Response.json({ accepted: true, id: 'someone-else' })],
+    ['accepted: false', (p: { id: string }) => Response.json({ accepted: false, id: p.id })],
+    ['HTTP 401 (wrong credential)', () => new Response('unauthorized', { status: 401 })],
+    ['HTTP 500', () => new Response('no', { status: 500 })],
+  ])('never reports success for %s', async (_label, answer) => {
     process.env.GALLERY_ENQUIRY_WEBHOOK_URL = 'https://hooks.example.test/gallery';
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('no', { status: 500 })));
+    process.env.GALLERY_ENQUIRY_WEBHOOK_TOKEN = 'tok-123';
+    vi.stubGlobal('fetch', receiver(answer as (p: { id: string }) => Response));
     const { POST } = await import('@/app/api/gallery/enquiry/route');
-    const res = await POST(post(body({ artworkId: null }), '203.0.113.13'));
+    const res = await POST(post(body({ artworkId: null }), `203.0.113.${30 + Math.floor(Math.random() * 60)}`));
     expect(res.status).toBe(502);
-    expect((await res.json()).status).toBe('delivery_failed');
+    expect(await res.json()).toEqual({ status: 'delivery_failed' });
+  });
+
+  it('treats a timeout as a failure, and logs why without personal data', async () => {
+    process.env.GALLERY_ENQUIRY_WEBHOOK_URL = 'https://hooks.example.test/gallery';
+    process.env.GALLERY_ENQUIRY_WEBHOOK_TOKEN = 'tok-123';
+    vi.stubGlobal('fetch', vi.fn(async () => { const e = new Error('aborted'); e.name = 'AbortError'; throw e; }));
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, 'info').mockImplementation((line: string) => void logs.push(line));
+    const { POST } = await import('@/app/api/gallery/enquiry/route');
+    const res = await POST(post(body({ artworkId: null }), '203.0.113.95'));
+    spy.mockRestore();
+    expect(res.status).toBe(502);
+    const line = JSON.parse(logs.find((l) => l.includes('"enquiry"'))!);
+    expect(line).toMatchObject({ scope: 'gallery', outcome: 'delivery_failed', reason: 'timeout' });
+    expect(logs.join(' ')).not.toMatch(/anna|Beispiel|Gern ansehen|tok-123|hooks\.example/i);
   });
 
   it('rate-limits a client after five enquiries in ten minutes', async () => {
@@ -180,8 +252,21 @@ describe('POST /api/gallery/enquiry', () => {
     expect(codes[5]).toBe(429);
   });
 
+  it('accepts plain HTTP only for a receiver on this machine during local development', async () => {
+    process.env.GALLERY_ENQUIRY_WEBHOOK_URL = 'http://127.0.0.1:8787/hook';
+    process.env.GALLERY_ENQUIRY_WEBHOOK_TOKEN = 'tok-123';
+    vi.stubGlobal('fetch', receiver());
+    let { POST } = await import('@/app/api/gallery/enquiry/route');
+    expect((await POST(post(body({ artworkId: null }), '203.0.113.21'))).status).toBe(503); // staging
+    vi.resetModules();
+    process.env.APP_ENV = 'local';
+    ({ POST } = await import('@/app/api/gallery/enquiry/route'));
+    expect((await POST(post(body({ artworkId: null }), '203.0.113.22'))).status).toBe(200);
+  });
+
   it('refuses a non-HTTPS delivery URL', async () => {
     process.env.GALLERY_ENQUIRY_WEBHOOK_URL = 'http://insecure.example.test/hook';
+    process.env.GALLERY_ENQUIRY_WEBHOOK_TOKEN = 'tok-123';
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     const { POST } = await import('@/app/api/gallery/enquiry/route');

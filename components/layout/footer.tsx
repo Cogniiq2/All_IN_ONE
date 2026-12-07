@@ -6,6 +6,7 @@ import { useI18n } from '@/lib/i18n';
 import { LogoLockup, Monogram } from '@/components/brand/logo';
 import { brand, contact } from '@/lib/content/brand';
 import { apartments } from '@/lib/content/apartments';
+import { GALLERY_SITE_LINK } from '@/lib/gallery/content';
 
 /**
  * Footer.
@@ -41,6 +42,8 @@ export function Footer() {
         { href: '/journal', label: 'Journal' },
         { href: '/faq', label: de ? 'Häufige Fragen' : 'FAQ' },
         { href: '/contact', label: de ? 'Kontakt' : 'Contact' },
+        // Galerie 26 — a proper name in both languages; shown only once the owners approve (GALLERY_SITE_LINK).
+        ...(GALLERY_SITE_LINK ? [{ href: '/gallery', label: 'Galerie 26' }] : []),
       ],
     },
     {
