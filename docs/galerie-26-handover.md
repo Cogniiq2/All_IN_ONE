@@ -398,6 +398,24 @@ sitemap and switches the gallery to `index, follow`.
 The pre-existing failures are in booking and finance flows this work does not
 touch; they were not changed or skipped.
 
+### Domain correction — CI on `ae4c19c` (canonical domain bolagio-residences.de, QR package v2)
+
+| Check | Result |
+|---|---|
+| Typecheck, lint, unit tests | success (1,305 tests locally) |
+| Next build and OpenNext (Cloudflare) build | failure on the first run — `next/font` could not parse the Google Fonts response for `app/layout.tsx` (file and dependencies unchanged); **success on the one re-run** → transient external failure |
+| Integration | success |
+| Real Postgres | the same **pre-existing** failure (`inside a 120-day horizon it is derived`) |
+| End-to-end | the same **pre-existing** 5 failures (G16, G01, F01, F02, F07); 32 passed |
+| Workers Builds: bolagio-staging / bolagio-preview | success / success |
+
+Staging after `ae4c19c`: `robots.txt` and the sitemap name only `https://bolagio-residences.de`
+(16 URLs, 0 old-domain hits); canonical, `og:url` and JSON-LD on `/`, `/apartments`, `/gallery` use the
+new origin; preview routes 404 without the cookie; `/admin/galerie-vorschau` → sign-in; enquiry probe 422.
+Worker: 2,871.6 KiB gzip (Free-plan limit 3,072 KiB).
+SEO regression (48 routes, production build): identical before/after except the domain (and the
+sitemap's build-time `lastmod`).
+
 ### Worker size
 
 `wrangler deploy --dry-run`: 12,926 KiB raw / **2,866 KiB gzip**. Like-for-like
