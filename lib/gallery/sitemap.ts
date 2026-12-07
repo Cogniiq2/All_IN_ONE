@@ -1,0 +1,29 @@
+import 'server-only';
+import type { MetadataRoute } from 'next';
+import { SITE_URL } from '@/lib/content/brand';
+import { artworkUrl, exhibitedArtworks } from '@/lib/gallery/catalogue';
+import { GALLERY } from '@/lib/gallery/content';
+
+/**
+ * Galerie 26 sitemap entries — prepared, inactive.
+ *
+ * Empty while GALLERY.indexable is false (the owners switch it on with the
+ * publication of the real works). Then: /gallery plus every PUBLISHED work.
+ * Never drafts, never archived works (their URLs keep answering for printed
+ * QR codes but are not promoted), never the preview or its demonstration
+ * works — those live under /gallery/vorschau, which this never lists.
+ */
+export function gallerySitemapEntries(): MetadataRoute.Sitemap {
+  if (!GALLERY.indexable) return [];
+  const works = exhibitedArtworks();
+  if (works.length === 0) return [];
+  return [
+    { url: `${SITE_URL}/gallery`, changeFrequency: 'weekly', priority: 0.7 },
+    ...works.map((a) => ({
+      url: artworkUrl(a.id),
+      lastModified: a.publishedAt ? new Date(a.publishedAt) : undefined,
+      changeFrequency: 'monthly' as const,
+      priority: 0.6,
+    })),
+  ];
+}

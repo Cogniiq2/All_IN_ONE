@@ -2,6 +2,7 @@ import { MetadataRoute } from 'next';
 import { apartments } from '@/lib/content/apartments';
 import { articles } from '@/lib/articles';
 import { SITE_URL } from '@/lib/content/brand';
+import { gallerySitemapEntries } from '@/lib/gallery/sitemap';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
@@ -42,5 +43,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'monthly' as const,
       priority: 0.5,
     })),
+    // Galerie 26: empty until the owners make the gallery indexable (lib/gallery/sitemap.ts).
+    ...gallerySitemapEntries(),
   ];
 }

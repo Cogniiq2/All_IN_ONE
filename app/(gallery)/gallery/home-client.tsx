@@ -15,7 +15,8 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import type { GalleryContent } from '@/lib/gallery/types';
+import type { WorkCardVM } from '@/lib/gallery/view';
+import type { Artist } from '@/lib/gallery/content';
 import { G } from '@/lib/gallery/copy';
 import { catalogueNumber, paragraphs } from '@/lib/gallery/format';
 import { GalleryHeader } from '@/components/gallery/header';
@@ -25,7 +26,16 @@ import { AvailabilityMark } from '@/components/gallery/availability';
 
 export const SCROLL_KEY = 'g26-scroll';
 
-export function GalleryHome({ content }: { content: GalleryContent }) {
+export interface GalleryHomeProps {
+  works: WorkCardVM[];
+  artist?: Artist;
+  exhibitionTitle?: { de: string; en?: string };
+  /** '/gallery' for the exhibition, '/gallery/vorschau' for the private preview — same components. */
+  basePath: string;
+  preview?: boolean;
+}
+
+export function GalleryHome({ works, artist, exhibitionTitle: titleText, basePath, preview = false }: GalleryHomeProps) {
   const { tr, locale } = useG();
   const [asking, setAsking] = useState(false);
   const root = useReveals<HTMLDivElement>([locale]);
@@ -33,32 +43,31 @@ export function GalleryHome({ content }: { content: GalleryContent }) {
   // Coming back from a work: return to the exact place on the wall.
   useEffect(() => {
     try {
-      const y = sessionStorage.getItem(SCROLL_KEY);
+      const y = sessionStorage.getItem(`${SCROLL_KEY}:${basePath}`);
       if (y !== null) {
-        sessionStorage.removeItem(SCROLL_KEY);
+        sessionStorage.removeItem(`${SCROLL_KEY}:${basePath}`);
         requestAnimationFrame(() => window.scrollTo({ top: Number(y), behavior: 'instant' as ScrollBehavior }));
       }
     } catch {
       /* storage unavailable: the visitor starts at the top */
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const remember = () => {
     try {
-      sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
+      sessionStorage.setItem(`${SCROLL_KEY}:${basePath}`, String(window.scrollY));
     } catch {
       /* not remembered */
     }
   };
 
-  const works = [...content.artworks].sort((a, b) => a.number - b.number);
-  const artist = content.artists.find((a) => a.slug === content.exhibition?.artistSlugs[0]) ?? content.artists[0];
   const hasWorks = works.length > 0;
-  const exhibitionTitle = content.exhibition?.title ? tr(content.exhibition.title) : undefined;
+  const exhibitionTitle = titleText ? tr(titleText) : undefined;
 
   return (
     <>
       <a className="g-skip" href="#ausstellung">{tr(G.nav.skip)}</a>
-      <GalleryHeader />
+      <GalleryHeader basePath={basePath} />
 
       <main ref={root} id="main">
         {/* ── The facade ──────────────────────────────────────────────── */}
@@ -71,7 +80,7 @@ export function GalleryHome({ content }: { content: GalleryContent }) {
 
           <div className="g-hero-top g-label g-label--quiet">
             <span>{exhibitionTitle ?? tr(G.nav.exhibition)}</span>
-            <span className="g-num" aria-label="Bayreuth, 49 Grad 56 Minuten Nord, 11 Grad 35 Minuten Ost">49° 56′ N — 11° 35′ E</span>
+            <span className="g-num"><span aria-hidden="true">49° 56′ N — 11° 35′ E</span><span className="g-sr">{tr(G.hero.coordinates)}</span></span>
           </div>
 
           <div className="g-hero-mid">
@@ -107,7 +116,7 @@ export function GalleryHome({ content }: { content: GalleryContent }) {
           </div>
           <div className="g-grid">
             <div className="g-intro-body">
-              <p className="g-lead" data-reveal>{tr(G.intro.lead)}</p>
+              <p className="g-lead" data-reveal>{tr(preview ? G.preview.introLead : G.intro.lead)}</p>
               <p className="g-small" data-reveal style={{ ['--i' as string]: 1 }}>{tr(G.intro.service)}</p>
             </div>
           </div>
@@ -124,14 +133,16 @@ export function GalleryHome({ content }: { content: GalleryContent }) {
           {hasWorks ? (
             <ol className="g-collection" style={{ listStyle: 'none', margin: 0, paddingLeft: 0 }}>
               {works.map((w, i) => (
-                <li key={w.slug} className="g-work" data-slot={i % 6} data-orient={orientation(w)} style={{ display: 'block', ['--ar' as string]: aspect(w) }}>
-                  <Link href={`/gallery/werke/${w.slug}`} onClick={remember} className="g-work-link" aria-label={`${catalogueNumber(w.number)} — ${w.title}${w.year ? `, ${w.year}` : ''}`}>
+                <li key={w.id} className="g-work" data-slot={i % 6} data-orient={orientation(w.aspect)} style={{ display: 'block', ['--ar' as string]: w.aspect }}>
+                  <Link href={w.href} onClick={remember} className="g-work-link" aria-label={`${catalogueNumber(w.order)} — ${w.title}${w.year ? `, ${w.year}` : ''}`}>
                     <div className="g-work-figure" data-reveal="mask">
                       {w.image ? (
                         // eslint-disable-next-line @next/next/no-img-element -- images are unoptimized site-wide; the exact intrinsic size is set
                         <img
                           className="g-work-img"
                           src={w.image.src}
+                          srcSet={w.image.srcSet}
+                          sizes="(max-width: 860px) 92vw, 50vw"
                           width={w.image.width}
                           height={w.image.height}
                           alt={tr(w.image.alt)}
@@ -139,11 +150,11 @@ export function GalleryHome({ content }: { content: GalleryContent }) {
                           decoding="async"
                         />
                       ) : (
-                        <div className="g-work-img" style={{ aspectRatio: w.dimensions ? `${w.dimensions.widthCm} / ${w.dimensions.heightCm}` : '4 / 5' }} />
+                        <div className="g-work-img" style={{ aspectRatio: String(w.aspect) }} />
                       )}
                     </div>
                     <div className="g-caption" data-reveal>
-                      <span className="g-num">{catalogueNumber(w.number)}</span>
+                      <span className="g-num">{catalogueNumber(w.order)}</span>
                       <span className="g-caption-title">{w.title}</span>
                       <Arrow />
                       <span className="g-caption-meta g-small">
@@ -231,21 +242,14 @@ export function GalleryHome({ content }: { content: GalleryContent }) {
         </section>
       </main>
 
-      <EnquiryPanel open={asking} onClose={() => setAsking(false)} />
+      <EnquiryPanel open={asking} onClose={() => setAsking(false)} preview={preview} />
     </>
   );
 }
 
-/** Width ÷ height of the work as photographed (or as measured, before a photograph exists). */
-function aspect(w: GalleryContent['artworks'][number]): number {
-  if (w.image) return w.image.width / w.image.height;
-  if (w.dimensions) return w.dimensions.widthCm / w.dimensions.heightCm;
-  return 0.8;
-}
-
-function orientation(w: GalleryContent['artworks'][number]): 'landscape' | 'portrait' | 'square' {
-  const a = aspect(w);
-  return a > 1.15 ? 'landscape' : a < 0.87 ? 'portrait' : 'square';
+/** Panoramic works (≥ 2:1) get the widest hanging; landscape, portrait and square their own. */
+function orientation(a: number): 'panorama' | 'landscape' | 'portrait' | 'square' {
+  return a >= 2 ? 'panorama' : a > 1.15 ? 'landscape' : a < 0.87 ? 'portrait' : 'square';
 }
 
 /** "Milan Marin" → the surname set in italic: one typographic gesture, applied to every artist. */

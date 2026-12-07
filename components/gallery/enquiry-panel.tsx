@@ -9,13 +9,16 @@
  * It keeps the work's identity (image, number, title) in view throughout.
  *
  * Nothing is sold, reserved or held: the copy says so above the button. The
- * request goes to the same enquiry endpoint as the website's other forms, as
- * type `gallery-artwork-enquiry` (or `gallery-enquiry` without a work).
+ * request goes to /api/gallery/enquiry, which resolves the work from the
+ * trusted catalogue (the browser sends only its permanent id) and reports
+ * "delivered" only when delivery really succeeded. Every other outcome —
+ * preview test, duplicate, not configured, rate limit, failure — is shown
+ * as what it is. Never a success animation without a server confirmation.
  * ══════════════════════════════════════════════════════════════════════════
  */
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { brand, contact, ENQUIRY_ENDPOINT } from '@/lib/content/brand';
+import { contact } from '@/lib/content/brand';
 import { G } from '@/lib/gallery/copy';
 import { catalogueNumber } from '@/lib/gallery/format';
 import { EMAIL_PATTERN } from '@/components/enquiry/enquiry-fields';
@@ -23,23 +26,25 @@ import { firstNameOf } from '@/lib/success/receipt';
 import { Arrow, useG } from '@/components/gallery/primitives';
 
 export interface EnquiryWork {
-  slug: string;
-  number: number;
+  /** Permanent id — the only thing about the work the server is told. */
+  id: string;
+  order: number;
   title: string;
   artist?: string;
   thumb?: string;
 }
 
-type Status = 'idle' | 'sending' | 'error' | 'success';
+type Status = 'idle' | 'sending' | 'success' | 'test' | 'duplicate' | 'error' | 'unavailable' | 'rate';
+const DONE: Status[] = ['success', 'test', 'duplicate'];
 
-export function EnquiryPanel({ open, onClose, work }: { open: boolean; onClose: () => void; work?: EnquiryWork }) {
+export function EnquiryPanel({ open, onClose, work, preview = false }: { open: boolean; onClose: () => void; work?: EnquiryWork; preview?: boolean }) {
   const { tr, locale } = useG();
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [shown, setShown] = useState(false);
   const [status, setStatus] = useState<Status>('idle');
   const [touched, setTouched] = useState(false);
-  const [form, setForm] = useState({ name: '', email: '', phone: '', message: '' });
+  const [form, setForm] = useState({ name: '', email: '', phone: '', message: '', website: '' });
   const ids = useId();
 
   // Open: showModal, then let the next frame start the transition.
@@ -64,8 +69,8 @@ export function EnquiryPanel({ open, onClose, work }: { open: boolean; onClose: 
       document.documentElement.style.overflow = '';
       onClose();
       // A fresh panel next time, unless the visitor was mid-way through typing.
-      setStatus((s) => (s === 'success' ? 'idle' : s === 'error' ? 'idle' : s));
-      if (status === 'success') setForm({ name: '', email: '', phone: '', message: '' });
+      setStatus((s) => (s === 'sending' ? s : 'idle'));
+      if (DONE.includes(status)) setForm({ name: '', email: '', phone: '', message: '', website: '' });
       setTouched(false);
     };
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -93,30 +98,36 @@ export function EnquiryPanel({ open, onClose, work }: { open: boolean; onClose: 
     setTouched(true);
     if (!nameOk || !emailOk || status === 'sending') return;
     setStatus('sending');
+    let next: Status = 'error';
     try {
-      const response = await fetch(ENQUIRY_ENDPOINT, {
+      const response = await fetch('/api/gallery/enquiry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          type: work ? 'gallery-artwork-enquiry' : 'gallery-enquiry',
-          gallery: 'Galerie 26',
-          artwork: work ? { slug: work.slug, number: work.number, title: work.title, artist: work.artist ?? null } : null,
-          guest: {
-            name: form.name.trim(),
-            email: form.email.trim(),
-            phone: form.phone.trim() || null,
-            message: form.message.trim() || null,
-            locale,
-          },
-          meta: { source: 'galerie-26', brand: brand.name, page: typeof window !== 'undefined' ? window.location.pathname : null },
+          artworkId: work?.id ?? null,
+          name: form.name.trim(),
+          email: form.email.trim(),
+          phone: form.phone.trim() || null,
+          message: form.message.trim() || null,
+          locale,
+          website: form.website,
+          preview,
         }),
       });
-      if (!response.ok) throw new Error(String(response.status));
-      setStatus('success');
-      requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
+      const json = (await response.json().catch(() => ({}))) as { status?: string };
+      next =
+        response.status === 429 ? 'rate'
+        : response.status === 503 ? 'unavailable'
+        : !response.ok ? 'error'
+        : json.status === 'delivered' ? 'success'
+        : json.status === 'test' ? 'test'
+        : json.status === 'duplicate' ? 'duplicate'
+        : 'error'; // 'ignored' (honeypot) or anything unexpected is never shown as success
     } catch {
-      setStatus('error');
+      next = 'error';
     }
+    setStatus(next);
+    if (DONE.includes(next)) requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
   };
 
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -139,25 +150,31 @@ export function EnquiryPanel({ open, onClose, work }: { open: boolean; onClose: 
               {/* eslint-disable-next-line @next/next/no-img-element -- images are unoptimized site-wide */}
               {work.thumb ? <img src={work.thumb} alt="" width={72} height={72} /> : <span style={{ width: 72, height: 72, background: 'var(--g-paper-deep)' }} />}
               <div>
-                <div className="g-label g-label--quiet g-num">{catalogueNumber(work.number)}{work.artist ? ` · ${work.artist}` : ''}</div>
+                <div className="g-label g-label--quiet g-num">{catalogueNumber(work.order)}{work.artist ? ` · ${work.artist}` : ''}</div>
                 <div className="g-caption-title" style={{ marginTop: 6 }}>{work.title}</div>
               </div>
             </div>
           )}
 
-          {status === 'success' ? (
+          {DONE.includes(status) ? (
             <div className="g-success" role="status">
               <svg className="g-check" viewBox="0 0 56 56" aria-hidden="true">
                 <circle cx="28" cy="28" r="26" />
                 <path d="M18 29l7 7 13-15" />
               </svg>
               <h2 ref={heading} tabIndex={-1} id={`${ids}-h`} className="g-title g-panel-title" style={{ outline: 'none' }}>
-                {tr(G.enquiry.successTitle)}{first ? `, ${first}` : ''}.
+                {status === 'test' ? tr(G.enquiry.testTitle) : <>{tr(G.enquiry.successTitle)}{first ? `, ${first}` : ''}.</>}
               </h2>
-              <p className="g-prose">
-                {work ? <>{tr(G.enquiry.successWork)} <em>{work.title}</em> </> : <>{tr(G.enquiry.successGallery)} </>}
-                {tr(G.enquiry.successArrived)} {tr(G.enquiry.successNext)}
-              </p>
+              {status === 'test' ? (
+                <p className="g-prose">{tr(G.enquiry.testBody)}</p>
+              ) : status === 'duplicate' ? (
+                <p className="g-prose">{tr(G.enquiry.duplicate)} {tr(G.enquiry.successNext)}</p>
+              ) : (
+                <p className="g-prose">
+                  {work ? <>{tr(G.enquiry.successWork)} <em>{work.title}</em> </> : <>{tr(G.enquiry.successGallery)} </>}
+                  {tr(G.enquiry.successArrived)} {tr(G.enquiry.successNext)}
+                </p>
+              )}
               <p className="g-small">{tr(G.enquiry.nonBinding)}</p>
               <div>
                 <button type="button" className="g-link g-label" onClick={close}>
@@ -189,11 +206,17 @@ export function EnquiryPanel({ open, onClose, work }: { open: boolean; onClose: 
                   <textarea id={`${ids}-message`} name="message" rows={3} placeholder={tr(G.enquiry.messageHint)} value={form.message} onChange={set('message')} />
                 </Field>
 
+                {/* Honeypot: invisible to people and to assistive technology; bots fill it. */}
+                <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>
+                  <label htmlFor={`${ids}-website`}>Website</label>
+                  <input id={`${ids}-website`} name="website" tabIndex={-1} autoComplete="off" value={form.website} onChange={set('website')} />
+                </div>
+
                 <p className="g-small">{tr(G.enquiry.nonBinding)}</p>
 
-                {status === 'error' && (
+                {(status === 'error' || status === 'unavailable' || status === 'rate') && (
                   <div className="g-form-error" role="alert">
-                    <span>{tr(G.enquiry.sendError)}</span>
+                    <span>{tr(status === 'rate' ? G.enquiry.rateError : status === 'unavailable' ? G.enquiry.unavailableError : G.enquiry.sendError)}</span>
                     <a className="g-link" href={contact.whatsapp} target="_blank" rel="noopener noreferrer" style={{ justifySelf: 'start' }}>
                       {tr(G.visit.whatsapp)} <Arrow />
                     </a>

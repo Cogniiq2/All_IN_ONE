@@ -18,7 +18,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { G } from '@/lib/gallery/copy';
-import type { ArtworkImage } from '@/lib/gallery/types';
+import type { ImageVM } from '@/lib/gallery/view';
 import { useG } from '@/components/gallery/primitives';
 
 const MIN = 1;
@@ -36,7 +36,7 @@ export function Viewer({
 }: {
   open: boolean;
   onClose: () => void;
-  image: ArtworkImage;
+  image: ImageVM;
   title: string;
   sourceRef: React.RefObject<HTMLElement>;
 }) {

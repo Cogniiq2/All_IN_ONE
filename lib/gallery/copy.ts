@@ -1,4 +1,4 @@
-import type { Localized } from '@/lib/gallery/types';
+type Localized = { de: string; en: string };
 
 /**
  * Galerie 26 — interface copy, German first. Every sentence states only what
@@ -16,6 +16,7 @@ export const G = {
     accommodation: { de: 'BoLaGio Apartments', en: 'BoLaGio Apartments' },
   },
   hero: {
+    coordinates: { de: 'Bayreuth, 49 Grad 56 Minuten Nord, 11 Grad 35 Minuten Ost', en: 'Bayreuth, 49 degrees 56 minutes north, 11 degrees 35 minutes east' },
     painting: { de: 'Malerei', en: 'Painting' },
     originals: { de: 'Originale', en: 'Original works' },
     preparing: { de: 'Die Ausstellung wird vorbereitet.', en: 'The exhibition is being prepared.' },
@@ -83,6 +84,16 @@ export const G = {
     soldNote: { de: 'Dieses Werk hat einen Sammler gefunden.', en: 'This work has found a collector.' },
     reservedNote: { de: 'Für dieses Werk besteht eine Reservierung.', en: 'This work is currently reserved.' },
     enlarge: { de: 'Werk vergrößern', en: 'Enlarge work' },
+    notForSale: { de: 'Nicht verkäuflich', en: 'Not for sale' },
+    notForSaleNote: { de: 'Dieses Werk ist Teil der Ausstellung und nicht verkäuflich.', en: 'This work is part of the exhibition and not for sale.' },
+    archivedNote: { de: 'Dieses Werk ist derzeit nicht ausgestellt.', en: 'This work is not currently on display.' },
+    medium: { de: 'Medium', en: 'Medium' },
+    framing: { de: 'Rahmung', en: 'Framing' },
+    reference: { de: 'Werk-Nr.', en: 'Work no.' },
+    description: { de: 'Über das Werk', en: 'About the work' },
+    process: { de: 'Entstehung', en: 'Making' },
+    provenance: { de: 'Provenienz', en: 'Provenance' },
+    details: { de: 'Details', en: 'Details' },
     about: { de: 'Über das Werk', en: 'About the work' },
     techniqueSection: { de: 'Entstehung & Technik', en: 'Making & technique' },
     context: { de: 'Kontext', en: 'Context' },
@@ -132,6 +143,26 @@ export const G = {
     successNext: { de: 'Wir melden uns persönlich bei Ihnen — per E-Mail oder, wenn Sie es wünschen, telefonisch.', en: 'We will be in touch personally — by email or, if you prefer, by phone.' },
     done: { de: 'Zurück zum Werk', en: 'Back to the work' },
     doneGallery: { de: 'Zurück zur Galerie', en: 'Back to the gallery' },
+    testTitle: { de: 'Testanfrage geprüft', en: 'Test enquiry checked' },
+    testBody: {
+      de: 'Dies ist die private Vorschau: Ihre Angaben wurden vom Server geprüft, aber bewusst nicht zugestellt. In der echten Ausstellung erreicht die Anfrage an dieser Stelle die Galerie.',
+      en: 'This is the private preview: your details were checked by the server but deliberately not delivered. In the real exhibition the enquiry reaches the gallery at this point.',
+    },
+    unavailableError: {
+      de: 'Anfragen über die Website sind gerade nicht möglich. Bitte schreiben Sie uns direkt.',
+      en: 'Enquiries through the website are not possible right now. Please write to us directly.',
+    },
+    rateError: { de: 'Zu viele Anfragen in kurzer Zeit. Bitte versuchen Sie es in einigen Minuten erneut.', en: 'Too many enquiries in a short time. Please try again in a few minutes.' },
+    duplicate: { de: 'Diese Anfrage hatten wir bereits erhalten — sie wurde nicht doppelt gesendet.', en: 'We had already received this enquiry — it was not sent twice.' },
+  },
+  preview: {
+    introLead: {
+      de: 'Private Vorschau mit zwanzig generierten Demonstrationswerken. Sie prüft Darstellung, Navigation, Betrachter und Anfrage — mit denselben Bausteinen wie die echte Ausstellung.',
+      en: 'A private preview with twenty generated demonstration works. It tests presentation, navigation, viewer and enquiry — with the same components as the real exhibition.',
+    },
+    discipline: { de: 'Testinhalt, generiert', en: 'Test content, generated' },
+    ribbon: { de: 'Private Vorschau · Demonstrationswerke, keine Werke von Milan Marin · nicht öffentlich', en: 'Private preview · demonstration works, not by Milan Marin · not public' },
+    ribbonShort: { de: 'Vorschau · Demo · nicht öffentlich', en: 'Preview · demo · not public' },
   },
   notices: {
     fixtures: { de: 'Testdaten — nur lokal sichtbar, keine echten Werke', en: 'Test data — local only, not real works' },

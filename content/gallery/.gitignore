@@ -1,0 +1,10 @@
+# Original photographs are archived outside git (they are large and are the
+# master copies — keep them in the owners' archive). Derivatives are a cache;
+# the committed web images live in public/images/gallery/<id>/ for public works only.
+originals/*
+!originals/README.md
+derivatives/
+# The filled-in import sheet may hold unpublished prices: keep it out of git
+# until the owners decide otherwise. The templates are committed.
+import/artworks.csv
+import/artworks.json

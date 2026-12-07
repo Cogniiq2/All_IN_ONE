@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import { useI18n } from '@/lib/i18n';
-import type { Localized } from '@/lib/gallery/types';
+/** Any bilingual text; English falls back to German where none is given. */
+export type TextLike = { de: string; en?: string };
 
 /** The gallery's locale and a translator for `Localized` values. */
 export function useG() {
   const { locale, setLocale } = useI18n();
-  const tr = useCallback((l: Localized) => l[locale], [locale]);
+  const tr = useCallback((l: TextLike) => (locale === 'en' && l.en ? l.en : l.de), [locale]);
   return { locale, setLocale, tr, de: locale === 'de' };
 }
 

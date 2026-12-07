@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { G } from '@/lib/gallery/copy';
 import { useG } from '@/components/gallery/primitives';
 
-export function GalleryFooter({ operator, ribbon }: { operator: string; ribbon: boolean }) {
+export function GalleryFooter({ operator }: { operator: string }) {
   const { tr } = useG();
   return (
     <>
@@ -22,7 +22,6 @@ export function GalleryFooter({ operator, ribbon }: { operator: string; ribbon: 
           <Link className="g-link" href="/">{tr(G.nav.accommodation)}</Link>
         </nav>
       </footer>
-      {ribbon && <aside className="g-fixture-ribbon" aria-label="Testdaten">{tr(G.notices.fixtures)}</aside>}
     </>
   );
 }

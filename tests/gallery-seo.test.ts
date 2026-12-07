@@ -1,0 +1,42 @@
+import { describe, expect, it, vi } from 'vitest';
+
+// next/font is a build-time transform; outside Next it is only a function returning class names.
+vi.mock('next/font/local', () => ({ default: () => ({ variable: 'v', className: 'c', style: {} }) }));
+import sitemap from '@/app/sitemap';
+import robots from '@/app/robots';
+import { metadata as galleryLayout } from '@/app/(gallery)/gallery/layout';
+import { metadata as galleryHome } from '@/app/(gallery)/gallery/page';
+import { dynamicParams, generateStaticParams } from '@/app/(gallery)/gallery/werke/[id]/page';
+import { GALLERY } from '@/lib/gallery/content';
+import { gallerySitemapEntries } from '@/lib/gallery/sitemap';
+
+describe('gallery SEO — prepared, not activated', () => {
+  it('is not indexable until the owners switch it on', () => {
+    expect(GALLERY.indexable).toBe(false);
+    expect(galleryLayout.robots).toMatchObject({ index: false });
+  });
+
+  it('adds nothing to the sitemap yet, and never a preview, demo or draft URL', () => {
+    expect(gallerySitemapEntries()).toEqual([]);
+    const urls = sitemap().map((e) => e.url);
+    expect(urls.some((u) => u.includes('/gallery'))).toBe(false);
+    expect(urls.some((u) => /vorschau|demo-|g26-/.test(u))).toBe(false);
+  });
+
+  it('keeps the accommodation sitemap and robots as they were', () => {
+    const urls = sitemap().map((e) => e.url);
+    for (const p of ['', '/apartments', '/mieten', '/book-direct', '/bayreuth-2026', '/about', '/contact', '/faq', '/journal']) expect(urls).toContain(`https://bolagio.de${p}`);
+    const r = robots();
+    expect(r.rules).toEqual([{ userAgent: '*', allow: '/', disallow: ['/api/', '/booking/return'] }]);
+  });
+
+  it('builds artwork pages only for public works — drafts and unknown ids are 404', async () => {
+    expect(dynamicParams).toBe(false);
+    expect(await generateStaticParams()).toEqual([]);
+  });
+
+  it('has a canonical gallery URL and factual German metadata', () => {
+    expect(galleryHome.alternates?.canonical).toBe('/gallery');
+    expect(JSON.stringify(galleryHome.title)).toMatch(/Galerie 26/);
+  });
+});

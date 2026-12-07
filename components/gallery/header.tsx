@@ -10,7 +10,7 @@ import { Arrow, useG } from '@/components/gallery/primitives';
  * One header, two states: the exhibition (sections) and a single work (the
  * way back, and where this work sits in the exhibition).
  */
-export function GalleryHeader({ work }: { work?: { number: string; total: string } }) {
+export function GalleryHeader({ work, basePath = '/gallery' }: { work?: { number: string; total: string }; basePath?: string }) {
   const { tr, locale, setLocale } = useG();
   const router = useRouter();
   const [scrolled, setScrolled] = useState(false);
@@ -26,14 +26,14 @@ export function GalleryHeader({ work }: { work?: { number: string; total: string
     <header className="g-header g-frame" data-scrolled={scrolled}>
       {work ? (
         <Link
-          href="/gallery#werke"
+          href={`${basePath}#werke`}
           className="g-link g-label"
           onClick={(e) => {
             // From the exhibition: go back to the exact place (restored by the exhibition page).
             try {
-              if (sessionStorage.getItem('g26-scroll') !== null) {
+              if (sessionStorage.getItem(`g26-scroll:${basePath}`) !== null) {
                 e.preventDefault();
-                router.push('/gallery', { scroll: false });
+                router.push(basePath, { scroll: false });
               }
             } catch {
               /* fall through to the works section */
@@ -44,7 +44,7 @@ export function GalleryHeader({ work }: { work?: { number: string; total: string
           {tr(G.artwork.back)}
         </Link>
       ) : (
-        <Link href="/gallery" className="g-wordmark" aria-label="Galerie 26 — Bayreuth">
+        <Link href={basePath} className="g-wordmark" aria-label="Galerie 26 — Bayreuth">
           <i>Galerie</i>
           <b>26</b>
         </Link>
@@ -52,8 +52,9 @@ export function GalleryHeader({ work }: { work?: { number: string; total: string
 
       <div className="g-header-center g-label g-label--quiet">
         {work ? (
-          <span className="g-num" aria-label={`${work.number} ${tr(G.artwork.of)} ${work.total}`}>
-            {work.number} <span aria-hidden="true">/</span> {work.total}
+          <span className="g-num">
+            <span aria-hidden="true">{work.number} / {work.total}</span>
+            <span className="g-sr">{`${work.number} ${tr(G.artwork.of)} ${work.total}`}</span>
           </span>
         ) : (
           'Bayreuth'
@@ -62,7 +63,7 @@ export function GalleryHeader({ work }: { work?: { number: string; total: string
 
       <nav className="g-nav g-label" aria-label="Galerie 26">
         {work ? (
-          <Link href="/gallery" className="g-wordmark g-nav-section" aria-label="Galerie 26" style={{ fontSize: 17, letterSpacing: 0, textTransform: 'none' }}>
+          <Link href={basePath} className="g-wordmark g-nav-section" aria-label="Galerie 26" style={{ fontSize: 17, letterSpacing: 0, textTransform: 'none' }}>
             <i>Galerie</i>
             <b>26</b>
           </Link>

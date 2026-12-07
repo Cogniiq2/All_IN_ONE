@@ -1,0 +1,1617 @@
+{
+  "schema": "galerie-26.qr-verification.v1",
+  "verifiedAt": "2026-12-07T08:21:56.454Z",
+  "canonicalOrigin": "https://bolagio.de",
+  "canonicalOriginSource": "lib/content/brand.ts → SITE_URL",
+  "tooling": {
+    "encoder": "qrcode@1.5.4",
+    "decoders": [
+      "jsqr@1.4.0",
+      "zbar 0.23.93",
+      "chromium (playwright) SVG rasterisation"
+    ]
+  },
+  "result": "PASS",
+  "global": {
+    "exactlyTwentyIds": true,
+    "exactlyTwentyUniqueUrls": true,
+    "exactlyTwentySvg": true,
+    "exactlyTwentyPng": true,
+    "allDecode": true,
+    "decodedUrlMatchesAssignedArtwork": true,
+    "noStagingDomains": true,
+    "noDuplicateDestinations": true,
+    "noQueryParameters": true,
+    "noRedirectRuleForGalleryRoutes": true,
+    "quietZonesAdequate": true,
+    "fileNamingCorrect": true,
+    "svgStructureValid": true,
+    "rasterCrisp": true,
+    "pngAtLeast1200px": true,
+    "svgRasterisedAndDecoded": true,
+    "secondDecoderZbar": true
+  },
+  "qr": {
+    "model": 2,
+    "versions": [
+      4
+    ],
+    "errorCorrection": "Q",
+    "quietZoneModules": 4,
+    "modules": 33,
+    "modulesWithQuietZone": 41
+  },
+  "print": [
+    {
+      "printedSizeMm": 35,
+      "includesQuietZone": true,
+      "modulesAcross": 41,
+      "moduleMm": 0.854,
+      "codeAreaWithoutQuietZoneMm": 28.17,
+      "suggestedMaxScanDistanceCm": 35
+    },
+    {
+      "printedSizeMm": 40,
+      "includesQuietZone": true,
+      "modulesAcross": 41,
+      "moduleMm": 0.976,
+      "codeAreaWithoutQuietZoneMm": 32.2,
+      "suggestedMaxScanDistanceCm": 40
+    }
+  ],
+  "statusSummary": {
+    "generated": 20,
+    "decode_verified": 20,
+    "destination_configured": 20,
+    "production_destination_verified": 0,
+    "physical_print_scan_verified": 0,
+    "approved_for_final_printing": 0
+  },
+  "notYetVerified": [
+    "production_destination_verified: the twenty artwork pages are drafts (404 by design) and bolagio.de routing to the gallery is not verified from this environment.",
+    "physical_print_scan_verified: requires a printed proof at final size, scanned with current iOS and Android camera apps.",
+    "approved_for_final_printing: only after both of the above, and after the label design is final."
+  ],
+  "artworks": [
+    {
+      "artwork_id": "g26-001",
+      "display_order": 1,
+      "url": "https://bolagio.de/gallery/werke/g26-001",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 0,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-001.svg",
+        "svgSha256": "bffb91d75a57fa7a566068f9f855a56d27c305b4d94e199368d0a6cc81ec7c9c",
+        "svgBytes": 4308,
+        "png": "png/g26-001.png",
+        "pngSha256": "da27a677b27271d40951a21c69ed441097c01fb45e60e6e308e94e6ce1db99ff",
+        "pngBytes": 4755,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-001",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-001",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-001",
+            "zbar": "https://bolagio.de/gallery/werke/g26-001"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-001",
+            "zbar": "https://bolagio.de/gallery/werke/g26-001"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-001",
+            "zbar": "https://bolagio.de/gallery/werke/g26-001"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-002",
+      "display_order": 2,
+      "url": "https://bolagio.de/gallery/werke/g26-002",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 3,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-002.svg",
+        "svgSha256": "8a2ba8a1a81931831e05eeddd69a17ac219ddcf1d3cb870aa0f712d683fb2056",
+        "svgBytes": 4228,
+        "png": "png/g26-002.png",
+        "pngSha256": "2b35d3c21521bc86b1848cea2875df30bc70196ce6c82acabf268ec02039250c",
+        "pngBytes": 4740,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-002",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-002",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-002",
+            "zbar": "https://bolagio.de/gallery/werke/g26-002"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-002",
+            "zbar": "https://bolagio.de/gallery/werke/g26-002"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-002",
+            "zbar": "https://bolagio.de/gallery/werke/g26-002"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-003",
+      "display_order": 3,
+      "url": "https://bolagio.de/gallery/werke/g26-003",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 2,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-003.svg",
+        "svgSha256": "f5a52e5d391aab83f6db099283630123824f74bd0bcccab57bc4b6c40d73b146",
+        "svgBytes": 4310,
+        "png": "png/g26-003.png",
+        "pngSha256": "7243b8589c0736d97981006d88bae0c8cdd8bef9eabdc79d07ef2d1b3a4a356f",
+        "pngBytes": 4746,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-003",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-003",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-003",
+            "zbar": "https://bolagio.de/gallery/werke/g26-003"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-003",
+            "zbar": "https://bolagio.de/gallery/werke/g26-003"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-003",
+            "zbar": "https://bolagio.de/gallery/werke/g26-003"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-004",
+      "display_order": 4,
+      "url": "https://bolagio.de/gallery/werke/g26-004",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 0,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-004.svg",
+        "svgSha256": "c3ce0c809512d5e438dc3f8a83aeeda1db9f79f94470e2d97514285160f28a45",
+        "svgBytes": 4367,
+        "png": "png/g26-004.png",
+        "pngSha256": "4ff736f67815cb6f14a49d86b22bc49592d82fe32df9ee57422b84cb7e5ed044",
+        "pngBytes": 4744,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-004",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-004",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-004",
+            "zbar": "https://bolagio.de/gallery/werke/g26-004"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-004",
+            "zbar": "https://bolagio.de/gallery/werke/g26-004"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-004",
+            "zbar": "https://bolagio.de/gallery/werke/g26-004"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-005",
+      "display_order": 5,
+      "url": "https://bolagio.de/gallery/werke/g26-005",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 2,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-005.svg",
+        "svgSha256": "0b145e4d0aab2d6645eee52c9a94244cf21fa2f523ec756700b9fa9c63846d69",
+        "svgBytes": 4231,
+        "png": "png/g26-005.png",
+        "pngSha256": "4cc806ee7f0cc072b56a0834321b7b7369c7d4139f70ff98246ad74043233e21",
+        "pngBytes": 4728,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-005",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-005",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-005",
+            "zbar": "https://bolagio.de/gallery/werke/g26-005"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-005",
+            "zbar": "https://bolagio.de/gallery/werke/g26-005"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-005",
+            "zbar": "https://bolagio.de/gallery/werke/g26-005"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-006",
+      "display_order": 6,
+      "url": "https://bolagio.de/gallery/werke/g26-006",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 0,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-006.svg",
+        "svgSha256": "a6945f5dbdc40753b4e29d870eb50daee1ce125cccaab54b87a65eb6e74ce6ee",
+        "svgBytes": 4257,
+        "png": "png/g26-006.png",
+        "pngSha256": "49aa563190218c516f14411406dcf5dec895906f2a30995a02b1ea58bf0cf3b3",
+        "pngBytes": 4763,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-006",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-006",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-006",
+            "zbar": "https://bolagio.de/gallery/werke/g26-006"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-006",
+            "zbar": "https://bolagio.de/gallery/werke/g26-006"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-006",
+            "zbar": "https://bolagio.de/gallery/werke/g26-006"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-007",
+      "display_order": 7,
+      "url": "https://bolagio.de/gallery/werke/g26-007",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 2,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-007.svg",
+        "svgSha256": "277594b70f3e540240d2a0ecadf420a9a4be43a9b786fd8099fdb72b33e4b9b4",
+        "svgBytes": 4350,
+        "png": "png/g26-007.png",
+        "pngSha256": "f4e7061f19b0f946c409de819ca34deee2014799f15ae4bf8362595c41c5c1a2",
+        "pngBytes": 4709,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-007",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-007",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-007",
+            "zbar": "https://bolagio.de/gallery/werke/g26-007"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-007",
+            "zbar": "https://bolagio.de/gallery/werke/g26-007"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-007",
+            "zbar": "https://bolagio.de/gallery/werke/g26-007"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-008",
+      "display_order": 8,
+      "url": "https://bolagio.de/gallery/werke/g26-008",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 2,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-008.svg",
+        "svgSha256": "7b65ccbf27ae3a204dbfba77574733ea609541476d3109dcc5a853ef03b8ede5",
+        "svgBytes": 4178,
+        "png": "png/g26-008.png",
+        "pngSha256": "e499fda7ddde9f838ef69e489284cd83a2d148750336d615af26e18d5887e5f6",
+        "pngBytes": 4729,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-008",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-008",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-008",
+            "zbar": "https://bolagio.de/gallery/werke/g26-008"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-008",
+            "zbar": "https://bolagio.de/gallery/werke/g26-008"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-008",
+            "zbar": "https://bolagio.de/gallery/werke/g26-008"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-009",
+      "display_order": 9,
+      "url": "https://bolagio.de/gallery/werke/g26-009",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 0,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-009.svg",
+        "svgSha256": "5d2edfd8da3688e78cb133712c750c39b5a6f5cd75fbe46132f2dd95aee22125",
+        "svgBytes": 4244,
+        "png": "png/g26-009.png",
+        "pngSha256": "47ca2ee05579ecdea6d1adc45ca4d2c559868d638c7c42c3d19840265aca379d",
+        "pngBytes": 4719,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-009",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-009",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-009",
+            "zbar": "https://bolagio.de/gallery/werke/g26-009"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-009",
+            "zbar": "https://bolagio.de/gallery/werke/g26-009"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-009",
+            "zbar": "https://bolagio.de/gallery/werke/g26-009"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-010",
+      "display_order": 10,
+      "url": "https://bolagio.de/gallery/werke/g26-010",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 0,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-010.svg",
+        "svgSha256": "65cabf3608cc9b8d1edc92554c1d0004f941c663a28fcf50124beb74f5daba5a",
+        "svgBytes": 4355,
+        "png": "png/g26-010.png",
+        "pngSha256": "8aa04f0ef1f2f564e7827eb5003259e8d0bef570ff435bbfda9fd795bf2103d0",
+        "pngBytes": 4731,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-010",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-010",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-010",
+            "zbar": "https://bolagio.de/gallery/werke/g26-010"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-010",
+            "zbar": "https://bolagio.de/gallery/werke/g26-010"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-010",
+            "zbar": "https://bolagio.de/gallery/werke/g26-010"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-011",
+      "display_order": 11,
+      "url": "https://bolagio.de/gallery/werke/g26-011",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 0,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-011.svg",
+        "svgSha256": "04fe6db73f963623d57331ed4c347db0006ed708e713c94efc7dbb84956e4af4",
+        "svgBytes": 4175,
+        "png": "png/g26-011.png",
+        "pngSha256": "2b509b9641c309e64ec5e961aebbb6048794b8f41dd9c85555d7844b6f02e029",
+        "pngBytes": 4704,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-011",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-011",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-011",
+            "zbar": "https://bolagio.de/gallery/werke/g26-011"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-011",
+            "zbar": "https://bolagio.de/gallery/werke/g26-011"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-011",
+            "zbar": "https://bolagio.de/gallery/werke/g26-011"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-012",
+      "display_order": 12,
+      "url": "https://bolagio.de/gallery/werke/g26-012",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 2,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-012.svg",
+        "svgSha256": "750db992fa76ded488bb0ca3e61005ec356542396d7e901da44c1269a8e2d70c",
+        "svgBytes": 4241,
+        "png": "png/g26-012.png",
+        "pngSha256": "42a54ac7d1d317100f015e9b98bba47f248eb6ec2b532ad4aa24fa914a0d93da",
+        "pngBytes": 4735,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-012",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-012",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-012",
+            "zbar": "https://bolagio.de/gallery/werke/g26-012"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-012",
+            "zbar": "https://bolagio.de/gallery/werke/g26-012"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-012",
+            "zbar": "https://bolagio.de/gallery/werke/g26-012"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-013",
+      "display_order": 13,
+      "url": "https://bolagio.de/gallery/werke/g26-013",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 2,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-013.svg",
+        "svgSha256": "3e4a20317806ae5943d70a722dc345e2991411b2bd87c3883bbff2d595a29fc1",
+        "svgBytes": 4219,
+        "png": "png/g26-013.png",
+        "pngSha256": "77b0a203417026ccae6a7102693158acc5515f0b301cd9c207549d3ee0a587a2",
+        "pngBytes": 4716,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-013",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-013",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-013",
+            "zbar": "https://bolagio.de/gallery/werke/g26-013"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-013",
+            "zbar": "https://bolagio.de/gallery/werke/g26-013"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-013",
+            "zbar": "https://bolagio.de/gallery/werke/g26-013"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-014",
+      "display_order": 14,
+      "url": "https://bolagio.de/gallery/werke/g26-014",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 2,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-014.svg",
+        "svgSha256": "21eb8e71a02e0eb948aa17d9293a25547511bafff7b2d841e143865772430c3c",
+        "svgBytes": 4175,
+        "png": "png/g26-014.png",
+        "pngSha256": "a98db37bb3dd360a87f6aa1983531060c6b64ab69ff9736d2d9c0d87151ddfa1",
+        "pngBytes": 4720,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-014",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-014",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-014",
+            "zbar": "https://bolagio.de/gallery/werke/g26-014"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-014",
+            "zbar": "https://bolagio.de/gallery/werke/g26-014"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-014",
+            "zbar": "https://bolagio.de/gallery/werke/g26-014"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-015",
+      "display_order": 15,
+      "url": "https://bolagio.de/gallery/werke/g26-015",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 0,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-015.svg",
+        "svgSha256": "54524fda6391dfd9980178fbfa12d43cc592e2792ca9b513b6fae3be582211b8",
+        "svgBytes": 4249,
+        "png": "png/g26-015.png",
+        "pngSha256": "b5a8049095dd03878c7fc61f9abc86ee203e1bd646f0901360e2717fce24d00d",
+        "pngBytes": 4712,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-015",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-015",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-015",
+            "zbar": "https://bolagio.de/gallery/werke/g26-015"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-015",
+            "zbar": "https://bolagio.de/gallery/werke/g26-015"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-015",
+            "zbar": "https://bolagio.de/gallery/werke/g26-015"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-016",
+      "display_order": 16,
+      "url": "https://bolagio.de/gallery/werke/g26-016",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 0,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-016.svg",
+        "svgSha256": "6c03defee52cde1342d82d4995c06a99fc82c472110890b44b5a92c25d70f7bb",
+        "svgBytes": 4282,
+        "png": "png/g26-016.png",
+        "pngSha256": "2a44620d142f91dab8670ef67c147110dcbfdf2ce59318165649b2132c1a7f57",
+        "pngBytes": 4723,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-016",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-016",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-016",
+            "zbar": "https://bolagio.de/gallery/werke/g26-016"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-016",
+            "zbar": "https://bolagio.de/gallery/werke/g26-016"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-016",
+            "zbar": "https://bolagio.de/gallery/werke/g26-016"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-017",
+      "display_order": 17,
+      "url": "https://bolagio.de/gallery/werke/g26-017",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 0,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-017.svg",
+        "svgSha256": "00028ce601df583d9ae2ab47f1a50101991357c3723554c4f140b80eb9f5a69a",
+        "svgBytes": 4363,
+        "png": "png/g26-017.png",
+        "pngSha256": "465d98adc2c5b8c5f83d9464ca03af15c64c9cd71116f7a7fda48a3f512a2f9d",
+        "pngBytes": 4757,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-017",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-017",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-017",
+            "zbar": "https://bolagio.de/gallery/werke/g26-017"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-017",
+            "zbar": "https://bolagio.de/gallery/werke/g26-017"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-017",
+            "zbar": "https://bolagio.de/gallery/werke/g26-017"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-018",
+      "display_order": 18,
+      "url": "https://bolagio.de/gallery/werke/g26-018",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 2,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-018.svg",
+        "svgSha256": "a0cdb7dc687687d9dac7d1b83d96b79853813e0bdb3cbe424bd6864087a59186",
+        "svgBytes": 4283,
+        "png": "png/g26-018.png",
+        "pngSha256": "c08f193f9fd709c32f99c3cb4603c0e1b4ca68e397b13b32fa4113b32e7124f3",
+        "pngBytes": 4759,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-018",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-018",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-018",
+            "zbar": "https://bolagio.de/gallery/werke/g26-018"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-018",
+            "zbar": "https://bolagio.de/gallery/werke/g26-018"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-018",
+            "zbar": "https://bolagio.de/gallery/werke/g26-018"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-019",
+      "display_order": 19,
+      "url": "https://bolagio.de/gallery/werke/g26-019",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 0,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-019.svg",
+        "svgSha256": "11e74bf79460982d46c1503d27597c788c5777115d6bc9f49409db3edaf3248b",
+        "svgBytes": 4422,
+        "png": "png/g26-019.png",
+        "pngSha256": "2df5fd42dfb1b91be1a345c0092806550c44e794002f676184b54285cd974171",
+        "pngBytes": 4767,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-019",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-019",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-019",
+            "zbar": "https://bolagio.de/gallery/werke/g26-019"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-019",
+            "zbar": "https://bolagio.de/gallery/werke/g26-019"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-019",
+            "zbar": "https://bolagio.de/gallery/werke/g26-019"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    },
+    {
+      "artwork_id": "g26-020",
+      "display_order": 20,
+      "url": "https://bolagio.de/gallery/werke/g26-020",
+      "qr": {
+        "model": 2,
+        "version": 4,
+        "errorCorrection": "Q",
+        "mask": 0,
+        "encoding": "Byte+Alphanumeric",
+        "modules": 33,
+        "modulesWithQuietZone": 41,
+        "quietZoneModules": 4
+      },
+      "files": {
+        "svg": "svg/g26-020.svg",
+        "svgSha256": "07cd6f7d3ee718f992dda42404aa4a1468113babc355e4457b340abea1d3a9fa",
+        "svgBytes": 4216,
+        "png": "png/g26-020.png",
+        "pngSha256": "c1fcbf9d6050962d831dc8a510199e910425bea5d684a6214587b33177e968a2",
+        "pngBytes": 4741,
+        "pngPx": 1230,
+        "pngPxPerModule": 30
+      },
+      "decode": {
+        "pngJsQR": "https://bolagio.de/gallery/werke/g26-020",
+        "pngZbar": "https://bolagio.de/gallery/werke/g26-020",
+        "svgRasterised": {
+          "print35mm300dpi": {
+            "px": 413,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-020",
+            "zbar": "https://bolagio.de/gallery/werke/g26-020"
+          },
+          "print40mm600dpi": {
+            "px": 945,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-020",
+            "zbar": "https://bolagio.de/gallery/werke/g26-020"
+          },
+          "camera96px": {
+            "px": 96,
+            "jsqr": "https://bolagio.de/gallery/werke/g26-020",
+            "zbar": "https://bolagio.de/gallery/werke/g26-020"
+          }
+        }
+      },
+      "checks": {
+        "https": true,
+        "canonicalHost": true,
+        "exactRoute": true,
+        "noQuery": true,
+        "noFragment": true,
+        "noStagingHost": true,
+        "filenameMatchesId": true,
+        "svg": {
+          "wellFormedRoot": true,
+          "onlyRectAndPath": true,
+          "noDecoration": true,
+          "integerCoordinates": true,
+          "opaqueWhiteBackground": true,
+          "black": true
+        },
+        "png": {
+          "binary": true,
+          "integerBlocks": true,
+          "quietZoneModules": 4,
+          "opaque": true
+        }
+      },
+      "status": {
+        "generated": true,
+        "decode_verified": true,
+        "destination_configured": true,
+        "production_destination_verified": false,
+        "physical_print_scan_verified": false,
+        "approved_for_final_printing": false
+      }
+    }
+  ]
+}

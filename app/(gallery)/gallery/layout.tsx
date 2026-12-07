@@ -1,8 +1,7 @@
 import type { Metadata, Viewport } from 'next';
-import { Newsreader, Archivo } from 'next/font/google';
+import localFont from 'next/font/local';
 import { I18nProvider } from '@/lib/i18n';
 import { GALLERY } from '@/lib/gallery/content';
-import { usingFixtures } from '@/lib/gallery/source';
 import { GalleryFooter } from '@/components/gallery/footer';
 import './gallery.css';
 
@@ -13,24 +12,33 @@ import './gallery.css';
  * A route group of its own, like BoLaGio Control: it does not inherit the
  * accommodation website's navigation, footer, providers or modals, and the
  * website does not inherit anything from here. Its two typefaces are loaded
- * only on gallery pages (self-hosted by next/font, no request to Google).
+ * only on gallery pages, self-hosted (no request to any font service).
  *
- *   Newsreader  titles, display and reading text — optical sizes 6–72
- *   Archivo     facts, labels, numbers — width axis for the condensed figures
+ *   Newsreader  titles, display and reading text — wght 300–400, opsz 16–72
+ *   Archivo     facts, labels, numbers — wght 300–700, wdth 62–100
+ *
+ * The files in ./fonts are the OFL upstream variable fonts, restricted to the
+ * axis ranges and characters the gallery uses (scripts/gallery/fonts.py):
+ * 240 KB instead of the 369 KB the full Google "latin" files cost.
  * ══════════════════════════════════════════════════════════════════════════
  */
-const serif = Newsreader({
-  subsets: ['latin'], // German (ä ö ü ß) is in the latin subset; latin-ext would double the download
-  style: ['normal', 'italic'],
-  axes: ['opsz'],
+const serif = localFont({
+  src: [
+    { path: './fonts/newsreader-roman.woff2', weight: '300 400', style: 'normal' },
+    { path: './fonts/newsreader-italic.woff2', weight: '300 400', style: 'italic' },
+  ],
   variable: '--g-font-serif',
   display: 'swap',
+  fallback: ['Georgia', 'Times New Roman', 'serif'],
+  adjustFontFallback: 'Times New Roman',
 });
-const sans = Archivo({
-  subsets: ['latin'], // German (ä ö ü ß) is in the latin subset; latin-ext would double the download
-  axes: ['wdth'],
+const sans = localFont({
+  src: [{ path: './fonts/archivo.woff2', weight: '300 700', style: 'normal' }],
   variable: '--g-font-sans',
   display: 'swap',
+  fallback: ['Helvetica Neue', 'Arial', 'sans-serif'],
+  adjustFontFallback: 'Arial',
+  declarations: [{ prop: 'font-stretch', value: '62% 100%' }],
 });
 
 export const metadata: Metadata = {
@@ -72,7 +80,7 @@ export default function GalleryLayout({ children }: { children: React.ReactNode 
       <script dangerouslySetInnerHTML={{ __html: BOOT }} />
       <I18nProvider>
         {children}
-        <GalleryFooter operator={GALLERY.operator} ribbon={usingFixtures()} />
+        <GalleryFooter operator={GALLERY.operator} />
       </I18nProvider>
     </div>
   );
