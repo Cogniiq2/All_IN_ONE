@@ -10,6 +10,146 @@ Related: [gallery.md](gallery.md) (architecture) · [gallery-import.md](gallery-
 
 ---
 
+## 0. Pre-content completion — state on 7 December 2026 (supersedes § 1 and § 3 where they differ)
+
+Commit `f4b604d` (+ documentation) on `claude/bolagio-success-screens`. Wednesday's
+procedure: [GALERIE-26-WEDNESDAY-CONTENT-IMPORT.md](../GALERIE-26-WEDNESDAY-CONTENT-IMPORT.md).
+
+### 0.1 Verdicts
+
+| Decision | Verdict | Why |
+|---|---|---|
+| 1. Private demonstration | **GO** | Twenty demo works, every state, viewer, enquiry (test mode) verified on a production build today (§ 0.4). Staging serves it behind BoLaGio Control sign-in; the signed-in view could not be opened from here (no operator credentials). |
+| 2. Content ingestion | **GO** | Import, validation, image pipeline (JPEG + AVIF), backup, rollback and label export verified end to end with test photographs; waits only for the owners' files. |
+| 3. Webhook integration | **GO (website side)** / **NO-GO (end to end)** | Contract implemented and tested against a reference receiver in every failure mode; the owners' n8n workflow and the two Worker secrets do not exist yet. |
+| 4. Production | **NO-GO** | No published content; delivery not configured; price/VAT wording, seller of record and privacy additions not approved; the domain does not serve the website; no production authorisation. |
+| 5. QR label printing | **NO-GO** | Codes are final and decode 40/40, but 0/20 destinations are live and no physical scan test has happened. |
+
+### 0.2 Requirements matrix (request of 7 Dec, § 3)
+
+Categories: **IV** implemented + verified · **IU** implemented, unverified · **P** partial ·
+**M** missing · **OC** blocked by owner content · **EC** blocked by external configuration.
+
+| § | Requirement | State | Evidence |
+|---|---|---|---|
+| 1 | Owner/engineering split respected — no n8n workflow, no DNS, no labels | IV | No workflow, JSON or n8n change; no DNS or production change; label rules only |
+| 2 | Accommodation, booking, payments, Beds24, admin, DB untouched | IV | Diff touches gallery files plus 2 shared lines (site footer flag, off; `.env.example`); SEO snapshot of 48 routes: 0 accommodation differences |
+| 4 | Both enquiry types, server-side artwork data, unique id | IV | `galerie-26.enquiry.v2`; 24 route/core tests; live run against the mock receiver |
+| 4 | Never success without an explicit acknowledgement | IV | 6 negative tests + live: bare 200 → `ack_missing`, wrong id → `ack_mismatch`, 500 → `http_status`, 10 s → `timeout` (8.0 s) |
+| 4 | Idempotency, no unsafe automatic retry | IV | Resend after failure reuses the id (seen in receiver log); `duplicate` after acceptance; no automatic retry |
+| 4 | URL/credentials server-only, auth required, HTTPS only | IV | URL without credential → 503; non-HTTPS refused; browser response stripped; tests assert no leak |
+| 4 | No PII in logs, test enquiries flagged | IV | Website and receiver logs grep-checked: 0 occurrences of name/e-mail; `test: true` outside production |
+| 4 | Real n8n delivery | **EC** | Owners' workflow + `GALLERY_ENQUIRY_WEBHOOK_URL`/`_TOKEN` |
+| 5 | 20 immutable records, currency, optional fields vanish, single source | IV | Schema + catalogue tests; `currency` EUR default; one catalogue feeds pages, enquiry, JSON-LD, sitemap index, label export |
+| 5 | The real content | **OC** | All 20 records are drafts |
+| 6 | Template, fictional example, dry run, apply, publish, rollback | IV | 23 import tests; sandbox run with every error class (handover § 0.4) |
+| 6 | Never overwrite verified content unintentionally | IV | Changing an approved record requires the row to re-confirm `content_review` (test) |
+| 7 | Fidelity pipeline, originals untouched, AVIF, nothing in the Worker | IV | Orientation, sRGB ICC, metadata stripped, proportions checked, 4:4:4; AVIF ≈ 60 % smaller; 0 image files in the Worker bundle |
+| 7 | Real photographs (colour, weight, LCP) | **OC** | Re-measure on Wednesday |
+| 8 | Logo slot (header, footer), SVG/PNG, not repeated | IV (with stand-in) | Browser-checked with a test mark; real file **OC** |
+| 9 | Premium experience review of the demo | IV | Journey, 9 widths, viewer, enquiry states, reduced motion — no regressions (§ 0.4) |
+| 10 | Staging preview | IU | Unauthenticated behaviour verified; signed-in view needs an operator login |
+| 11 | Canonical domain, QR mapping unchanged | IV | `qr.mjs --check`: byte-identical after every import; ZIP not regenerated in this commit |
+| 11 | Live QR destinations | **EC** | Domain not yet served by the Worker |
+| 12 | Unique metadata, canonical, OG/Twitter, JSON-LD, alt, sitemap only published | IV | Gallery Twitter card no longer inherits the accommodation title (fixed); sitemap index test; drafts/demo never listed |
+| 12 | Indexing, footer link | **OC** (decision) | `GALLERY.indexable=false`, `GALLERY_SITE_LINK=false` |
+| 13 | Legal decisions identified, privacy draft | IV (drafted) | `docs/legal/gallery-privacy-draft.md` — **not** legally verified |
+| 13 | Approved legal wording | **OC** | Counsel / tax adviser |
+| 14 | Worker size with headroom, images outside the Worker | IV | 2,842.7 KiB gzip (was 2,871.6 / 2,863.0); catalogue bundled once instead of twice |
+| 15 | WCAG 2.2 AA checks | IV (automated + scripted) / IU (manual SR) | axe: 0 violations on 14 states; keyboard, focus trap/return, Escape, 44 px controls; no screen reader here |
+| 16 | CI failures investigated read-only | IV | § 0.5 |
+| 17 | Release checklist | IV (written) | § 0.6 |
+| 19 | Wednesday guide | IV | `GALERIE-26-WEDNESDAY-CONTENT-IMPORT.md` |
+
+### 0.3 What changed in this round
+
+| File | Change |
+|---|---|
+| `lib/gallery/enquiry.ts`, `app/api/gallery/enquiry/route.ts` | v2 payload, explicit acknowledgement, idempotent resend, token and/or HMAC auth, HTTPS rule, PII-free logs |
+| `scripts/gallery/enquiry-mock-receiver.mjs` | new — local reference receiver |
+| `lib/gallery/schema.ts`, `format.ts`, `view.ts` | currency; AVIF variant |
+| `lib/gallery/import.ts`, `scripts/gallery/import.ts` | price/currency columns, demo-text and format checks, approved-record guard, AVIF, backup, sitemap index, size report |
+| `components/gallery/primitives.tsx`, `home-client.tsx`, `artwork-client.tsx`, `gallery.css` | `<picture>` with AVIF; logo mark |
+| `components/gallery/header.tsx`, `footer.tsx`, `lib/gallery/content.ts` | logo slot, `shareImage`, `GALLERY_SITE_LINK` |
+| `lib/gallery/seo.ts`, `app/(gallery)/gallery/layout.tsx`, `page.tsx`, `werke/[id]/page.tsx` | gallery-own OG/Twitter cards, share image |
+| `lib/gallery/sitemap-index.ts`, `data/sitemap-index.json`, `urls.ts`, `sitemap.ts`, `catalogue.ts` | sitemap no longer bundles the catalogue |
+| `components/layout/footer.tsx` | one conditional gallery link, **off** |
+| `.env.example` | three gallery variables, empty |
+| `content/gallery/import/*` | templates regenerated (price/currency), fictional example |
+| docs | `gallery-enquiry.md` (rewritten), `gallery-import.md`, `legal/gallery-privacy-draft.md`, this section, the Wednesday guide |
+| tests | `gallery-enquiry`, `gallery-import`, `gallery-catalogue` extended; `gallery-seo` +1; `gallery-share` new |
+
+Not touched: booking, payments, Beds24, finance, admin, Supabase,
+migrations, `wrangler.jsonc`, DNS, secrets, n8n, the QR images and ZIP.
+
+### 0.4 Measured today (production builds, Chromium)
+
+| Check | Result |
+|---|---|
+| Unit tests | 1,325 / 1,325 (81 files); typecheck clean; `npm run lint` clean |
+| `next build`, `cf:build` | success; gallery first-load JS 111–114 kB (earlier build: 111–113 kB; the preview artwork page +1 kB for the `<picture>`/logo code) |
+| Worker (`wrangler deploy --dry-run --env staging`) | **2,842.71 KiB gzip** / 12,800 KiB raw; Free-plan limit 3,072 KiB → 229 KiB headroom; 0 image files in the bundle; catalogue present once |
+| Enquiry end to end (website build ↔ mock receiver, all 5 modes) | delivered + duplicate; `ack_missing`; `http_status 500`; `ack_mismatch`; `timeout` at 8.0 s — token and HMAC verified; no PII in either log |
+| Real-content path (5 imported test works, separate copy) | `<picture>` with AVIF served (`image/avif`); sold → no price; reserved/available states; draft → 404; JSON-LD and canonical on bolagio-residences.de; sitemap still without gallery URLs (`indexable=false`) |
+| Import sandbox | every planted error class reported precisely; clean apply 1 min 30 s for 5 works; backup written; QR images byte-identical |
+| Demo journey 1440 px | 20 works; viewer zoom 600 %, keyboard/drag/wheel pan, focus trap and return; enquiry validation, test submission (`status: test`); language switch; 0 console errors |
+| Widths 320–2560 px (9 widths) | 0 horizontal overflow, 0 overlaps, 20 works at every width |
+| axe-core (14 states, desktop + mobile, incl. viewer and enquiry with errors) | 0 violations |
+| Reduced motion | 0 hidden reveal elements, 0 animated elements; viewer opens immediately |
+| Scroll restoration (back to the exhibition) | exact: 3500 → 3500, 6181 → 6181, page end → page end, at 1440 and 390 px |
+| Lab performance (Pixel 5, Slow 4G, 4× CPU; 3 runs) | `/gallery`: LCP 0.94–0.98 s, CLS 0.007 · preview exhibition: LCP 1.61–1.66 s, CLS 0.0005, INP ≤ 104 ms · artwork page: LCP 1.60–1.75 s, CLS 0, INP ≤ 152 ms · accommodation home (reference) LCP 4.48–4.54 s — **demo SVGs; repeat with the real photographs** |
+| SEO snapshot, 48 routes | accommodation: 0 differences; gallery: only the intended OG/Twitter fixes; sitemap: only the build-time `lastmod` |
+
+### 0.5 Existing CI failures — read-only investigation
+
+None of these is caused by gallery code, and none of them was modified or skipped.
+
+| Check | Root cause (evidence) | Since | Production impact |
+|---|---|---|---|
+| Real Postgres — `inside a 120-day horizon it is derived` | Test-order data: `tests/sql/bedroom-package.sql:16-21` deletes `bolagio_units` and re-creates only `schulstrasse-i`, so `channel-turnovers.sql` derives zero turnovers. Fix: upsert both units at the top of `channel-turnovers.sql` | `07c1ffd` (6 Nov) | none — the database code is correct; the test fixture is not |
+| E2E G01 (guest booking) | Outdated assertion: expects the text `Referenz · BLG-…`; since `9f3bc66` (27 Sep) confirmation lives on `/booking/confirmed`, where label and number are separate elements (`success-experience.tsx:470-479`) | 27 Sep | none while direct booking is shut — but the later steps of G01 (payment capture, outbox, turnover) have **not run since** |
+| E2E G16 | Outdated helper: `pickDates` (`e2e/support.ts:208`) clicks days labelled "— frei"; since `a441799` (20 Oct) the label is "— wählbar, Verfügbarkeit auf Anfrage" | 20 Oct | none |
+| E2E F01, F02 (finance) | Headings renamed in `b0893cc` (19 Oct) ("Money", "All entries", nav "Money sections"); `e2e/finance.spec.ts:13-19` not updated | 19 Oct | none for the gallery; finance UI renders |
+| E2E F07 | Same rename; earlier (13 Oct, `75cdc1e`) a real mobile overflow on `/admin/finance/profit-loss` (438 > 390 px) — **whether it still exists is unknown** because the test stops earlier | 13 Oct | internal admin page only |
+
+**Assessment.** No application defect is evidenced. But CI has been red since at
+least 12 October, so G01, F02 and F07 have not verified their later steps for
+7–10 weeks. That does **not** block the gallery or the accommodation site while
+`DIRECT_BOOKING_ENABLED=false`; it **does** block enabling direct booking:
+fix these four test files (no application change needed for G01/G16/F01/F02)
+and get CI green first. Separate, unverified risk: `tests/sql/finance-pipeline.sql:29`
+books `current_date + 200`, which will start colliding with the fixed 2027
+bookings in `concurrency.sql` as the calendar advances.
+
+### 0.6 Production release checklist
+
+✅ done in code · ⬜ external / owner · 🔒 needs explicit authorisation
+
+| Item | State | Notes |
+|---|---|---|
+| Gallery code, tests, docs | ✅ | this branch |
+| Canonical domain in code (`SITE_URL`, QR, JSON-LD, sitemap) | ✅ | `https://bolagio-residences.de`, apex |
+| Production Worker `bolagio` exists in `wrangler.jsonc` (`APP_ENV=production`, `DIRECT_BOOKING_ENABLED=false`) | ✅ | unchanged |
+| Domain on Cloudflare, Worker route/custom domain, SSL, www → apex redirect | ⬜🔒 | `docs/domain-bolagio-residences.md`; owners |
+| M365 e-mail records (MX, SPF, DKIM, DMARC, autodiscover) preserved when nameservers move | ⬜🔒 | owners — copy every existing record before switching |
+| Production env/secrets for the accommodation site (Supabase, Beds24, PayPal, admin session, n8n booking) | ⬜🔒 | as per `docs/production-readiness.md`; not changed here |
+| Gallery enquiry secrets `GALLERY_ENQUIRY_WEBHOOK_URL` + `_TOKEN` (and optional `_SECRET`) | ⬜🔒 | after the staging test |
+| n8n workflow and its auth, acknowledgement, `test` handling | ⬜ | owners; contract `docs/gallery-enquiry.md` |
+| PayPal return URLs and webhook on the new domain | ⬜🔒 | only relevant when direct booking opens; must point at `bolagio-residences.de` |
+| Beds24 webhook URL on the new domain | ⬜🔒 | owners |
+| Supabase: no gallery dependency | ✅ | the gallery uses no table |
+| Privacy notice additions approved and published | ⬜ | draft for counsel |
+| Prices, VAT wording, availability per work | ⬜ | in the import sheet |
+| Publication (`publication: published`, `content_review: approved`) | ⬜ | import |
+| Sitemap/indexing (`GALLERY.indexable`), footer link (`GALLERY_SITE_LINK`) | ⬜ | owner decision; may stay off at opening |
+| Accommodation regression | ✅ (today) / ⬜ (on the release commit) | `npm test`, SEO snapshot, smoke test |
+| Smoke tests on production | ⬜🔒 | Wednesday guide § 12 |
+| QR destinations live (`qr.mjs --live`) | ⬜ | after the domain serves the Worker |
+| Physical scan test, then print approval | ⬜ | Wednesday guide § 13 |
+| Rollback path | ✅ | `wrangler rollback --env production`; secret delete disables delivery instantly |
+
+---
+
 ## 1. Verdicts
 
 | Decision | Verdict | Why |
