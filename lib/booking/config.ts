@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { appEnvironment, refusals, validateEnvironment } from '@/lib/config/environment';
+import { SITE_URL } from '@/lib/content/brand';
 import { bookingLegalGaps } from '@/lib/legal/readiness';
 
 /**
@@ -394,13 +395,36 @@ export function testCompletionsAllowed(): boolean {
 /**
  * The contact details guest messages carry.
  *
- * `MESSAGING_CONTACT_EMAIL` is required before any guest message can render:
- * the brand file deliberately has no email address until one is verified,
- * and a template with `{{contactEmail}}` fails safely without it (the
- * delivery ledger records the refusal; nothing is sent).
+ * `MESSAGING_CONTACT_EMAIL` / `MESSAGING_CONTACT_PHONE` override the brand
+ * file's contact (lib/content/brand.ts) for guest messages; without them the
+ * official company address is used. A template with `{{contactEmail}}` and no
+ * address at all fails safely (the delivery ledger records the refusal).
  */
 export function messagingContact(): { email: string | undefined; phone: string | undefined } {
   return { email: env('MESSAGING_CONTACT_EMAIL'), phone: env('MESSAGING_CONTACT_PHONE') };
+}
+
+/**
+ * The origin PayPal sends a buyer back to (order return / cancel URLs).
+ *
+ * Production is always the canonical domain — no variable can move it. Any
+ * other environment may name its own public origin in `PUBLIC_ORIGIN` (the
+ * staging Worker sets its workers.dev URL), so a sandbox order made on staging
+ * returns the tester to staging, not to the production domain. https only;
+ * plain http is accepted on `local`. Anything else falls back to SITE_URL.
+ */
+export function paymentReturnOrigin(): string {
+  const environment = appEnvironment();
+  if (environment === 'production') return SITE_URL;
+  const configured = env('PUBLIC_ORIGIN');
+  if (!configured) return SITE_URL;
+  try {
+    const url = new URL(configured);
+    if (url.protocol === 'https:' || (environment === 'local' && url.protocol === 'http:')) return url.origin;
+  } catch {
+    /* malformed: fall through to the canonical origin */
+  }
+  return SITE_URL;
 }
 
 /**

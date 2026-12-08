@@ -152,8 +152,10 @@ export async function installFakePayPal(page: Page, variant: 'ok' | 'unavailable
     await route.fulfill({
       status: 200,
       contentType: 'application/javascript',
-      body: `window.paypal = { Buttons: function (opts) { return { render: function (el) {
+      body: `window.__paypalSdkUrl = ${JSON.stringify(route.request().url())};
+        window.paypal = { Buttons: function (opts) { return { render: function (el) {
           var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Simulated PayPal'; b.setAttribute('data-sim', 'paypal');
+          b.setAttribute('data-funding-source', String(opts.fundingSource || ''));
           var busy = false;
           b.onclick = function () { if (busy) return; busy = true; opts.createOrder().then(function (id) { window.__paypal = { orderId: id, opts: opts }; b.setAttribute('data-order', id); }).catch(function (e) { if (opts.onError) opts.onError(e); }).then(function () { busy = false; }); };
           el.appendChild(b); return Promise.resolve(); }, close: function () {} }; } };`,

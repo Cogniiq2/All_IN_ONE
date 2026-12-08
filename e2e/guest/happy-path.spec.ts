@@ -17,6 +17,10 @@ test('G01 · a guest books, pays and sees "bestätigt" only once the server conf
   const reference = await driveToPayment(page);
   const orderId = await createOrder(page);
   expect(intent(reference)?.payment_order_id).toBe(orderId);
+  // PayPal only, as the checkout promises: the standalone PayPal button, every other funding source disabled.
+  await expect(page.locator('[data-sim="paypal"]')).toHaveAttribute('data-funding-source', 'paypal');
+  const sdkUrl = new URL(await page.evaluate(() => (window as unknown as { __paypalSdkUrl: string }).__paypalSdkUrl));
+  expect(sdkUrl.searchParams.get('disable-funding')?.split(',').sort()).toEqual(['card', 'credit', 'paylater', 'sepa']);
 
   await approveAndReturn(page, orderId, true);
   await expect(page.getByRole('heading', { name: 'Ihre Buchung ist bestätigt' })).toBeVisible();

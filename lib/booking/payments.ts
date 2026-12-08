@@ -34,7 +34,7 @@ import { paymentAdapter, PaymentProviderError } from '@/lib/payments';
 import type { ProviderOrder, VerifiedPaymentEvent } from '@/lib/payments/provider';
 import { operationKey, trackedCall, UncertainOperationError } from '@/lib/ops/external-operations';
 import { queueReconciliation } from '@/lib/booking/commands';
-import { SITE_URL } from '@/lib/content/brand';
+import { paymentReturnOrigin } from '@/lib/booking/config';
 
 /* ── Order creation ────────────────────────────────────────────────────── */
 
@@ -136,8 +136,10 @@ export async function createPaymentOrder(
           currency: intent.currency,
           // Shown on the provider's page. Unit and dates; no guest name.
           description: `BoLaGio ${intent.unitSlug} ${intent.checkIn} → ${intent.checkOut}`,
-          returnUrl: `${SITE_URL}/booking/return?ref=${reference}`,
-          cancelUrl: `${SITE_URL}/booking/return?ref=${reference}&cancelled=1`,
+          // The environment's own origin: production is always the canonical
+          // domain; staging returns its sandbox testers to staging.
+          returnUrl: `${paymentReturnOrigin()}/booking/return?ref=${reference}`,
+          cancelUrl: `${paymentReturnOrigin()}/booking/return?ref=${reference}&cancelled=1`,
         })
     );
   } catch (cause) {

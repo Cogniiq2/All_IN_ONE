@@ -43,6 +43,7 @@ import {
 interface PayPalSdk {
   Buttons(options: {
     style?: Record<string, string | number>;
+    fundingSource?: string;
     createOrder(): Promise<string>;
     onApprove(data: { orderID: string }): Promise<void>;
     onCancel?(): void;
@@ -68,11 +69,14 @@ function loadSdk(config: PaymentConfig): Promise<PayPalSdk> {
     const params = new URLSearchParams({
       'client-id': config.clientId,
       currency: config.currency,
-      // Card fields and PayPal Credit are deliberately not enabled: each one
-      // is a separate compliance and UX surface, and this flow is PayPal only
-      // until a sandbox run has proven the simple case end to end.
+      // PayPal only — what the checkout promises ("sicher über PayPal") and the
+      // only method whose capture this flow settles synchronously. Card, Pay
+      // Later/Credit and SEPA are each a separate compliance and UX surface
+      // (SEPA settles PENDING); the button below is also rendered as the
+      // standalone PayPal funding source, so nothing else can appear.
       components: 'buttons',
       intent: 'capture',
+      'disable-funding': 'card,credit,paylater,sepa',
     });
     script.src = `https://www.paypal.com/sdk/js?${params.toString()}`;
     script.async = true;
@@ -122,6 +126,8 @@ export function PayPalButton({ reference, onSettled, onCancel, onError }: PayPal
 
         instance = sdk.Buttons({
           style: { layout: 'vertical', shape: 'rect', label: 'pay', height: 48 },
+          // Standalone PayPal button (paypal.FUNDING.PAYPAL === 'paypal').
+          fundingSource: 'paypal',
 
           // The server creates the order and reads the amount from the booking
           // intent. This browser never sends one and never could.

@@ -39,6 +39,8 @@
         "PAYPAL_MODE": "sandbox",
         "BOOKING_TEST_TERMS": "true",
         "OPERATOR_PAID_CANCELLATION_ENABLED": "true",
+        // PayPal return/cancel URLs point back here, not at the production domain.
+        "PUBLIC_ORIGIN": "https://bolagio-staging.popovic-lazar0603.workers.dev",
         "SUPABASE_URL": "https://lqgtmoulqzmrhglabrms.supabase.co"
       }
     },
