@@ -100,6 +100,11 @@ describe('the messages endpoint', () => {
 
   it('a template that cannot render sends nothing and records a non-retryable failure', async () => {
     const reference = await confirmed();
+    // No contact address anywhere: neither the override nor the brand file's
+    // official address (withdrawn for this test, restored after).
+    const { contact } = await import('@/lib/content/brand');
+    const savedBrand = contact.email;
+    contact.email = null;
     const saved = process.env.MESSAGING_CONTACT_EMAIL;
     delete process.env.MESSAGING_CONTACT_EMAIL;
     try {
@@ -107,6 +112,20 @@ describe('the messages endpoint', () => {
       expect(r.body.outcome).toBe('not_retryable');
       expect(r.body.reason).toContain('contactEmail');
       expect(h.sql(`select status || ':' || retryable from bolagio_message_deliveries`)).toBe('failed:false');
+    } finally {
+      process.env.MESSAGING_CONTACT_EMAIL = saved;
+      contact.email = savedBrand;
+    }
+  });
+
+  it('without an override, a guest message carries the official company address', async () => {
+    const reference = await confirmed();
+    const saved = process.env.MESSAGING_CONTACT_EMAIL;
+    delete process.env.MESSAGING_CONTACT_EMAIL;
+    try {
+      const r = await messages({ action: 'prepare', kind: 'booking_confirmation', reference });
+      expect(r.body.outcome).toBe('claimed');
+      expect(JSON.stringify(r.body)).toContain('info@bolagio-residences.de');
     } finally {
       process.env.MESSAGING_CONTACT_EMAIL = saved;
     }
