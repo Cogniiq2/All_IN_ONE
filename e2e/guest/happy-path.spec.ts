@@ -20,7 +20,8 @@ test('G01 · a guest books, pays and sees "bestätigt" only once the server conf
 
   await approveAndReturn(page, orderId, true);
   await expect(page.getByRole('heading', { name: 'Ihre Buchung ist bestätigt' })).toBeVisible();
-  await expect(page.getByText(`Referenz · ${reference}`)).toBeVisible();
+  // The confirmation ticket pairs the label and the number as a <dt>/<dd> row.
+  await expect(page.locator('dt', { hasText: /^Referenz$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText(reference);
 
   const row = await waitForIntent(reference, (r) => r.status === 'confirmed');
   expect(row.payment_status).toBe('paid');

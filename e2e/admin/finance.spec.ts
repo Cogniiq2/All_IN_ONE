@@ -10,13 +10,17 @@ import { expect, test, type Page } from '@playwright/test';
 import { confirmedBooking, isolateClient, operatorSession, reconcile, resetAll, sql } from '../support';
 import { FINANCE_SECTIONS } from '../../components/admin/shell/nav-items';
 
+// The page titles (H1) as the owners see them since the plain-language "Money" rename.
+// Playwright matches a string name as a case-insensitive substring, so each value is exact enough.
 const HEADINGS: Record<string, string> = {
-  '/admin/finance': 'Finance', '/admin/finance/inbox': 'Finance inbox', '/admin/finance/revenue': 'Revenue', '/admin/finance/expenses': 'Expenses',
-  '/admin/finance/transactions': 'Transactions', '/admin/finance/documents': 'Documents', '/admin/finance/vat': 'VAT', '/admin/finance/taxes': 'Taxes',
-  '/admin/finance/profit-loss': 'Profit & loss', '/admin/finance/cash-flow': 'Cash flow', '/admin/finance/properties': 'Property profitability',
-  '/admin/finance/reconciliation': 'Reconciliation', '/admin/finance/booking-com': 'Booking.com', '/admin/finance/minibar': 'Minibar', '/admin/finance/invoices': 'Invoices',
-  '/admin/finance/imports': 'Imports', '/admin/finance/accountant': 'Accountant', '/admin/finance/settings': 'Settings',
+  '/admin/finance': 'Money', '/admin/finance/inbox': 'To do', '/admin/finance/revenue': 'Income', '/admin/finance/expenses': 'Expenses',
+  '/admin/finance/transactions': 'All entries', '/admin/finance/documents': 'Receipts & documents', '/admin/finance/vat': 'VAT return', '/admin/finance/taxes': 'Company taxes',
+  '/admin/finance/profit-loss': 'Profit & loss', '/admin/finance/cash-flow': 'Cash flow', '/admin/finance/properties': 'By apartment',
+  '/admin/finance/reconciliation': 'Bank matching', '/admin/finance/booking-com': 'Booking.com payouts', '/admin/finance/minibar': 'Minibar', '/admin/finance/invoices': 'Invoices',
+  '/admin/finance/imports': 'Uploads', '/admin/finance/accountant': 'For the accountant', '/admin/finance/settings': 'Settings',
 };
+
+const SECTION_NAV = 'Money sections';
 
 const TINY_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 
@@ -45,10 +49,8 @@ test('F01 · a viewer reads every finance section and is offered no write', asyn
     const response = await page.goto(s.href);
     expect(response?.status(), s.href).toBe(200);
     expect(response?.headers()['x-robots-tag'], s.href).toContain('noindex');
-    // The overview's H1 is the verdict sentence ("Everything reconciled" / "n items require attention"); every other section names itself.
-    if (s.href === '/admin/finance') await expect(page.getByRole('heading', { level: 1, name: /Everything reconciled|requires? attention/ }), s.href).toBeVisible();
-    else await expect(page.getByRole('heading', { level: 1, name: HEADINGS[s.href] }), s.href).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Finance sections' }), s.href).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: HEADINGS[s.href] }), s.href).toBeVisible();
+    await expect(page.getByRole('navigation', { name: SECTION_NAV }), s.href).toBeVisible();
     await expect(page.getByRole('button', { name: /^(Post expense|Apply with reason|Upload and link|Reverse with reason|Mark reviewed|Hand to accountant|Record|Add|Set|Stage|Commit)/ }), s.href).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Post an expense' }), s.href).toHaveCount(0);
   }
@@ -63,18 +65,20 @@ test('F02 · a paid stay becomes a revenue fact and a cash fact, reconciled, vis
   expect(sql(`select count(*) from bolagio_finance_transactions where booking_reference = '${reference}' and kind = 'revenue' and reconciliation_state = 'matched'`)).toBe('1');
   await operatorSession(context, 'operator');
   await page.goto('/admin/finance/transactions');
-  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: HEADINGS['/admin/finance/transactions'] })).toBeVisible();
   const row = page.getByRole('link', { name: new RegExp(reference) }).first();
   await expect(row).toBeVisible();
   await row.click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Transaction' })).toBeVisible();
+  // The detail page titles itself with the transaction's own description.
+  await expect(page).toHaveURL(/\/admin\/finance\/transactions\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.getByText(reference).first()).toBeVisible();
   await expect(page.getByText('R1 booking-key exact')).toBeVisible();
   await page.goto(`/admin/bookings/${reference}`);
   await expect(page.getByRole('heading', { name: 'Finance' })).toBeVisible();
   await expect(page.locator('a[href^="/admin/finance/transactions/"]').first()).toBeVisible();
   await page.goto('/admin/finance/revenue');
-  await expect(page.getByRole('heading', { level: 1, name: 'Revenue' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: HEADINGS['/admin/finance/revenue'] })).toBeVisible();
   await page.goto('/admin/finance/reconciliation');
   await expect(page.getByText(/matched/i).first()).toBeVisible();
 });
@@ -156,7 +160,7 @@ test('F05 · an administrator moves a clean period to reviewed and then locks it
   postExpenseViaDb(`${key}-10`, 'Stadtwerke Bayreuth', `SW-${key}`, 5000, 950, 'electricity');
   await operatorSession(context, 'operator');
   await page.goto('/admin/finance/accountant');
-  await expect(page.getByRole('heading', { level: 1, name: 'Accountant' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: HEADINGS['/admin/finance/accountant'] })).toBeVisible();
   const row = () => page.getByRole('row', { name: new RegExp(label) });
   await expect(row()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Mark reviewed' })).toHaveCount(0);
@@ -183,10 +187,10 @@ test('F06 · taxes and VAT say what is an estimate, and the accountant page offe
   await reconcile();
   await operatorSession(context, 'admin');
   await page.goto('/admin/finance/vat');
-  await expect(page.getByRole('heading', { level: 1, name: 'VAT' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: HEADINGS['/admin/finance/vat'] })).toBeVisible();
   await expect(page.getByText(/estimate/i).first()).toBeVisible();
   await page.goto('/admin/finance/taxes');
-  await expect(page.getByRole('heading', { level: 1, name: 'Taxes' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: HEADINGS['/admin/finance/taxes'] })).toBeVisible();
   await expect(page.getByText(/review/i).first()).toBeVisible();
   await page.goto('/admin/finance/accountant');
   await expect(page.getByRole('button', { name: /DATEV/ })).toHaveCount(0);
@@ -205,7 +209,7 @@ test('F07 · on a phone, no finance section scrolls sideways and the section nav
   await page.setViewportSize({ width: 390, height: 844 });
   for (const href of ['/admin/finance', '/admin/finance/inbox', '/admin/finance/transactions', '/admin/finance/expenses', '/admin/finance/vat', '/admin/finance/taxes', '/admin/finance/profit-loss', '/admin/finance/cash-flow', '/admin/finance/properties', '/admin/finance/accountant', '/admin/finance/settings', '/admin/finance/expenses/new']) {
     await page.goto(href);
-    await expect(page.getByRole('navigation', { name: 'Finance sections' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: SECTION_NAV })).toBeVisible();
     await noHorizontalOverflow(page);
   }
   const id = sql(`select id from bolagio_finance_transactions where supplier_invoice_no = 'RN-9'`);

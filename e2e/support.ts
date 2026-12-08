@@ -193,16 +193,24 @@ export async function next(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Weiter' }).click();
 }
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /** Pick arrival and departure on the calendar, paging forward until the month is on screen. */
 export async function pickDates(page: Page, stay: { arrival: string; departure: string }): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Wann möchten Sie kommen?' })).toBeVisible();
   for (const iso of [stay.arrival, stay.departure]) {
-    const label = `${dayLabel(iso)} — frei`;
-    for (let i = 0; i < 4; i += 1) {
-      const day = page.getByRole('button', { name: label, exact: true });
-      if (await day.count()) { await day.click(); break; }
+    // A residence with a connected source labels a free day "— frei"; one without a source
+    // (enquiry path) labels it "— wählbar, Verfügbarkeit auf Anfrage". Both are selectable.
+    const label = new RegExp(`^${escapeRegExp(dayLabel(iso))} — (frei|wählbar, Verfügbarkeit auf Anfrage)$`);
+    let picked = false;
+    for (let i = 0; i < 4 && !picked; i += 1) {
+      const day = page.getByRole('button', { name: label });
+      if (await day.count()) { await day.click(); picked = true; break; }
       await page.getByRole('button', { name: 'Nächster Monat' }).click();
     }
+    if (!picked) throw new Error(`pickDates: no selectable day labelled "${dayLabel(iso)}" within four months`);
   }
   // The grid may have paged to the departure's month; the summary line is the proof of selection.
   await expect(page.getByText(/Nächte gewählt|nights selected/)).toBeVisible();

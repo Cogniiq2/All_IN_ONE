@@ -93,11 +93,11 @@ export default async function FinanceOverviewPage() {
 
       {/* ── How current each layer is ─────────────────────────────── */}
       <div className="mb-5 flex flex-wrap items-center gap-2" role="status" style={{ fontSize: 12.5 }}>
-        <span className="bc-badge ghost" data-tone={freshness.state === 'current' ? 'positive' : freshness.state === 'delayed' ? 'caution' : 'critical'}>
+        <span className="bc-badge ghost wrap" data-tone={freshness.state === 'current' ? 'positive' : freshness.state === 'delayed' ? 'caution' : 'critical'}>
           <i className="bc-glyph" data-glyph={freshness.state === 'current' ? 'check' : 'alert'} aria-hidden="true" />
           {freshness.state === 'current' ? 'Booking performance current' : 'Booking performance may be out of date'} · {freshness.headline.replace('Bookings updated', 'updated')}
         </span>
-        <span className="bc-badge ghost" data-tone={payouts.updatedAt ? 'neutral' : 'caution'}>
+        <span className="bc-badge ghost wrap" data-tone={payouts.updatedAt ? 'neutral' : 'caution'}>
           <i className="bc-glyph" data-glyph={payouts.updatedAt ? 'clock' : 'dash'} aria-hidden="true" />
           {payouts.headline}
         </span>
