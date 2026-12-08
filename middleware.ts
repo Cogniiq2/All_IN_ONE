@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { appEnvironment } from '@/lib/config/environment';
 import { hardenAdminResponse as harden } from '@/lib/admin/headers';
 import { SESSION_COOKIE, verifySession } from '@/lib/admin/session';
 import {
@@ -29,6 +30,7 @@ import {
  */
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  if (pathname !== '/admin' && !pathname.startsWith('/admin/')) return publicResponse();
   const isLogin = pathname === '/admin/login';
 
   const operator = await verifySession(request.cookies.get(SESSION_COOKIE)?.value, process.env.ADMIN_SESSION_SECRET);
@@ -81,6 +83,23 @@ export async function middleware(request: NextRequest) {
   return harden(NextResponse.next());
 }
 
+/**
+ * Every public route. Production is untouched — it is the site search engines
+ * should index. Every other deployment (staging, preview, local) answers with
+ * `X-Robots-Tag: noindex, nofollow`: the pages are prerendered once for all
+ * deployments, so their meta robots cannot tell staging from production, but
+ * this header is decided per request from the Worker's own APP_ENV.
+ * robots.txt stays open on purpose — a crawler must be allowed to fetch a page
+ * to see its noindex.
+ */
+function publicResponse(): NextResponse {
+  const response = NextResponse.next();
+  if (appEnvironment() !== 'production') response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  return response;
+}
+
 export const config = {
-  matcher: ['/admin', '/admin/:path*'],
+  // /admin for the session gate; everything else (minus build assets) for the
+  // non-production noindex header above.
+  matcher: ['/admin', '/admin/:path*', '/((?!_next/static|_next/image|favicon\\.ico).*)'],
 };

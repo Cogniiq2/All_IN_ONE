@@ -102,3 +102,30 @@ describe('on a preview-demo deployment', () => {
     expect(response.status).toBe(200);
   });
 });
+
+describe('public routes', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('leaves production untouched: no noindex, no admin headers, no redirect', async () => {
+    vi.stubEnv('APP_ENV', 'production');
+    const response = await middleware(new NextRequest('https://bolagio-residences.de/apartments'));
+    expect(response.headers.get('x-robots-tag')).toBeNull();
+    expect(response.headers.get('location')).toBeNull();
+  });
+
+  it('keeps staging and preview out of search indexes', async () => {
+    for (const env of ['staging', 'preview', 'local']) {
+      vi.stubEnv('APP_ENV', env);
+      const response = await middleware(new NextRequest('https://bolagio-staging.example.workers.dev/'));
+      expect(response.headers.get('x-robots-tag'), env).toBe('noindex, nofollow');
+      expect(response.headers.get('location'), env).toBeNull();
+    }
+  });
+
+  it('does not mistake a path that merely starts with "admin" for the admin area', async () => {
+    vi.stubEnv('APP_ENV', 'production');
+    const response = await middleware(new NextRequest('https://bolagio-residences.de/administration-info'));
+    expect(response.headers.get('location')).toBeNull();
+  });
+});
+
