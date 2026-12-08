@@ -1,25 +1,30 @@
 import './globals.css';
 import type { Metadata } from 'next';
-import { Playfair_Display, Inter } from 'next/font/google';
+import localFont from 'next/font/local';
 import { SITE_URL, brand } from '@/lib/content/brand';
 
 /**
- * Fonts are downloaded at build time and served from our own origin. The
- * previous @import from fonts.googleapis.com in globals.css was removed —
+ * Fonts are committed to the repository (app/fonts, SIL OFL 1.1) and served from
+ * our own origin. They are the exact Latin files next/font/google used to download
+ * at build time (Inter 4.001, Playfair Display 1.203, variable weight axis): the
+ * download made every build depend on fonts.googleapis.com and failed CI and
+ * Workers Builds whenever that fetch broke. The Latin subset covers German and
+ * English including €, typographic quotes and dashes; other scripts fall back to
+ * the metric-matched local fallback. Never reintroduce an external font @import:
  * it sent every visitor's IP to Google before consent and blocked first paint.
  */
-const playfair = Playfair_Display({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
+const playfair = localFont({
+  src: [{ path: './fonts/playfair-display-latin.woff2', weight: '400 600', style: 'normal' }],
   variable: '--font-serif',
   display: 'swap',
+  adjustFontFallback: 'Times New Roman',
 });
 
-const inter = Inter({
-  subsets: ['latin'],
-  weight: ['300', '400', '500', '600'],
+const inter = localFont({
+  src: [{ path: './fonts/inter-latin.woff2', weight: '300 600', style: 'normal' }],
   variable: '--font-sans',
   display: 'swap',
+  adjustFontFallback: 'Arial',
 });
 
 export const metadata: Metadata = {

@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /*
- * Fonts are self-hosted through next/font/google in app/layout.tsx and exposed
+ * Fonts are self-hosted through next/font/local in app/layout.tsx and exposed
  * as --font-serif / --font-sans. The previous external @import from
  * fonts.googleapis.com was removed: it leaked every visitor's IP address to
  * Google before consent (LG München I, 3 O 17493/20) and blocked first paint.
