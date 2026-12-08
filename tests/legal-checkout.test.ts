@@ -116,19 +116,30 @@ describe('legal readiness, with the registries as they are in the repository tod
       'LEGAL_BOOKING_TERMS_UNAPPROVED',
       'LEGAL_PRIVACY_NOTICE_UNAPPROVED',
       'LEGAL_PRICE_COMPLETENESS_UNCONFIRMED',
-      'LEGAL_COMPANY_IDENTITY_INCOMPLETE',
     ]);
+    // The company identity is complete since the owners supplied the register,
+    // VAT ID and email (8 Dec 2026); the approvals above remain theirs to give.
   });
 
   it('resolves NO checkout terms — never an invented fallback', () => {
     expect(resolveCheckoutTerms({ APP_ENV: 'production' })).toBeNull();
   });
 
-  it('does not guess company facts: register and email are still gaps', () => {
-    // Address and managing directors were supplied by the owners in
-    // lib/legal/company.ts; the commercial register and the contact email
-    // have not been, and must stay gaps rather than be guessed.
-    expect(companyIdentityGaps()).toEqual(['register', 'email']);
+  it('carries the verified company identity and no fact beyond it', () => {
+    // Supplied by the owners (official company data, 8 Dec 2026).
+    expect(companyIdentityGaps()).toEqual([]);
+    expect(COMPANY.registerCourt).toBe('Amtsgericht Bayreuth');
+    expect(COMPANY.registerNumber).toBe('HRB 8783');
+    expect(COMPANY.vatId).toBe('DE466656055');
+    expect(COMPANY.email).toBe('info@bolagio-residences.de');
+    // Never invented: no Wirtschafts-ID was issued; § 36 VSBG and § 18 MStV await a decision.
+    expect(COMPANY.economicId).toBeNull();
+    expect(COMPANY.consumerDisputeStatement).toBeNull();
+  });
+
+  it('never publishes the Steuernummer or another company\'s address in the identity', () => {
+    const text = JSON.stringify(COMPANY);
+    expect(text).not.toMatch(/208\/122\/60139|cogniiq/i);
   });
 });
 

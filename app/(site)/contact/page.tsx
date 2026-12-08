@@ -14,9 +14,8 @@ export const metadata: Metadata = {
  * ContactPage schema.
  *
  * Carries only what is verified in lib/content/brand.ts: the phone number and
- * the street-level address. `contact.email` is null — no address has been
- * confirmed — so no email appears here or anywhere on the page. The street is
- * published without a house number, matching the rest of the site.
+ * the street-level address, and the official company email when set. The
+ * street is published without a house number, matching the rest of the site.
  */
 const contactSchema = {
   '@context': 'https://schema.org',
@@ -29,6 +28,7 @@ const contactSchema = {
     name: brand.name,
     url: SITE_URL,
     telephone: contact.phone.replace(/\s/g, ''),
+    ...(contact.email ? { email: contact.email } : {}),
     address: {
       '@type': 'PostalAddress',
       streetAddress: contact.street,

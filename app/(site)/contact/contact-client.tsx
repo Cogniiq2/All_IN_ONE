@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, Building2, CalendarDays, MapPin, MessageCircle, Phone, Send } from 'lucide-react';
+import { ArrowRight, Building2, CalendarDays, Mail, MapPin, MessageCircle, Phone, Send } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import { brand, contact } from '@/lib/content/brand';
 import { Reveal } from '@/components/ui-kit/reveal';
@@ -20,8 +20,8 @@ import { GeneralQuestionForm } from '@/components/contact/general-question-form'
  * journey owns (components/contact/general-question-form.tsx); it sits after
  * the router, so a visitor is shown the faster route first.
  *
- * No email address is shown: none has been confirmed. See contact.email in
- * lib/content/brand.ts. Nothing here invents one.
+ * The email card appears only while contact.email (lib/content/brand.ts) is
+ * set — the owners' official company address. Nothing here invents one.
  *
  * ── What this page is for ────────────────────────────────────────────────
  * It is the route for a visitor who does not fit the two main journeys: a
@@ -73,6 +73,22 @@ export default function ContactClient() {
         </a>
       ),
     },
+    ...(contact.email
+      ? [
+          {
+            icon: Mail,
+            title: de ? 'E-Mail' : 'Email',
+            body: de
+              ? 'Für ausführlichere Anliegen und alles, was einen Anhang braucht.'
+              : 'For longer matters and anything that needs an attachment.',
+            action: (
+              <a href={`mailto:${contact.email}`} className="link-quiet break-all">
+                {contact.email}
+              </a>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -99,7 +115,7 @@ export default function ContactClient() {
 
       <section className="section-pad">
         <div className="container-luxury">
-          <div className="grid gap-6 md:grid-cols-3 lg:gap-8">
+          <div className={`grid gap-6 lg:gap-8 ${channels.length === 4 ? 'md:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3'}`}>
             {channels.map((channel, i) => (
               <Reveal key={channel.title} delay={i * 0.07}>
                 <div

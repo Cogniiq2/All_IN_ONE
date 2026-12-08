@@ -42,9 +42,10 @@ export const SITE_HOST = new URL(SITE_URL).host;
 /**
  * Contact channels.
  *
- * `email` is intentionally `null`: no verified address exists yet, and an
- * invented one would bounce. Every surface that would show an email address
- * falls back to the enquiry form or WhatsApp instead.
+ * `email` is the owners' official company address (confirmed 8 Dec 2026).
+ * The domain's mail is Microsoft 365 (public MX/SPF/DKIM/DMARC present); that
+ * the mailbox is monitored is the owners' responsibility. Never replace it
+ * with an address of another company.
  */
 export const contact = {
   /** NEEDS CONFIRMATION — carried over from the previous site. */
@@ -53,8 +54,8 @@ export const contact = {
   phoneHref: 'tel:+491601832917',
   /** NEEDS CONFIRMATION — is this the business WhatsApp? */
   whatsapp: 'https://wa.me/491601832917',
-  /** NEEDS CONFIRMATION — no verified address yet. Keep `null` until supplied. */
-  email: null as string | null,
+  /** Official company address (BoLaGio GmbH, confirmed 8 Dec 2026). */
+  email: 'info@bolagio-residences.de' as string | null,
   /** Street is known; the house number is deliberately not published pre-booking. */
   street: 'Schulstraße',
   postalCode: '95444',

@@ -180,9 +180,9 @@ export async function prepareGuestMessage(
       children: intent.children,
       totalAmount: money(intent.paidAmountCents ?? intent.quotedTotalCents, intent.paidCurrency ?? intent.currency, locale),
       brandName: brand.name,
-      // From configuration, never invented: `contact.email` is null in the
-      // brand file until a real address is verified, and a template that
-      // needs one refuses to render rather than sending a placeholder.
+      // From configuration, never invented: an environment override
+      // (messagingContact) wins, else the official company address in the
+      // brand file. A template that needs one and finds none refuses to render.
       contactEmail: messagingContact().email ?? contact.email ?? undefined,
       contactPhone: messagingContact().phone ?? contact.phone,
       siteUrl: SITE_URL,

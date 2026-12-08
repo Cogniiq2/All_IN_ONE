@@ -32,10 +32,22 @@ function render(component: ComponentType): string {
 describe('the Impressum', () => {
   const html = render(ImpressumClient);
 
-  it('names the company and shows every unverified fact as a visible gap', () => {
+  it('names the company with its verified register, VAT ID and email', () => {
     expect(html).toContain('BoLaGio GmbH');
-    expect(html).toContain('data-legal-pending="true"');
-    expect((html.match(/data-legal-pending/g) ?? []).length).toBeGreaterThanOrEqual(5);
+    expect(html).toContain('Dr. Milica Popovic');
+    expect(html).toContain('Amtsgericht Bayreuth');
+    expect(html).toContain('HRB 8783');
+    expect(html).toContain('DE466656055');
+    expect(html).toContain('mailto:info@bolagio-residences.de');
+  });
+
+  it('still shows the two owner decisions as visible gaps, never as a guess', () => {
+    // § 18 Abs. 2 MStV (editorial responsibility) and § 36 VSBG are open decisions.
+    expect((html.match(/data-legal-pending="true"/g) ?? []).length).toBe(2);
+  });
+
+  it('never publishes the Steuernummer, share capital or another company\'s data', () => {
+    expect(html).not.toMatch(/208\/122\/60139|Steuernummer|Stammkapital|25\.000|cogniiq/i);
   });
 
   it('publishes no placeholder that looks like a real fact', () => {

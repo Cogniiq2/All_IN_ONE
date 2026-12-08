@@ -22,6 +22,7 @@ interface JsonLdProps {
 }
 
 import { SITE_URL, brand, contact } from '@/lib/content/brand';
+import { COMPANY } from '@/lib/legal/company';
 
 export function JsonLd({ data }: JsonLdProps) {
   return (
@@ -40,10 +41,27 @@ export const organizationSchema = {
     'Familiengeführte Apartments in der Bayreuther Innenstadt. Direkte Anfrage, persönliche Betreuung.',
   url: SITE_URL,
   telephone: contact.phone.replace(/\s/g, ''),
+  ...(contact.email ? { email: contact.email } : {}),
+  // The operating company, as published in the Impressum.
+  ...(COMPANY.legalName
+    ? {
+        parentOrganization: {
+          '@type': 'Organization',
+          name: COMPANY.legalName,
+          legalName: COMPANY.legalName,
+          url: SITE_URL,
+          ...(contact.email ? { email: contact.email } : {}),
+          ...(COMPANY.vatId ? { vatID: COMPANY.vatId } : {}),
+          ...(COMPANY.street && COMPANY.postalCode && COMPANY.city
+            ? { address: { '@type': 'PostalAddress', streetAddress: COMPANY.street, postalCode: COMPANY.postalCode, addressLocality: COMPANY.city, addressRegion: 'Bayern', addressCountry: 'DE' } }
+            : {}),
+        },
+      }
+    : {}),
   address: {
     '@type': 'PostalAddress',
-    // Street only — house numbers are shared after booking, and the registered
-    // company address has not been confirmed yet.
+    // The residences' street only — house numbers are shared after booking.
+    // The company's registered address is on parentOrganization.
     streetAddress: contact.street,
     addressLocality: brand.city,
     addressRegion: 'Bayern',

@@ -11,6 +11,11 @@
  * IMPORTANT:
  * Never guess company/register details.
  * Unknown facts remain `null` and are surfaced by the legal readiness checks.
+ *
+ * Deliberately NOT stored here (not required for § 5 DDG and not to be
+ * published): the ordinary Steuernummer (it appears only on invoices, from
+ * the INVOICE_ISSUER_TAX_ID environment variable), the share capital, bank
+ * details, shareholders and any private personal data.
  * ══════════════════════════════════════════════════════════════════════════
  */
 
@@ -82,18 +87,22 @@ export const COMPANY: CompanyIdentity = {
   city: 'Bayreuth',
   country: 'Deutschland',
 
-  managingDirectors: ['Milica Popovic'],
+  // Verified from the owners' official company data (8 Dec 2026): individually
+  // authorised to represent the company.
+  managingDirectors: ['Dr. Milica Popovic'],
 
-  // Leave null until verified from the Handelsregister.
-  registerCourt: null,
-  registerNumber: null,
+  // Handelsregister: Amtsgericht Bayreuth, HRB 8783 (registered 25 Sep 2026).
+  registerCourt: 'Amtsgericht Bayreuth',
+  registerNumber: 'HRB 8783',
 
-  // Not issued / not known yet.
-  vatId: null,
+  // USt-IdNr. issued 20 Nov 2026, effective 19 Nov 2026.
+  vatId: 'DE466656055',
+  // No Wirtschafts-Identifikationsnummer has been issued/communicated — never invent one.
   economicId: null,
 
-  // Existing central contact data.
-  // Verify that these are actively monitored by BoLaGio.
+  // Central contact data (lib/content/brand.ts). The email is the owners'
+  // official company address; the phone is carried over and still awaits
+  // the owners' confirmation (NEEDS CONFIRMATION in brand.ts).
   email: contact.email,
   phone: contact.phone,
 

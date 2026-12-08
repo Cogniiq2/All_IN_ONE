@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Bot, MessageCircle, Phone } from 'lucide-react';
+import { Bot, Mail, MessageCircle, Phone } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import { LogoLockup, Monogram } from '@/components/brand/logo';
 import { brand, contact } from '@/lib/content/brand';
@@ -19,7 +19,8 @@ import { GALLERY_SITE_LINK } from '@/lib/gallery/content';
 export function Footer() {
   const { locale } = useI18n();
   const de = locale === 'de';
-  const year = 2026;
+  // The build's year (pages are prerendered); a rebuild in January moves it on.
+  const year = new Date().getFullYear();
 
   const columns = [
     {
@@ -94,8 +95,16 @@ export function Footer() {
                 <Phone className="w-4 h-4 shrink-0" aria-hidden="true" />
                 {contact.phone}
               </a>
-              {/* No email address is shown: none has been confirmed yet.
-                  See contact.email in lib/content/brand.ts */}
+              {contact.email && (
+                <a
+                  href={`mailto:${contact.email}`}
+                  className="inline-flex items-center gap-2.5 text-[14px] transition-colors break-all"
+                  style={{ color: 'hsl(var(--on-dark-muted))' }}
+                >
+                  <Mail className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  {contact.email}
+                </a>
+              )}
             </div>
 
             <p className="mt-6 text-[13px]" style={{ color: 'hsl(var(--on-dark-muted) / 0.7)' }}>
@@ -134,7 +143,7 @@ export function Footer() {
         >
           <div className="flex items-center gap-5">
             <p className="text-[12px]" style={{ color: 'hsl(var(--on-dark-muted) / 0.65)' }}>
-              © {year} {brand.name} · {brand.city}
+              <span suppressHydrationWarning>© {year}</span> {brand.name} · {brand.city}
             </p>
             <Monogram size="sm" invert className="sm:hidden" />
           </div>
