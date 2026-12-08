@@ -228,32 +228,22 @@ It must never be assumed automatically.
 
 ## 4. Company identity — `lib/legal/company.ts`
 
-**Status**
+**Status: complete (8 Dec 2026)** — facts supplied by the owners from the
+Handelsregister and the Finanzamt, now in `lib/legal/company.ts` and the Impressum:
 
-Partially completed.
+- Legal name **BoLaGio GmbH**, Harburgerstraße 5, 95444 Bayreuth
+- Geschäftsführung: **Dr. Milica Popovic**
+- **Amtsgericht Bayreuth, HRB 8783**
+- USt-IdNr. **DE466656055**
+- E-mail **info@bolagio-residences.de**
 
-Current verified information supplied by BoLaGio:
+Deliberately **not** published: the Steuernummer (only on invoices, and only if
+`INVOICE_ISSUER_TAX_ID` is set to it — recommended: the USt-IdNr. instead), share
+capital, bank details, shareholders. No Wirtschafts-Identifikationsnummer has been
+issued to our knowledge; none is stored.
 
-- Legal name: **BoLaGio GmbH**
-- Registered address:
-  **Harburgerstraße 5, 95444 Bayreuth**
-- Geschäftsführer:
-  **Milica Popovic**
-
-Still missing / to be verified:
-
-- Register court
-- HRB number
-- USt-IdNr., if issued
-- Wirtschafts-Identifikationsnummer, if issued and relevant
-- Verification that the configured company email is actively monitored
-- Verification that the configured phone number is correct
-
-### IMPORTANT
-
-Register court and HRB number must be copied exactly from the Handelsregister.
-
-They must not be guessed merely from the company's location.
+Still open (owners): the phone and WhatsApp numbers in `lib/content/brand.ts`
+are `NEEDS CONFIRMATION`; confirm that `info@bolagio-residences.de` is monitored.
 
 ---
 
@@ -505,19 +495,9 @@ No rule from Munich, Berlin or another municipality may automatically be assumed
 
 ### Company
 
-Still needed:
-
-- register court;
-- HRB number;
-- USt-IdNr. if issued;
-- Wirtschafts-Identifikationsnummer if issued/relevant.
-
-Already supplied:
-
-- BoLaGio GmbH
-- Harburgerstraße 5
-- 95444 Bayreuth
-- Geschäftsführer: Milica Popovic
+Complete (8 Dec 2026) — see § 4. Still needed for the Impressum: the person
+responsible under § 18 Abs. 2 MStV (only if counsel confirms it applies to the
+journal) and the § 36 VSBG decision (§ 5).
 
 ### Tax / pricing
 

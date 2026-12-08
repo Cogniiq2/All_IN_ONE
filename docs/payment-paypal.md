@@ -41,6 +41,13 @@ Asserted in `tests/paypal-adapter.test.ts`.
 | `PAYPAL_CLIENT_SECRET` | Cloudflare **and** Supabase | server only, always |
 | `PAYPAL_WEBHOOK_ID` | Cloudflare **and** Supabase | required; binds a delivery to our webhook |
 
+**Ingress decision (verified 8 Dec 2026).** The website's PayPal webhook ingress is
+the Worker route `/api/webhooks/paypal`. No `paypal-webhook` Edge Function is deployed on
+the Supabase project, and `supabase/functions/paypal-webhook/` belongs to the archived
+admin application (CLAUDE.md → DO NOT TOUCH) — do not deploy it for the website. With
+one ingress, the Cloudflare Worker secrets are the only store that matters; the rest of
+this section describes the two-store variant and applies only if that decision changes.
+
 **Two secret stores.** The Next.js routes read Cloudflare Worker secrets; the
 Edge Function reads Supabase function secrets. Setting a value in one does not
 set it in the other, and a mode mismatch between them is the failure to watch
@@ -195,20 +202,17 @@ genuine event whose signature we mishandled must not retry forever.
 
 1. Developer Dashboard → **Sandbox** → create an app. Copy the client id and
    secret. These are **not** interchangeable with live credentials.
-2. Add a webhook pointing at **one** of:
-   * `https://<project>.supabase.co/functions/v1/paypal-webhook` (preferred), or
-   * `https://<site>/api/webhooks/paypal`
+2. Add a webhook pointing at the Worker route (the only ingress — see § 2):
+   * staging: `https://bolagio-staging.popovic-lazar0603.workers.dev/api/webhooks/paypal`
+   * production (live app, later): `https://bolagio-residences.de/api/webhooks/paypal`
 3. Subscribe to: `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.DENIED`,
    `PAYMENT.CAPTURE.PENDING`, `PAYMENT.CAPTURE.REFUNDED`,
    `PAYMENT.CAPTURE.REVERSED`, `CHECKOUT.ORDER.APPROVED`,
    `CUSTOMER.DISPUTE.CREATED`.
-4. Copy the **webhook id** into `PAYPAL_WEBHOOK_ID` in both secret stores.
-5. Deploy the Edge Function:
-   ```bash
-   supabase functions deploy paypal-webhook --no-verify-jwt
-   ```
-   `--no-verify-jwt` is required and is not a weakening: PayPal does not send a
-   Supabase JWT, and authenticity comes from PayPal's signature.
+4. Store the **webhook id** as a Worker secret, never in chat or in git:
+   `npx wrangler secret put PAYPAL_WEBHOOK_ID --env staging` (and `--env production`
+   with the live app's own webhook id, later).
+5. No Edge Function deployment (see § 2).
 
 ---
 
