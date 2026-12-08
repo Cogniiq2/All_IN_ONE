@@ -271,6 +271,27 @@
     letter-spacing: -0.018em;
   }
 
+  /* German compounds ("Familienunternehmen", "Datenschutzerklärung") are wider
+     than a 320 px column at the display sizes' 2rem floor. Below 360 px the
+     display sizes step down one notch; 360 px and wider are unchanged. The
+     break-word rule is a last-resort net for any word still too long — it
+     never hyphenates or breaks a word that fits. */
+  .display-1,
+  .display-2,
+  .display-3 {
+    overflow-wrap: break-word;
+  }
+
+  @media (max-width: 359.98px) {
+    .display-1 {
+      font-size: 2.25rem;
+    }
+
+    .display-2 {
+      font-size: 1.7rem;
+    }
+  }
+
   .lede {
     font-size: 1.0625rem;
     line-height: 1.68;
