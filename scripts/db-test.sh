@@ -100,4 +100,6 @@ tests/sql/race.sh "$TEST"
 echo "── running the concurrent delivery-ledger race ──"
 tests/sql/race-delivery.sh "$TEST" 
 
-[ "$OWN_CLUSTER" = "1" ] && echo "(throwaway cluster removed)"
+# An `[ … ] && echo` as the last line would make a fully green run against an
+# existing cluster (DATABASE_URL set) exit 1.
+if [ "$OWN_CLUSTER" = "1" ]; then echo "(throwaway cluster removed)"; fi

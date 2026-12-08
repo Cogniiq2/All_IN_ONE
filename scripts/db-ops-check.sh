@@ -128,4 +128,6 @@ psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261014120000_channel
 echo "── verify again ──"
 psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/ops/verify.sql 2>&1 | grep -E "FAILED|passed" | tail -1
 psql "$DATABASE_URL" -q -c "drop database if exists bolagio_ops_check;"
-[ "$OWN_CLUSTER" = "1" ] && echo "(throwaway cluster removed)"
+# An `[ … ] && echo` as the last line would make a fully green run against an
+# existing cluster (DATABASE_URL set) exit 1.
+if [ "$OWN_CLUSTER" = "1" ]; then echo "(throwaway cluster removed)"; fi
