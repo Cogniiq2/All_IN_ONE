@@ -61,7 +61,10 @@ must_fail() { # label, file, expected message fragment
   elif grep -q "$3" "$WORK/out.txt"; then pass "$1"; else fail "$1 (wrong reason)"; grep ERROR "$WORK/out.txt" | head -3; fi
 }
 
-# Everything that is NOT BoLaGio's, as one hash per line. Row counts included:
+# Everything that is NOT BoLaGio's, as one hash per line. Session-temporary schemas
+# (pg_temp_N) are excluded throughout: the verify scripts create pg_temp helpers, and
+# Postgres drops a finished session's temp schema asynchronously, so the next connection
+# can briefly still see it — that is not a change to the shared project. Row counts included:
 # a migration that moved a Cogniiq row would show here.
 fingerprint() {
   psql "$T" -Atq -v ON_ERROR_STOP=1 <<'SQL'
@@ -78,7 +81,8 @@ from pg_policies where tablename not like 'bolagio\_%'
 union all
 select 'fn ' || n.nspname || '.' || p.oid::regprocedure::text || ' acl=' || coalesce(p.proacl::text, '-') || ' md5=' || md5(p.prosrc) || ' secdef=' || p.prosecdef
 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-where n.nspname not in ('pg_catalog','information_schema') and p.proname not like 'bolagio\_%'
+where n.nspname not in ('pg_catalog','information_schema') and n.nspname not like 'pg\_temp\_%' and n.nspname not like 'pg\_toast\_temp\_%'
+  and p.proname not like 'bolagio\_%'
 union all
 select 'trigger ' || c.relname || '.' || t.tgname || ' ' || t.tgenabled::text
 from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace
@@ -86,7 +90,8 @@ where not t.tgisinternal and c.relname not like 'bolagio\_%' and n.nspname not i
 union all
 select 'type ' || n.nspname || '.' || t.typname || ' ' || t.typtype::text
 from pg_type t join pg_namespace n on n.oid = t.typnamespace
-where n.nspname not in ('pg_catalog','information_schema','pg_toast') and t.typname not like 'bolagio\_%' and t.typname not like '\_bolagio\_%'
+where n.nspname not in ('pg_catalog','information_schema','pg_toast') and n.nspname not like 'pg\_temp\_%' and n.nspname not like 'pg\_toast\_temp\_%'
+  and t.typname not like 'bolagio\_%' and t.typname not like '\_bolagio\_%'
   and not exists (select 1 from pg_class c where c.reltype = t.oid and c.relname like 'bolagio\_%')
 union all
 select 'defacl ' || pg_get_userbyid(d.defaclrole) || ' ' || coalesce(n.nspname, '*') || ' ' || d.defaclobjtype::text || ' ' || d.defaclacl::text

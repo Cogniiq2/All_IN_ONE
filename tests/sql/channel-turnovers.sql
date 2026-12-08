@@ -19,6 +19,14 @@
 \set ON_ERROR_STOP on
 set client_min_messages = notice;
 
+-- Self-contained fixture: an earlier file (bedroom-package.sql) replaces the unit set with
+-- Apartment I only. This file needs both apartments, so it ensures them instead of relying
+-- on whichever file ran before it.
+insert into bolagio_units (slug, display_name, max_guests, currency, is_bookable)
+values ('schulstrasse-i', 'Schulstraße I', 4, 'EUR', false),
+       ('schulstrasse-ii', 'Schulstraße II', 4, 'EUR', false)
+on conflict (slug) do nothing;
+
 do $$
 declare r jsonb; v record; a uuid; res_a uuid;
 begin

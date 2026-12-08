@@ -26,7 +26,9 @@ do $$
 declare
   a uuid; v_claim record; v_state text; v_n integer; v_status record;
 begin
-  a := t_intent('BLG-PIPE01', 'schulstrasse-ii', current_date + 200, current_date + 203);
+  -- Fixed dates no other fixture uses, so the run does not depend on the day it runs
+  -- (was current_date + 200; the stay dates play no part in what this block proves).
+  a := t_intent('BLG-PIPE01', 'schulstrasse-ii', date '2029-03-01', date '2029-03-04');
   perform t_assert(not exists (select 1 from bolagio_finance_ingestion_queue where intent_id = a), 'a quoted booking queues no finance work');
 
   update bolagio_booking_intents set payment_capture_id = 'CAP-PIPE-1', paid_amount_cents = 42500 where id = a;
