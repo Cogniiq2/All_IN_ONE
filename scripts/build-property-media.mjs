@@ -32,7 +32,8 @@
  * 98 MB of bitmap — to paint a 286px card. A room of eleven such photographs
  * is over a gigabyte of decoded image, which is what made an iPad crawl.
  *
- * Two sizes, because two jobs:
+ * Two sizes, because two jobs (plus a 320px THUMB for the gallery's
+ * thumbnail rail, see VARIANTS):
  *
  *   DISPLAY  1600px long edge — cards, the detail cover, gallery tiles. Covers
  *            a 2x retina tile and the 630px-wide detail cover with room to
@@ -76,10 +77,14 @@ const OUT = 'lib/content/property-media.generated.ts';
 const EXTS = new Set(['.jpg', '.jpeg', '.png']);
 const FORCE = process.argv.includes('--force');
 
-/** The two sizes the site asks for, and what each is for. */
+/** The sizes the site asks for, and what each is for. */
 const VARIANTS = [
   { key: 'display', edge: 1600, quality: 72 },
   { key: 'full', edge: 2560, quality: 76 },
+  // The 96x64 thumbnail rail under the apartment gallery, at 2x with room for
+  // object-cover cropping a portrait frame. Without it the rail fetched every
+  // 1600px file at once — over a megabyte on a phone before anyone tapped.
+  { key: 'thumb', edge: 320, quality: 70 },
 ];
 
 /**
@@ -130,7 +135,7 @@ for (const property of dirs(SOURCE_ROOT)) {
       const outDir = join(DERIVATIVE_ROOT, property, section);
       mkdirSync(outDir, { recursive: true });
 
-      const entry = { src: null, width: 0, height: 0, full: null, fullWidth: 0, fullHeight: 0 };
+      const entry = { src: null, width: 0, height: 0, full: null, fullWidth: 0, fullHeight: 0, thumb: null };
 
       for (const variant of VARIANTS) {
         const outFile = join(outDir, `${stem}-${variant.edge}.webp`);
@@ -174,6 +179,8 @@ for (const property of dirs(SOURCE_ROOT)) {
           entry.src = publicPath;
           entry.width = info.width;
           entry.height = info.height;
+        } else if (variant.key === 'thumb') {
+          entry.thumb = publicPath;
         } else {
           entry.full = publicPath;
           entry.fullWidth = info.width;
@@ -232,6 +239,7 @@ const body = properties
                   `            full: '${i.full}',\n` +
                   `            fullWidth: ${i.fullWidth},\n` +
                   `            fullHeight: ${i.fullHeight},\n` +
+                  `            thumb: '${i.thumb}',\n` +
                   `          },`
               )
               .join('\n')}\n        ],\n      },`

@@ -12,6 +12,8 @@ export interface GalleryImage {
   width: number;
   height: number;
   alt: string;
+  /** A small derivative for the thumbnail rail; the display file when absent. */
+  thumb?: string;
 }
 
 /**
@@ -147,7 +149,7 @@ export function Gallery({
                 outlineOffset: '1px',
               }}
             >
-              <Image src={image.src} alt="" fill sizes="96px" className="object-cover" />
+              <Image src={image.thumb ?? image.src} alt="" fill sizes="96px" className="object-cover" />
             </button>
           ))}
         </div>

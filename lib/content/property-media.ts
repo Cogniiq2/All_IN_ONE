@@ -70,6 +70,8 @@ export interface RawPropertyImage {
   full: string;
   fullWidth: number;
   fullHeight: number;
+  /** 320px long edge — only for the 96px thumbnail rail. */
+  thumb: string;
 }
 
 export interface RawPropertySection {

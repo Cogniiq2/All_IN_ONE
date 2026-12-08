@@ -7,7 +7,7 @@
  * never at a source photograph. Sizes are the derivative's own dimensions with
  * EXIF orientation already baked in, so they match what a browser paints.
  *
- * 79 images. Sources 281.0 MB → derivatives 32.9 MB.
+ * 79 images. Sources 281.0 MB → derivatives 33.5 MB.
  *
  * Not included:
  *   duplicate of 01-wohnzimmer/IMG_4699.jpeg: schulstrasse-i/02-kueche/IMG_4699.jpeg
@@ -38,6 +38,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/gewerbe-schulstrasse/01-aussenansicht-schaufenster/IMG_9586-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/gewerbe-schulstrasse/01-aussenansicht-schaufenster/IMG_9586-320.webp',
           },
           {
             src: '/media/properties/gewerbe-schulstrasse/01-aussenansicht-schaufenster/IMG_9589-1600.webp',
@@ -46,6 +47,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/gewerbe-schulstrasse/01-aussenansicht-schaufenster/IMG_9589-2560.webp',
             fullWidth: 2418,
             fullHeight: 2560,
+            thumb: '/media/properties/gewerbe-schulstrasse/01-aussenansicht-schaufenster/IMG_9589-320.webp',
           },
           {
             src: '/media/properties/gewerbe-schulstrasse/01-aussenansicht-schaufenster/IMG_9590-1600.webp',
@@ -54,6 +56,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/gewerbe-schulstrasse/01-aussenansicht-schaufenster/IMG_9590-2560.webp',
             fullWidth: 2560,
             fullHeight: 1920,
+            thumb: '/media/properties/gewerbe-schulstrasse/01-aussenansicht-schaufenster/IMG_9590-320.webp',
           },
         ],
       },
@@ -67,6 +70,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/gewerbe-schulstrasse/99-grundriss/IMG_3287-2560.webp',
             fullWidth: 2081,
             fullHeight: 1579,
+            thumb: '/media/properties/gewerbe-schulstrasse/99-grundriss/IMG_3287-320.webp',
           },
         ],
       },
@@ -84,6 +88,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4698-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4698-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4699-1600.webp',
@@ -92,6 +97,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4699-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4699-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4704-1600.webp',
@@ -100,6 +106,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4704-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4704-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4711-1600.webp',
@@ -108,6 +115,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4711-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4711-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4712-1600.webp',
@@ -116,6 +124,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4712-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4712-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4713-1600.webp',
@@ -124,6 +133,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4713-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4713-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4715-1600.webp',
@@ -132,6 +142,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4715-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4715-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4723-1600.webp',
@@ -140,6 +151,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4723-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4723-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4724-1600.webp',
@@ -148,6 +160,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4724-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/01-wohnzimmer/IMG_4724-320.webp',
           },
         ],
       },
@@ -161,6 +174,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/02-kueche/IMG_0008-2560.webp',
             fullWidth: 2560,
             fullHeight: 1920,
+            thumb: '/media/properties/schulstrasse-i/02-kueche/IMG_0008-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/02-kueche/IMG_0009-1600.webp',
@@ -169,6 +183,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/02-kueche/IMG_0009-2560.webp',
             fullWidth: 2560,
             fullHeight: 1920,
+            thumb: '/media/properties/schulstrasse-i/02-kueche/IMG_0009-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/02-kueche/IMG_4404-1600.webp',
@@ -177,6 +192,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/02-kueche/IMG_4404-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/02-kueche/IMG_4404-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/02-kueche/IMG_4407-1600.webp',
@@ -185,6 +201,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/02-kueche/IMG_4407-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/02-kueche/IMG_4407-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/02-kueche/IMG_4412-1600.webp',
@@ -193,6 +210,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/02-kueche/IMG_4412-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/02-kueche/IMG_4412-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/02-kueche/IMG_4464-1600.webp',
@@ -201,6 +219,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/02-kueche/IMG_4464-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/02-kueche/IMG_4464-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/02-kueche/IMG_4716-1600.webp',
@@ -209,6 +228,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/02-kueche/IMG_4716-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/02-kueche/IMG_4716-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/02-kueche/IMG_4717-1600.webp',
@@ -217,6 +237,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/02-kueche/IMG_4717-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/02-kueche/IMG_4717-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/02-kueche/IMG_4718-1600.webp',
@@ -225,6 +246,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/02-kueche/IMG_4718-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/02-kueche/IMG_4718-320.webp',
           },
         ],
       },
@@ -238,6 +260,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/03-schlafzimmer-1/IMG_4700-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/03-schlafzimmer-1/IMG_4700-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/03-schlafzimmer-1/IMG_4701-1600.webp',
@@ -246,6 +269,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/03-schlafzimmer-1/IMG_4701-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/03-schlafzimmer-1/IMG_4701-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/03-schlafzimmer-1/IMG_4702-1600.webp',
@@ -254,6 +278,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/03-schlafzimmer-1/IMG_4702-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/03-schlafzimmer-1/IMG_4702-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/03-schlafzimmer-1/IMG_4703-1600.webp',
@@ -262,6 +287,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/03-schlafzimmer-1/IMG_4703-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/03-schlafzimmer-1/IMG_4703-320.webp',
           },
         ],
       },
@@ -275,6 +301,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/04-schlafzimmer-2/IMG_4705-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/04-schlafzimmer-2/IMG_4705-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/04-schlafzimmer-2/IMG_4706-1600.webp',
@@ -283,6 +310,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/04-schlafzimmer-2/IMG_4706-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/04-schlafzimmer-2/IMG_4706-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/04-schlafzimmer-2/IMG_4707-1600.webp',
@@ -291,6 +319,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/04-schlafzimmer-2/IMG_4707-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/04-schlafzimmer-2/IMG_4707-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/04-schlafzimmer-2/IMG_4708-1600.webp',
@@ -299,6 +328,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/04-schlafzimmer-2/IMG_4708-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/04-schlafzimmer-2/IMG_4708-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/04-schlafzimmer-2/IMG_4709-1600.webp',
@@ -307,6 +337,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/04-schlafzimmer-2/IMG_4709-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/04-schlafzimmer-2/IMG_4709-320.webp',
           },
         ],
       },
@@ -320,6 +351,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4730-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4730-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4732-1600.webp',
@@ -328,6 +360,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4732-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4732-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4734-1600.webp',
@@ -336,6 +369,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4734-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4734-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4735-1600.webp',
@@ -344,6 +378,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4735-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4735-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4737-1600.webp',
@@ -352,6 +387,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4737-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4737-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4738-1600.webp',
@@ -360,6 +396,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4738-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4738-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4739-1600.webp',
@@ -368,6 +405,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4739-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/05-dachterrasse/IMG_4739-320.webp',
           },
         ],
       },
@@ -381,6 +419,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/06-badezimmer/IMG_4719-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/06-badezimmer/IMG_4719-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/06-badezimmer/IMG_4720-1600.webp',
@@ -389,6 +428,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/06-badezimmer/IMG_4720-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/06-badezimmer/IMG_4720-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/06-badezimmer/IMG_4721-1600.webp',
@@ -397,6 +437,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/06-badezimmer/IMG_4721-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/06-badezimmer/IMG_4721-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-i/06-badezimmer/IMG_4722-1600.webp',
@@ -405,6 +446,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/06-badezimmer/IMG_4722-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/06-badezimmer/IMG_4722-320.webp',
           },
         ],
       },
@@ -418,6 +460,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/07-vorraum-aufzug/IMG_9994-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-i/07-vorraum-aufzug/IMG_9994-320.webp',
           },
         ],
       },
@@ -431,6 +474,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-i/99-grundriss/IMG_3174-2560.webp',
             fullWidth: 1948,
             fullHeight: 1254,
+            thumb: '/media/properties/schulstrasse-i/99-grundriss/IMG_3174-320.webp',
           },
         ],
       },
@@ -448,6 +492,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4662-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4662-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4678-1600.webp',
@@ -456,6 +501,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4678-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4678-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4679-1600.webp',
@@ -464,6 +510,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4679-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4679-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4680-1600.webp',
@@ -472,6 +519,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4680-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4680-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4681-1600.webp',
@@ -480,6 +528,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4681-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4681-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4682-1600.webp',
@@ -488,6 +537,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4682-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4682-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4683-1600.webp',
@@ -496,6 +546,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4683-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4683-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4685-1600.webp',
@@ -504,6 +555,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4685-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4685-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4696-1600.webp',
@@ -512,6 +564,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4696-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4696-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4697-1600.webp',
@@ -520,6 +573,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4697-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4697-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4801-1600.webp',
@@ -528,6 +582,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4801-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/01-wohnzimmer/IMG_4801-320.webp',
           },
         ],
       },
@@ -541,6 +596,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/02-kueche/IMG_4686-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/02-kueche/IMG_4686-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/02-kueche/IMG_4687-1600.webp',
@@ -549,6 +605,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/02-kueche/IMG_4687-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/02-kueche/IMG_4687-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/02-kueche/IMG_4688-1600.webp',
@@ -557,6 +614,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/02-kueche/IMG_4688-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/02-kueche/IMG_4688-320.webp',
           },
         ],
       },
@@ -570,6 +628,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/03-schlafzimmer-1/IMG_4663-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/03-schlafzimmer-1/IMG_4663-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/03-schlafzimmer-1/IMG_4664-1600.webp',
@@ -578,6 +637,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/03-schlafzimmer-1/IMG_4664-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/03-schlafzimmer-1/IMG_4664-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/03-schlafzimmer-1/IMG_4666-1600.webp',
@@ -586,6 +646,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/03-schlafzimmer-1/IMG_4666-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/03-schlafzimmer-1/IMG_4666-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/03-schlafzimmer-1/IMG_4669-1600.webp',
@@ -594,6 +655,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/03-schlafzimmer-1/IMG_4669-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/03-schlafzimmer-1/IMG_4669-320.webp',
           },
         ],
       },
@@ -607,6 +669,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/04-schlafzimmer-2/IMG_4671-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/04-schlafzimmer-2/IMG_4671-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/04-schlafzimmer-2/IMG_4672-1600.webp',
@@ -615,6 +678,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/04-schlafzimmer-2/IMG_4672-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/04-schlafzimmer-2/IMG_4672-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/04-schlafzimmer-2/IMG_4673-1600.webp',
@@ -623,6 +687,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/04-schlafzimmer-2/IMG_4673-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/04-schlafzimmer-2/IMG_4673-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/04-schlafzimmer-2/IMG_4674-1600.webp',
@@ -631,6 +696,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/04-schlafzimmer-2/IMG_4674-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/04-schlafzimmer-2/IMG_4674-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/04-schlafzimmer-2/IMG_4676-1600.webp',
@@ -639,6 +705,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/04-schlafzimmer-2/IMG_4676-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/04-schlafzimmer-2/IMG_4676-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/04-schlafzimmer-2/IMG_4677-1600.webp',
@@ -647,6 +714,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/04-schlafzimmer-2/IMG_4677-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/04-schlafzimmer-2/IMG_4677-320.webp',
           },
         ],
       },
@@ -660,6 +728,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/05-terrasse/IMG_4667-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/05-terrasse/IMG_4667-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/05-terrasse/IMG_4668-1600.webp',
@@ -668,6 +737,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/05-terrasse/IMG_4668-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/05-terrasse/IMG_4668-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/05-terrasse/IMG_4670-1600.webp',
@@ -676,6 +746,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/05-terrasse/IMG_4670-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/05-terrasse/IMG_4670-320.webp',
           },
         ],
       },
@@ -689,6 +760,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/06-badezimmer/IMG_4802-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/06-badezimmer/IMG_4802-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/06-badezimmer/IMG_4803-1600.webp',
@@ -697,6 +769,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/06-badezimmer/IMG_4803-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/06-badezimmer/IMG_4803-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/06-badezimmer/IMG_4804-1600.webp',
@@ -705,6 +778,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/06-badezimmer/IMG_4804-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/06-badezimmer/IMG_4804-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/06-badezimmer/IMG_4805-1600.webp',
@@ -713,6 +787,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/06-badezimmer/IMG_4805-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/06-badezimmer/IMG_4805-320.webp',
           },
           {
             src: '/media/properties/schulstrasse-ii/06-badezimmer/IMG_4806-1600.webp',
@@ -721,6 +796,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/06-badezimmer/IMG_4806-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/06-badezimmer/IMG_4806-320.webp',
           },
         ],
       },
@@ -734,6 +810,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/07-vorraum-aufzug/IMG_4661-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/07-vorraum-aufzug/IMG_4661-320.webp',
           },
         ],
       },
@@ -747,6 +824,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/08-details/IMG_4684-2560.webp',
             fullWidth: 1920,
             fullHeight: 2560,
+            thumb: '/media/properties/schulstrasse-ii/08-details/IMG_4684-320.webp',
           },
         ],
       },
@@ -760,6 +838,7 @@ export const rawPropertyMedia: Record<string, RawPropertyMedia> = {
             full: '/media/properties/schulstrasse-ii/99-grundriss/IMG_3173-2560.webp',
             fullWidth: 2291,
             fullHeight: 1355,
+            thumb: '/media/properties/schulstrasse-ii/99-grundriss/IMG_3173-320.webp',
           },
         ],
       },
