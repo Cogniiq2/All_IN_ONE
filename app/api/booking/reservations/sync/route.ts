@@ -108,6 +108,7 @@ export async function POST(request: NextRequest) {
           resumeKey: report.resumeKey,
           failedUnits: report.failedUnits,
           failureReason: report.failureReason,
+          failedTasks: report.failedTasks,
           retried: report.retried,
           subrequests: report.subrequests,
           budget: report.budget,

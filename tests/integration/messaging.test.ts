@@ -102,7 +102,8 @@ describe('the messages endpoint', () => {
     const reference = await confirmed();
     // No contact address anywhere: neither the override nor the brand file's
     // official address (withdrawn for this test, restored after).
-    const { contact } = await import('@/lib/content/brand');
+    const { contact: brandContact } = await import('@/lib/content/brand');
+    const contact = brandContact as { email: string | null };
     const savedBrand = contact.email;
     contact.email = null;
     const saved = process.env.MESSAGING_CONTACT_EMAIL;

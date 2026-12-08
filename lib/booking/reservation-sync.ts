@@ -104,6 +104,12 @@ export interface ReservationSyncReport {
   failedUnits: string;
   /** Why the first failed task failed, in a few words and without any credential ('' when none). */
   failureReason: string;
+  /**
+   * The failed tasks' keys (`<window start>|<unit>`), comma-separated ('' when none),
+   * with the budget left when each failed — so an intermittent refusal can be tied
+   * to a window and to the end of a run's budget from the run record alone.
+   */
+  failedTasks: string;
   /** Provider reads that failed once and succeeded on the immediate retry. */
   retried: number;
 }
@@ -247,9 +253,10 @@ export async function syncReservations(
   const report: ReservationSyncReport = {
     fetched: 0, inserted: 0, updated: 0, skipped: 0, malformed: 0, failed: 0,
     units: units.length, requests: 0, windowFrom: from, windowTo: to, truncated: false,
-    tasks: tasks.length, tasksDone: 0, tasksFailed: 0, tasksRemaining: 0, cycleComplete: false, cursor, resumeFrom: '', resumeKey: '', subrequests: 0, budget, failedUnits: '', failureReason: '', retried: 0,
+    tasks: tasks.length, tasksDone: 0, tasksFailed: 0, tasksRemaining: 0, cycleComplete: false, cursor, resumeFrom: '', resumeKey: '', subrequests: 0, budget, failedUnits: '', failureReason: '', failedTasks: '', retried: 0,
   };
   const failedUnits = new Set<string>();
+  const failedTaskKeys: string[] = [];
   const done = new Set<string>();
 
   /** One task. 'done' | 'failed' (attempted, counted) | 'interrupted' (the budget ran out: redo next run). */
@@ -287,6 +294,7 @@ export async function syncReservations(
       logger.error('reservation.sync', cause, { unitSlug: task.unit.slug, from: task.from, to: task.to });
       if (!report.failureReason) report.failureReason = syncFailureReason(cause);
       failedUnits.add(task.unit.slug);
+      failedTaskKeys.push(`${task.key}@${left()}`);
       return 'failed';
     }
     spent += read.requests;
@@ -372,6 +380,7 @@ export async function syncReservations(
     report.resumeKey = rotation[next].key;
   }
   report.failedUnits = Array.from(failedUnits).sort().join(',');
+  report.failedTasks = failedTaskKeys.join(',');
 
   // ONE heartbeat for the pass instead of one per provider call.
   const healthy = report.tasksFailed === 0 && report.failed === 0;

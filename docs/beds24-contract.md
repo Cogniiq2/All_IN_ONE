@@ -23,7 +23,7 @@ today".
 | `GET /bookings?propertyId&roomId&arrivalFrom&arrivalTo` + match on `reference` | reconciliation of an unknown create | **UNKNOWN** — whether `reference` is returned is not established; the safe failure (escalate) is what the code does |
 | `POST /bookings [{ id, status: BEDS24_CONFIRMED_STATUS }]` | finalize | **UNKNOWN** — `confirmed` never written; read-back verifies, so a wrong value fails loudly |
 | `idempotency-key` request header | writes | **UNKNOWN** whether honoured; the database's operation ledger is the real guard |
-| Booking webhook `{ action, booking{ id, propertyId, roomId, arrival, departure }, bookingId, propertyId, roomId }` | cache invalidation, reconcile trigger | **UNKNOWN** — never received; the handler treats the payload as a signal only |
+| Booking webhook `{ action, booking{ id, propertyId, roomId, arrival, departure }, bookingId, propertyId, roomId }` | cache invalidation, reconcile trigger | **PROVEN in operation** — 69 deliveries received and processed 22 Sep – 6 Dec 2026 (`bolagio_integration_events`, read 8 Dec 2026); the handler still treats the payload as a signal only. The hook is configured per property in Beds24, not as an account-level webhook — an empty account-level list is expected |
 | Rate limits (credit window) | client maps 429 → `unavailable` | **DOCS-CONFIRMED** behaviour, limits not measured |
 
 Per-property facts that no API call can prove: which statuses block inventory

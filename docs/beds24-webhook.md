@@ -59,6 +59,13 @@ Beds24 offers one.** A secret in a URL is written to access logs, proxy logs and
 referrer headers in a way a header is not; if a URL ever leaks, rotate
 `BEDS24_WEBHOOK_SECRET` and update both Beds24 and the Worker secret.
 
+> **Live since 22 Sep 2026** (verified 8 Dec 2026 from `bolagio_integration_events`:
+> 69 deliveries, all processed, latest 6 Dec 2026; `bolagio_integration_health`
+> `webhook_received`). It is a **per-property** booking webhook, so an
+> account-level webhook list in Beds24 can be empty — do **not** add a second
+> subscription (the hourly sync is the safety net; duplicates are idempotent but
+> pointless). Still not established:
+>
 > **Not verified live.** The Beds24 webhook form's exact field names, whether it
 > offers a custom header, and the action vocabulary it sends (`created`,
 > `modified`, `cancelled`, or something else) are **not established for this
