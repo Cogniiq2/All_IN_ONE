@@ -111,6 +111,10 @@ const MESSAGES: Record<BookingErrorCode, Copy> = {
     de: 'Der Preis für Ihren Aufenthalt hat sich soeben geändert. Bitte prüfen Sie den neuen Gesamtpreis und bestätigen Sie erneut. Es wurde nichts abgebucht.',
     en: 'The price for your stay has just changed. Please review the new total and confirm again. Nothing has been charged.',
   },
+  stay_unpriced: {
+    de: 'Für diesen Zeitraum ist online kein Preis verfügbar – etwa weil eine Mindestaufenthaltsdauer gilt. Schreiben Sie uns, wir bestätigen Ihren Aufenthalt gern persönlich. Es wurde nichts abgebucht.',
+    en: 'No online price is available for these dates — for example because a minimum stay applies. Write to us and we will gladly confirm your stay personally. Nothing has been charged.',
+  },
   pending_verification: {
     de: 'Wir prüfen gerade den Stand Ihrer Buchung. Bitte versuchen Sie es nicht erneut — es geht nichts verloren, und wir melden uns in Kürze bei Ihnen.',
     en: 'We are checking the status of your booking. Please do not try again — nothing is lost, and we will come back to you shortly.',
@@ -129,6 +133,7 @@ const OFFER_CONTACT = new Set<BookingErrorCode>([
   'not_bookable',
   'terms_unavailable',
   'booking_disabled',
+  'stay_unpriced',
   'pending_verification',
   'payment_handoff_failed',
   'unexpected',

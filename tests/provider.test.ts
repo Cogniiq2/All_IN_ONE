@@ -153,6 +153,9 @@ describe('offer mapping', () => {
     } catch (cause) {
       expect(cause).toBeInstanceOf(ProviderError);
       expect((cause as ProviderError).code).toBe('availability_conflict');
+      // The reason travels, so the quote path can tell a rate rule (nights
+      // still free) from a genuine conflict — tests/quote-no-offer.test.ts.
+      expect((cause as ProviderError).meta).toMatchObject({ reason: 'no_offers' });
     }
   });
 

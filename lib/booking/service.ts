@@ -183,6 +183,19 @@ export async function liveInventory(
   }
 }
 
+/**
+ * True only when the calendar POSITIVELY says the stay is open: every night
+ * known and available, arrival and departure allowed, no calendar stay rule
+ * broken. An unknown date is not "free" (see validateAgainstCalendar).
+ */
+function nightsConfirmedFree(input: StayRequest, days: InventoryDay[]): boolean {
+  const byDate = new Map(days.map((d) => [d.date, d]));
+  for (let night = input.checkIn; night < input.checkOut; night = addDays(night, 1)) {
+    if (!byDate.get(night)?.available) return false;
+  }
+  return validateAgainstCalendar(input, days) === null;
+}
+
 /** Forget a unit's live answers — after a hold or a refusal, the next look must be fresh. */
 export function forgetLiveCalendar(unitId: string): void {
   for (const key of Array.from(liveCalendar.keys())) if (key.startsWith(`${unitId}|`)) liveCalendar.delete(key);
@@ -359,10 +372,22 @@ export async function getQuote(
       durationMs: Date.now() - started,
     });
   } catch (cause) {
-    const error = fromProvider(cause);
+    let error = fromProvider(cause);
     // Beds24 just said no: the shared calendar answer that let this stay
     // through is out of date, and the guest's next look must show why.
     if (error.code === 'availability_conflict') forgetLiveCalendar(unit.id);
+    // "No offers" is a conflict only if the nights actually went. When a fresh
+    // calendar still shows every night free, a rate rule refused the stay, and
+    // telling the guest "just reserved" would be untrue (and would send them to
+    // other dates that the same rule refuses too).
+    if (
+      error.code === 'availability_conflict' &&
+      cause instanceof ProviderError &&
+      cause.meta?.reason === 'no_offers'
+    ) {
+      const fresh = await liveInventory(ref, window.from, window.to, logger, { fresh: true });
+      if (fresh && nightsConfirmedFree(input, fresh.days)) error = new BookingError('stay_unpriced');
+    }
     // An offer that exists under the wrong name means the Beds24 account and
     // the mapping disagree: an operations incident, not a guest's bad luck.
     const fields = {

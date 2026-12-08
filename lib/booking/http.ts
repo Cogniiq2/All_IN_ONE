@@ -55,6 +55,8 @@ const STATUS_BY_CODE: Record<BookingErrorCode, number> = {
   bedroom_setup_unavailable: 409,
   // The live total moved: the body carries the fresh quote to confirm.
   price_changed: 409,
+  // Free nights, but no Beds24 price for this stay: a rule, not a conflict.
+  stay_unpriced: 422,
   rate_limited: 429,
   unexpected: 500,
 };

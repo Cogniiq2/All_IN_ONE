@@ -187,9 +187,12 @@ export function mapOffer(
 
   if (resolution.status !== 'configured') {
     if (resolution.reason === 'no_offers') {
-      // Nothing bookable for the room: the dates went, which is the conflict
-      // case the guest gets a premium screen for.
-      throw new ProviderError('availability_conflict', 'Beds24 returned no bookable offer');
+      // Nothing bookable for the room. Usually the dates went — the conflict
+      // case the guest gets a premium screen for. A rate rule (minimum stay,
+      // short-stay restriction) also empties the offers while the nights stay
+      // free; the quote path tells the two apart against a fresh calendar
+      // (lib/booking/service.ts, `stay_unpriced`), so the reason travels along.
+      throw new ProviderError('availability_conflict', 'Beds24 returned no bookable offer', { reason: 'no_offers' });
     }
     throw new ProviderError('offer_unavailable', `Beds24 offer for ${request.bedroomPackage} not usable`, {
       reason: resolution.reason,

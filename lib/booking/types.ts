@@ -306,6 +306,13 @@ export type BookingErrorCode =
    * the new total and confirms again.
    */
   | 'price_changed'
+  /**
+   * The nights are free on the live calendar, yet Beds24 offers no price for
+   * this stay and party — a rate rule (minimum stay, short-stay restriction,
+   * occupancy) refuses it. Not a conflict: nobody took the dates. The guest
+   * is pointed to a person, who can confirm the stay outside the online rules.
+   */
+  | 'stay_unpriced'
   /** Anything else. Deliberately opaque. */
   | 'unexpected';
 
