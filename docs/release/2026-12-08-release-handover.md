@@ -181,7 +181,7 @@ The script is in `docs/staging-live-test.md`; it takes about 20 minutes once bot
 - **Release A** needs nothing beyond what `wrangler.jsonc` sets.
 - **Before Release B or the admin**, add:
   - `SUPABASE_URL` (var). Production currently has none in `wrangler.jsonc`.
-  - Secrets: `SUPABASE_SERVICE_ROLE_KEY`, `BEDS24_REFRESH_TOKEN`, `BEDS24_WEBHOOK_SECRET`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID`, `PAYPAL_MODE=live`, `N8N_INTERNAL_SECRET`, `SCHEDULER_SECRET`, the admin auth secrets, and `INVOICE_ISSUER_*`.
+  - Secrets: `SUPABASE_SERVICE_ROLE_KEY`, `BEDS24_REFRESH_TOKEN`, `BEDS24_WEBHOOK_SECRET`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID`, `PAYPAL_MODE=live`, `N8N_INTERNAL_SECRET`, `BOOKING_SYNC_SECRET` (the name the code reads — `SCHEDULER_SECRET` was a documentation error), the admin auth secrets, and `INVOICE_ISSUER_*`.
 
 **Domain connection:** `docs/domain-bolagio-residences.md` §4, 14 steps. Its record table matches today's public DNS exactly (verified with DNS-over-HTTPS: MX, SPF, DMARC, both DKIM selectors, autodiscover, M365 verification TXT; NS `ns09/ns10.domaincontrol.com`; no DNSSEC, no CAA).
 
