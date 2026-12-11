@@ -178,3 +178,15 @@ describe('which booking page tells the truth', () => {
     expect(nextBookingPage(view('awaiting_payment', 'order_created'))).toBe('/booking/return?ref=BLG-7K2M9Q');
   });
 });
+
+describe('/thank-you/[kind] on the Cloudflare Worker', () => {
+  it('serves every kind on demand and 404s anything else — without dynamicParams = false', async () => {
+    const route = await import('@/app/(site)/thank-you/[kind]/page');
+    const { THANK_YOU_KINDS } = await import('@/lib/content/success');
+    // `dynamicParams = false` turned all seven pages into 404s on the OpenNext Worker (11 Dec 2026).
+    expect('dynamicParams' in route).toBe(false);
+    expect(route.generateStaticParams().map((p) => p.kind)).toEqual([...THANK_YOU_KINDS]);
+    for (const kind of THANK_YOU_KINDS) expect(() => route.default({ params: { kind } })).not.toThrow();
+    for (const kind of ['unknown', 'booking', '../etc', '']) expect(() => route.default({ params: { kind } })).toThrow(/NEXT_NOT_FOUND/);
+  });
+});
