@@ -74,6 +74,21 @@ static assets, not in the Worker bundle). The supplied photographs and the match
 committed under `content/gallery/originals/` (see its README), so the exhibition can be rebuilt after
 any workspace reset.
 
+### −2.4a Artwork pages on the Worker (fixed) — and the same defect outside the gallery
+
+Staging served the new collection but **every** `/gallery/werke/<id>` page as 404. Cause:
+`dynamicParams = false` — on the Cloudflare Worker (OpenNext, no incremental cache) prerendered pages
+are not served from a cache, so with dynamic rendering switched off every path is a 404. Reproduced
+and fixed on the local Worker runtime (`wrangler dev`): the flag is removed, the page's own
+`notFound()` keeps drafts and unknown ids at 404 (tested).
+
+**Outside this task's scope, not changed:** `app/(site)/thank-you/[kind]/page.tsx` has the same
+`dynamicParams = false`, and all seven confirmation pages (`/thank-you/stay-enquiry`,
+`/booking-request`, `/rental-enquiry`, `/business-enquiry`, `/appointment-request`, `/waitlist`,
+`/message`) answer **404 on staging** and on the local Worker — a guest who sends an enquiry is
+taken to a 404 after a successful submission. Same one-line fix (the page already calls `notFound()`
+for unknown kinds); needs the owners' go-ahead as accommodation code.
+
 ### −2.5 Verdicts
 
 | Decision | Verdict |

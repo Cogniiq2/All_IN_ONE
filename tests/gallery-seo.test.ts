@@ -6,7 +6,8 @@ import sitemap from '@/app/sitemap';
 import robots from '@/app/robots';
 import { metadata as galleryLayout } from '@/app/(gallery)/gallery/layout';
 import { metadata as galleryHome } from '@/app/(gallery)/gallery/page';
-import { dynamicParams, generateStaticParams } from '@/app/(gallery)/gallery/werke/[id]/page';
+import ArtworkPage, * as artworkRoute from '@/app/(gallery)/gallery/werke/[id]/page';
+import { generateStaticParams } from '@/app/(gallery)/gallery/werke/[id]/page';
 import { GALLERY } from '@/lib/gallery/content';
 import { gallerySitemapEntries } from '@/lib/gallery/sitemap';
 import { SITE_URL } from '@/lib/content/brand';
@@ -32,7 +33,10 @@ describe('gallery SEO — prepared, not activated', () => {
   });
 
   it('builds artwork pages only for public works — drafts and unknown ids are 404', async () => {
-    expect(dynamicParams).toBe(false);
+    // No `dynamicParams = false` (it 404s every page on the OpenNext Worker); the page guards itself.
+    expect('dynamicParams' in artworkRoute).toBe(false);
+    for (const id of ['g26-002', 'g26-016', 'g26-999', 'demo-01', '../etc']) expect(() => ArtworkPage({ params: { id } })).toThrow(/NEXT_NOT_FOUND/);
+    expect(() => ArtworkPage({ params: { id: 'g26-001' } })).not.toThrow();
     const ids = (await generateStaticParams()).map((p) => p.id);
     expect(ids).toHaveLength(11);
     for (const draft of ['g26-002', 'g26-006', 'g26-008', 'g26-012', 'g26-016', 'g26-020']) expect(ids).not.toContain(draft);

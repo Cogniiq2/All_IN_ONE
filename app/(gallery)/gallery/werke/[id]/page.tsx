@@ -12,10 +12,14 @@ import { ArtworkView } from '@/app/(gallery)/gallery/werke/[id]/artwork-client';
  * /gallery/werke/<id> — the permanent address a QR code points to.
  *
  * Keyed by the immutable id ("g26-001"), never by title. Only published and
- * archived works have a page; drafts and unknown ids are 404 (dynamicParams
- * is off, so nothing outside the list can render).
+ * archived works have a page; drafts and unknown ids are 404 — the page itself
+ * calls notFound() for anything findPublicArtwork() does not return.
+ *
+ * Public works are prerendered, and any other id is rendered on demand and
+ * answers 404. `dynamicParams = false` is deliberately not used: on the
+ * Cloudflare Worker (OpenNext, no incremental cache) it turns every artwork page
+ * into a 404, because prerendered pages are not served from a cache there.
  */
-export const dynamicParams = false;
 
 export function generateStaticParams() {
   return publicArtworks().map((a) => ({ id: a.id }));
