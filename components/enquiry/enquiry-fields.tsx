@@ -8,7 +8,7 @@
  * here once. Their confirmations are pages of their own (/thank-you/*).
  */
 
-import { CircleAlert, MessageCircle } from 'lucide-react';
+import { CircleAlert, Mail, MessageCircle } from 'lucide-react';
 import type { Locale } from '@/lib/content/apartments';
 import { contact } from '@/lib/content/brand';
 import { label } from '@/components/ui-kit/cta';
@@ -185,6 +185,13 @@ export function SubmitError({ locale }: { locale: Locale }) {
         <p className="text-[13px] leading-relaxed" style={{ color: 'hsl(var(--destructive))' }}>
           {de ? 'Die Anfrage konnte nicht gesendet werden.' : 'We could not send your enquiry.'}
         </p>
+        {/* E-mail first: it is the verified channel; it works whatever the automation does. */}
+        {contact.email && (
+          <a href={`mailto:${contact.email}`} className="link-quiet mt-2 mr-5">
+            <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+            {label('writeEmail', locale)} · {contact.email}
+          </a>
+        )}
         <a href={contact.whatsapp} target="_blank" rel="noopener noreferrer" className="link-quiet mt-2">
           <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
           {label('writeWhatsApp', locale)}

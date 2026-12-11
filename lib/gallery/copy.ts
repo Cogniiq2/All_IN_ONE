@@ -58,6 +58,7 @@ export const G = {
     },
     enquire: { de: 'Anfrage an die Galerie', en: 'Enquire with the gallery' },
     whatsapp: { de: 'WhatsApp', en: 'WhatsApp' },
+    email: { de: 'E-Mail', en: 'Email' },
     phone: { de: 'Telefon', en: 'Phone' },
     operator: { de: 'Ein Haus der', en: 'Operated by' },
   },

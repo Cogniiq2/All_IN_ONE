@@ -219,6 +219,11 @@ export function EnquiryPanel({ open, onClose, work, preview = false }: { open: b
                 {(status === 'error' || status === 'unavailable' || status === 'rate') && (
                   <div className="g-form-error" role="alert">
                     <span>{tr(status === 'rate' ? G.enquiry.rateError : status === 'unavailable' ? G.enquiry.unavailableError : G.enquiry.sendError)}</span>
+                    {contact.email && (
+                      <a className="g-link" href={`mailto:${contact.email}?subject=${encodeURIComponent('Galerie 26')}`} style={{ justifySelf: 'start' }}>
+                        {tr(G.visit.email)} · {contact.email} <Arrow />
+                      </a>
+                    )}
                     <a className="g-link" href={contact.whatsapp} target="_blank" rel="noopener noreferrer" style={{ justifySelf: 'start' }}>
                       {tr(G.visit.whatsapp)} <Arrow />
                     </a>

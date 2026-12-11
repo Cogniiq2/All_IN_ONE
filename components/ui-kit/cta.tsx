@@ -49,6 +49,7 @@ export const ctaLabel = {
   requestViewing: { de: 'Besichtigung anfragen', en: 'Request a viewing' },
   exploreRentals: { de: 'Mietangebote ansehen', en: 'View properties to rent' },
   writeWhatsApp: { de: 'Per WhatsApp schreiben', en: 'Message on WhatsApp' },
+  writeEmail: { de: 'Per E-Mail schreiben', en: 'Write an email' },
   contactUs: { de: 'Kontakt aufnehmen', en: 'Get in touch' },
   readJournal: { de: 'Zum Journal', en: 'Read the journal' },
   discoverBayreuth: { de: 'Bayreuth entdecken', en: 'Discover Bayreuth' },
