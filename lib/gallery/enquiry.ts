@@ -52,8 +52,34 @@ export interface ResolvedArtwork {
 }
 
 /** Why a delivery was not accepted — logged (no personal data), never shown to the visitor. */
-export type DeliveryFailure = 'http_status' | 'timeout' | 'network' | 'ack_missing' | 'ack_mismatch';
-export type DeliveryResult = { accepted: true } | { accepted: false; reason: DeliveryFailure; httpStatus?: number };
+export type DeliveryFailure = 'http_status' | 'redirect' | 'timeout' | 'network' | 'ack_missing' | 'ack_mismatch';
+export type DeliveryResult = { accepted: true } | { accepted: false; reason: DeliveryFailure; httpStatus?: number; cause?: ErrorCategory };
+
+/**
+ * What kind of exception a failed delivery threw — a fixed vocabulary, so the log line can say why
+ * without carrying a message that might contain a URL, a header or personal data.
+ */
+export type ErrorCategory =
+  | 'abort'
+  | 'unsupported_fetch_option'
+  | 'dns'
+  | 'tls'
+  | 'connection'
+  | 'type_error'
+  | 'other';
+
+export function errorCategory(e: unknown): ErrorCategory {
+  const name = (e as { name?: unknown })?.name;
+  const message = String((e as { message?: unknown })?.message ?? '');
+  if (name === 'AbortError' || name === 'TimeoutError') return 'abort';
+  // workerd rejects RequestInit fields it does not implement (`redirect: 'error'`, `cache` without the flag).
+  if (/not implemented|Invalid redirect value|RequestInitializerDict/i.test(message)) return 'unsupported_fetch_option';
+  if (/ENOTFOUND|EAI_AGAIN|DNS|resolve/i.test(message)) return 'dns';
+  if (/certificate|TLS|SSL|handshake/i.test(message)) return 'tls';
+  if (/ECONNREFUSED|ECONNRESET|refused|reset|socket|network connection lost|fetch failed/i.test(message)) return 'connection';
+  if (name === 'TypeError') return 'type_error';
+  return 'other';
+}
 
 export type EnquiryOutcome =
   | { status: 'delivered'; reference: string; httpStatus: 200 }
@@ -63,7 +89,7 @@ export type EnquiryOutcome =
   | { status: 'invalid'; fields: string[]; httpStatus: 422 }
   | { status: 'unknown_artwork'; httpStatus: 404 }
   | { status: 'not_configured'; httpStatus: 503 }
-  | { status: 'delivery_failed'; httpStatus: 502; reason: DeliveryFailure; upstreamStatus?: number };
+  | { status: 'delivery_failed'; httpStatus: 502; reason: DeliveryFailure; upstreamStatus?: number; cause?: ErrorCategory };
 
 export interface EnquiryDeps {
   resolve: (id: string, preview: boolean) => ResolvedArtwork | null;
@@ -184,12 +210,18 @@ export async function handleEnquiry(body: Record<string, unknown>, deps: Enquiry
   let result: DeliveryResult;
   try {
     result = await deps.deliver(payload);
-  } catch {
-    result = { accepted: false, reason: 'network' };
+  } catch (e) {
+    result = { accepted: false, reason: 'network', cause: errorCategory(e) };
   }
   if (!result.accepted) {
     deps.seen.set(key, { reference, until: now + DUPLICATE_WINDOW_MS, accepted: false });
-    return { status: 'delivery_failed', httpStatus: 502, reason: result.reason, ...(result.httpStatus ? { upstreamStatus: result.httpStatus } : {}) };
+    return {
+      status: 'delivery_failed',
+      httpStatus: 502,
+      reason: result.reason,
+      ...(result.httpStatus ? { upstreamStatus: result.httpStatus } : {}),
+      ...(result.cause ? { cause: result.cause } : {}),
+    };
   }
   deps.seen.set(key, { reference, until: now + DUPLICATE_WINDOW_MS, accepted: true });
   return { status: 'delivered', reference, httpStatus: 200 };
@@ -200,6 +232,8 @@ export async function handleEnquiry(body: Record<string, unknown>, deps: Enquiry
  * Anything else is not acceptance — the visitor is never told "received" on a guess.
  */
 export async function readAcknowledgement(res: Response, id: string): Promise<DeliveryResult> {
+  // Redirects are never followed (they could carry the credential to another host): a 3xx is a failure.
+  if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) return { accepted: false, reason: 'redirect', httpStatus: res.status || undefined };
   if (!res.ok) return { accepted: false, reason: 'http_status', httpStatus: res.status };
   let body: unknown;
   try {

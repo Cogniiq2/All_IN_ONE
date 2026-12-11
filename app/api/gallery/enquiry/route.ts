@@ -4,7 +4,7 @@ import { clientKey, rateLimit, readJson } from '@/lib/booking/http';
 import { sign } from '@/lib/n8n/signing';
 import { artworkUrl, findArtist, findPublicArtwork } from '@/lib/gallery/catalogue';
 import { findDemoArtwork, DEMO_ARTIST } from '@/lib/gallery/demo';
-import { handleEnquiry, readAcknowledgement, type DeliveryResult, type EnquiryPayload, type ResolvedArtwork } from '@/lib/gallery/enquiry';
+import { errorCategory, handleEnquiry, readAcknowledgement, type DeliveryResult, type EnquiryPayload, type ResolvedArtwork } from '@/lib/gallery/enquiry';
 import type { Artwork } from '@/lib/gallery/schema';
 
 /**
@@ -71,10 +71,15 @@ async function deliver(payload: EnquiryPayload): Promise<DeliveryResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch(config.url, { method: 'POST', headers, body, signal: controller.signal, cache: 'no-store', redirect: 'error' });
+    // Only options the Cloudflare Workers runtime implements: workerd throws on `redirect: 'error'`
+    // (TypeError before any I/O — the 11 Dec 2026 staging failure) and on `cache` (OpenNext strips it).
+    // `manual` never follows a redirect; readAcknowledgement() rejects any 3xx, so the credential
+    // cannot be forwarded to another host. A POST is never cached, so no cache option is needed.
+    const res = await fetch(config.url, { method: 'POST', headers, body, signal: controller.signal, redirect: 'manual' });
     return await readAcknowledgement(res, payload.id);
   } catch (e) {
-    return { accepted: false, reason: controller.signal.aborted || (e as Error)?.name === 'AbortError' ? 'timeout' : 'network' };
+    const cause = errorCategory(e);
+    return controller.signal.aborted || cause === 'abort' ? { accepted: false, reason: 'timeout', cause } : { accepted: false, reason: 'network', cause };
   } finally {
     clearTimeout(timer);
   }
@@ -119,7 +124,7 @@ export async function POST(request: Request) {
       outcome: outcome.status,
       artworkId: typeof body.artworkId === 'string' ? body.artworkId.slice(0, 20) : null,
       ...(outcome.status === 'delivered' || outcome.status === 'duplicate' ? { reference: outcome.reference } : {}),
-      ...(outcome.status === 'delivery_failed' ? { reason: outcome.reason, upstreamStatus: outcome.upstreamStatus ?? null } : {}),
+      ...(outcome.status === 'delivery_failed' ? { reason: outcome.reason, cause: outcome.cause ?? null, upstreamStatus: outcome.upstreamStatus ?? null } : {}),
       ...(outcome.status === 'not_configured' && 'missing' in config ? { missing: config.missing } : {}),
       durationMs: Date.now() - started,
     })

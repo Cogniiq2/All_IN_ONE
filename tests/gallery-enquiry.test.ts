@@ -170,6 +170,34 @@ describe('POST /api/gallery/enquiry', () => {
   const receiver = (answer: (payload: { id: string }) => Response = (p) => Response.json({ accepted: true, id: p.id })) =>
     vi.fn(async (_url: string, init: RequestInit) => answer(JSON.parse(init.body as string)));
 
+  it('never follows a redirect: a 3xx from the receiver is a failure, and nothing is sent onwards', async () => {
+    process.env.GALLERY_ENQUIRY_WEBHOOK_URL = 'https://hooks.example.test/gallery';
+    process.env.GALLERY_ENQUIRY_WEBHOOK_TOKEN = 'tok-123';
+    delete process.env.GALLERY_ENQUIRY_WEBHOOK_SECRET;
+    const fetchMock = receiver(() => new Response(null, { status: 307, headers: { location: 'https://elsewhere.example.test/' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { POST } = await import('@/app/api/gallery/enquiry/route');
+    const res = await POST(post(body({ artworkId: null }), '203.0.113.30'));
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ status: 'delivery_failed' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a runtime exception as delivery_failed with a sanitized category — never as success', async () => {
+    process.env.GALLERY_ENQUIRY_WEBHOOK_URL = 'https://hooks.example.test/gallery';
+    process.env.GALLERY_ENQUIRY_WEBHOOK_TOKEN = 'tok-123';
+    const workerd = new TypeError('Invalid redirect value, must be one of "follow" or "manual" ("error" won\'t be implemented since it does not make sense at the edge; use "manual" and check the response status code).');
+    vi.stubGlobal('fetch', vi.fn(async () => { throw workerd; }));
+    const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const { POST } = await import('@/app/api/gallery/enquiry/route');
+    const res = await POST(post(body({ artworkId: null }), '203.0.113.31'));
+    expect(res.status).toBe(502);
+    const line = JSON.parse(log.mock.calls.at(-1)![0] as string);
+    expect(line).toMatchObject({ outcome: 'delivery_failed', reason: 'network', cause: 'unsupported_fetch_option' });
+    expect(JSON.stringify(line)).not.toMatch(/tok-123|hooks\.example|@/);
+    log.mockRestore();
+  });
+
   it('needs a credential: a URL alone is "not configured", and nothing is sent', async () => {
     process.env.GALLERY_ENQUIRY_WEBHOOK_URL = 'https://hooks.example.test/gallery';
     delete process.env.GALLERY_ENQUIRY_WEBHOOK_TOKEN;
@@ -197,7 +225,10 @@ describe('POST /api/gallery/enquiry', () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://hooks.example.test/gallery');
     expect(init.method).toBe('POST');
-    expect(init.redirect).toBe('error');
+    // Only RequestInit fields the Cloudflare Workers runtime implements (workerd throws on
+    // redirect 'error' and on cache) — the cause of the 11 Dec 2026 staging delivery failure.
+    expect(init.redirect).toBe('manual');
+    expect('cache' in init).toBe(false);
     const headers = init.headers as Record<string, string>;
     expect(headers['content-type']).toBe('application/json');
     expect(headers.authorization).toBe('Bearer tok-123');
@@ -274,5 +305,19 @@ describe('POST /api/gallery/enquiry', () => {
     const { POST } = await import('@/app/api/gallery/enquiry/route');
     expect((await POST(post(body({ artworkId: null }), '203.0.113.14'))).status).toBe(503);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('errorCategory — what a failed delivery threw, without its message', () => {
+  it('classifies the Cloudflare Workers runtime errors and common network failures', async () => {
+    const { errorCategory } = await import('@/lib/gallery/enquiry');
+    expect(errorCategory(new TypeError('Invalid redirect value, must be one of "follow" or "manual"'))).toBe('unsupported_fetch_option');
+    expect(errorCategory(new Error("The 'cache' field on 'RequestInitializerDict' is not implemented."))).toBe('unsupported_fetch_option');
+    expect(errorCategory(Object.assign(new Error('aborted'), { name: 'AbortError' }))).toBe('abort');
+    expect(errorCategory(new Error('getaddrinfo ENOTFOUND n8n.example'))).toBe('dns');
+    expect(errorCategory(new Error('unable to verify the first certificate'))).toBe('tls');
+    expect(errorCategory(new TypeError('fetch failed'))).toBe('connection');
+    expect(errorCategory(new TypeError('something else'))).toBe('type_error');
+    expect(errorCategory('x')).toBe('other');
   });
 });
