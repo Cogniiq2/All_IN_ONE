@@ -35,7 +35,8 @@ const SECTION_LABEL = {
 
 export interface ArtworkViewProps {
   work: WorkVM;
-  nav: { prev: NeighbourVM | null; next: NeighbourVM | null; total: number };
+  /** `index`: the work's position in the exhibition; absent for an archived work outside it. */
+  nav: { prev: NeighbourVM | null; next: NeighbourVM | null; index?: number; total: number };
   basePath: string;
   preview?: boolean;
 }
@@ -65,7 +66,7 @@ export function ArtworkView({ work: w, nav, basePath, preview = false }: Artwork
 
   return (
     <>
-      <GalleryHeader basePath={basePath} work={{ number: catalogueNumber(w.order), total: catalogueNumber(nav.total) }} />
+      <GalleryHeader basePath={basePath} work={nav.index === undefined ? undefined : { number: catalogueNumber(nav.index + 1), total: catalogueNumber(nav.total) }} />
 
       <main ref={root} id="main" className="g-frame g-has-actionbar">
         <article className="g-work-page" aria-labelledby="g-work-title">

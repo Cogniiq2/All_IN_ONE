@@ -7,7 +7,8 @@ import { CLEAR, eurosToCents, parseCm, parseCsv, parseJson, runImport, unknownCo
 // test states its own premise instead of depending on what the live catalogue holds today.
 const catalogue = (): Catalogue => {
   const c = CatalogueSchema.parse(structuredClone(raw));
-  return { ...c, artworks: c.artworks.map((a) => ({ ...a, image: null })) };
+  const blank = c.artworks.find((a) => a.id === 'g26-016')!; // an unused record: no facts, no image
+  return { ...c, artworks: c.artworks.map((a) => ({ ...structuredClone(blank), id: a.id, displayOrder: a.displayOrder })) };
 };
 const FILES = new Set(['g26-001-original.jpg', 'g26-001-detail-01.jpg', 'g26-002-original.png']);
 const image = (id: string, file: string): ImageFacts =>

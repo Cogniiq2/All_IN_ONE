@@ -524,7 +524,7 @@ async function main() {
 
   const notYetVerified = [
     live.performed
-      ? `production_destination_verified: ${per.filter((p) => p.status.production_destination_verified).length}/20 permanent URLs answered 200 with their own page at ${live.checkedAt}. ${per.find((p) => !p.status.production_destination_verified) ? `Not verified, e.g. ${per.find((p) => !p.status.production_destination_verified).artwork_id}: ${describeLive(per.find((p) => !p.status.production_destination_verified).live)}.` : ''} The twenty artwork pages are also drafts (404 by design) until the real works are imported and published.`
+      ? `production_destination_verified: ${per.filter((p) => p.status.production_destination_verified).length}/20 permanent URLs answered 200 with their own page at ${live.checkedAt}. ${per.find((p) => !p.status.production_destination_verified) ? `Not verified, e.g. ${per.find((p) => !p.status.production_destination_verified).artwork_id}: ${describeLive(per.find((p) => !p.status.production_destination_verified).live)}.` : ''} ${(() => { const d = manifest.filter((m) => m.publication_status !== 'published' && m.publication_status !== 'archived').length; return d ? `${d} of the 20 artwork pages are drafts (404 by design) until their works are confirmed and published.` : ''; })()}`
       : `production_destination_verified: not checked in this run. ${new URL(origin).host} must serve the BoLaGio website and each published work must answer 200 at its permanent URL.`,
     'physical_print_scan_verified: requires a printed proof at final size, on the final label stock, scanned with current iOS and Android camera apps.',
     'approved_for_final_printing: only after both of the above.',

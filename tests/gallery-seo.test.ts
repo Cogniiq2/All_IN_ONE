@@ -33,7 +33,9 @@ describe('gallery SEO — prepared, not activated', () => {
 
   it('builds artwork pages only for public works — drafts and unknown ids are 404', async () => {
     expect(dynamicParams).toBe(false);
-    expect(await generateStaticParams()).toEqual([]);
+    const ids = (await generateStaticParams()).map((p) => p.id);
+    expect(ids).toHaveLength(11);
+    for (const draft of ['g26-002', 'g26-006', 'g26-008', 'g26-012', 'g26-016', 'g26-020']) expect(ids).not.toContain(draft);
   });
 
   it('has a canonical gallery URL and factual German metadata', () => {

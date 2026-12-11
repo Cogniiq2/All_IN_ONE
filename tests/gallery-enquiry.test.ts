@@ -160,8 +160,10 @@ describe('POST /api/gallery/enquiry', () => {
     const r1 = await POST(post(body({ artworkId: null }), '203.0.113.10'));
     expect(r1.status).toBe(503);
     expect(await r1.json()).toEqual({ status: 'not_configured' });
-    const r2 = await POST(post(body({ artworkId: 'g26-001' }), '203.0.113.11'));
+    const r2 = await POST(post(body({ artworkId: 'g26-016' }), '203.0.113.11'));
     expect(r2.status).toBe(404);
+    const r3 = await POST(post(body({ artworkId: 'g26-001' }), '203.0.113.12'));
+    expect(r3.status).toBe(503);
   });
 
   /** An n8n-style receiver: acknowledges by echoing the enquiry id, unless told otherwise. */

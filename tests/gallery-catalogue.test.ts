@@ -14,12 +14,14 @@ import {
 } from '@/lib/gallery/schema';
 import { CATALOGUE, artworkUrl, exhibitedArtworks, findPublicArtwork, publicArtworks } from '@/lib/gallery/catalogue';
 import { GALLERY } from '@/lib/gallery/content';
+import { neighbours } from '@/lib/gallery/view';
 import { DEMO_ARTIST, DEMO_ARTWORKS, DEMO_BASE, demoSvg, findDemoArtwork } from '@/lib/gallery/demo';
 import { SITE_URL } from '@/lib/content/brand';
 
 const artists = GALLERY.artists.map((a) => a.id);
-// An empty draft: g26-001 as it stood before its photograph was imported.
-const base: Artwork = { ...CATALOGUE.artworks[0], image: null };
+// An empty draft with id g26-001: the shape of an unused record (g26-016), so the fixture does not
+// depend on what the live catalogue currently holds for g26-001.
+const base: Artwork = { ...CATALOGUE.artworks.find((a) => a.id === 'g26-016')!, id: 'g26-001', displayOrder: 1 };
 
 function complete(over: Partial<Artwork> = {}): Artwork {
   return ArtworkSchema.parse({
@@ -42,14 +44,53 @@ describe('the real catalogue', () => {
     expect(CATALOGUE.artworks.map((a) => a.displayOrder)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
   });
 
-  it('starts as drafts with no invented facts', () => {
+  // The owners' confirmed list (11 Dec 2026), mapped to the permanent ids by matching the named source
+  // photographs against the imported ones (docs/galerie-26-handover.md § −2). Titles exactly as given.
+  const CONFIRMED: Record<string, [title: string, heightCm: number, widthCm: number, year: number, euros: number]> = {
+    'g26-001': ['The Port 13', 140, 140, 2026, 4900],
+    'g26-003': ['Imaginary Landscape 89', 100, 100, 2023, 3200],
+    'g26-004': ['Imaginary Landscape 90', 100, 100, 2023, 3200],
+    'g26-005': ['Letter 2b', 50, 50, 2026, 800],
+    'g26-007': ['Letter 86', 50, 50, 2023, 800],
+    'g26-009': ['Port 15', 200, 150, 2026, 7200],
+    'g26-010': ['Port 16', 200, 150, 2026, 7200],
+    'g26-011': ['The Birds 16b', 100, 100, 2026, 3200],
+    'g26-013': ['The Birds 054', 50, 50, 2022, 800],
+    'g26-014': ['The Birds 71', 100, 100, 2024, 3200],
+    'g26-015': ['Letter 18', 50, 50, 2021, 800],
+  };
+  /** Photographed and imported, identity not confirmed: imaginary landscape 21, letter 3t, letter 88, The Birds 31. */
+  const UNRESOLVED = ['g26-002', 'g26-006', 'g26-008', 'g26-012'];
+
+  it('publishes exactly the eleven confirmed works, with the owners\' facts and the price on request', () => {
+    expect(exhibitedArtworks().map((a) => a.id)).toEqual(Object.keys(CONFIRMED));
+    let total = 0;
+    for (const [id, [title, h, w, year, euros]] of Object.entries(CONFIRMED)) {
+      const a = CATALOGUE.artworks.find((x) => x.id === id)!;
+      expect([a.publication, a.contentReview, a.title, a.heightCm, a.widthCm, a.year]).toEqual(['published', 'approved', title, h, w, year]);
+      expect(a.technique).toEqual({ de: 'Fresko auf Leinwand', en: 'Fresco on canvas' });
+      expect([a.priceCents, a.currency, a.priceDisplay, a.priceNote]).toEqual([euros * 100, 'EUR', 'on_request', null]);
+      expect(priceLine(a)).toEqual({ kind: 'on_request' });
+      expect(publicationProblems(a, artists)).toEqual([]);
+      total += euros;
+    }
+    expect(total).toBe(35_300);
+  });
+
+  it('keeps the four unresolved works and the five unused ids as drafts with no invented facts', () => {
     for (const a of CATALOGUE.artworks) {
-      expect(a.publication).toBe('draft');
-      expect(a.contentReview).toBe('pending');
-      // A draft may already carry its imported photograph (11 Dec 2026: fifteen photographs,
-      // original filenames lost on upload) — but never an unverified identity or fact.
+      if (CONFIRMED[a.id]) continue;
+      expect([a.publication, a.contentReview]).toEqual(['draft', 'pending']);
       expect([a.title, a.year, a.heightCm, a.widthCm, a.technique, a.priceCents, a.priceNote, a.description]).toEqual([null, null, null, null, null, null, null, null]);
-      expect(artists).toContain(a.artistId);
+      expect(Boolean(a.image)).toBe(UNRESOLVED.includes(a.id));
+    }
+    for (const a of CATALOGUE.artworks) expect(artists).toContain(a.artistId);
+  });
+
+  it('hangs a portrait photograph for the 200 × 150 cm Ports (height × width verified)', () => {
+    for (const id of ['g26-009', 'g26-010']) {
+      const a = CATALOGUE.artworks.find((x) => x.id === id)!;
+      expect(a.image!.height / a.image!.width).toBeCloseTo(a.heightCm! / a.widthCm!, 2);
     }
   });
 
@@ -76,11 +117,23 @@ describe('the real catalogue', () => {
     expect(JSON.stringify(raw)).not.toMatch(/demo-|Demonstration/i);
   });
 
-  it('exposes nothing publicly while every record is a draft', () => {
-    expect(publicArtworks()).toEqual([]);
-    expect(exhibitedArtworks()).toEqual([]);
-    expect(findPublicArtwork('g26-001')).toBeNull();
-    expect(findPublicArtwork('g26-999')).toBeNull();
+  it('exposes only published works; drafts and unknown ids stay 404', () => {
+    expect(publicArtworks().every((a) => a.publication === 'published')).toBe(true);
+    for (const id of [...UNRESOLVED, 'g26-016', 'g26-020', 'g26-999']) expect(findPublicArtwork(id)).toBeNull();
+    expect(findPublicArtwork('g26-001')?.title).toBe('The Port 13');
+  });
+
+  it('counts a work by its place in the exhibition, not by its catalogue number', () => {
+    const nav = neighbours(exhibitedArtworks(), 'g26-015', '/gallery');
+    expect([nav.index + 1, nav.total]).toEqual([11, 11]);
+    expect(neighbours(exhibitedArtworks(), 'g26-009', '/gallery').index + 1).toBe(6);
+  });
+
+  it('ships every published work\'s image files in public/', () => {
+    for (const a of publicArtworks()) {
+      for (const v of a.image!.variants) expect(existsSync(join(process.cwd(), 'public', v.src))).toBe(true);
+      expect(existsSync(join(process.cwd(), 'public', a.image!.hiRes))).toBe(true);
+    }
   });
 
   it('builds permanent URLs from the canonical domain and the id only', () => {
