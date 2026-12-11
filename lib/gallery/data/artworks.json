@@ -32,7 +32,44 @@
       "availability": "available",
       "priceDisplay": "on_request",
       "priceNote": null,
-      "image": null,
+      "image": {
+        "original": "g26-001-original.png",
+        "width": 2000,
+        "height": 2000,
+        "variants": [
+          {
+            "width": 480,
+            "src": "/images/gallery/g26-001/g26-001-480.jpg",
+            "avif": "/images/gallery/g26-001/g26-001-480.avif"
+          },
+          {
+            "width": 800,
+            "src": "/images/gallery/g26-001/g26-001-800.jpg",
+            "avif": "/images/gallery/g26-001/g26-001-800.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/images/gallery/g26-001/g26-001-1280.jpg",
+            "avif": "/images/gallery/g26-001/g26-001-1280.avif"
+          },
+          {
+            "width": 1920,
+            "src": "/images/gallery/g26-001/g26-001-1920.jpg",
+            "avif": "/images/gallery/g26-001/g26-001-1920.avif"
+          },
+          {
+            "width": 2000,
+            "src": "/images/gallery/g26-001/g26-001-2000.jpg",
+            "avif": "/images/gallery/g26-001/g26-001-2000.avif"
+          }
+        ],
+        "hiRes": "/images/gallery/g26-001/g26-001-hires.jpg",
+        "alt": {
+          "de": "Abstraktes Gemälde: hellblauer Grund mit schwarzen Blockformen, eingeritzten Linien und Akzenten in Lachsrot und Gelb.",
+          "en": "Abstract painting: pale blue ground with black block forms, incised lines and accents of salmon red and yellow."
+        },
+        "caption": null
+      },
       "details": [],
       "seoTitle": null,
       "seoDescription": null
@@ -68,7 +105,39 @@
       "availability": "available",
       "priceDisplay": "on_request",
       "priceNote": null,
-      "image": null,
+      "image": {
+        "original": "g26-002-original.png",
+        "width": 1284,
+        "height": 2000,
+        "variants": [
+          {
+            "width": 480,
+            "src": "/images/gallery/g26-002/g26-002-480.jpg",
+            "avif": "/images/gallery/g26-002/g26-002-480.avif"
+          },
+          {
+            "width": 800,
+            "src": "/images/gallery/g26-002/g26-002-800.jpg",
+            "avif": "/images/gallery/g26-002/g26-002-800.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/images/gallery/g26-002/g26-002-1280.jpg",
+            "avif": "/images/gallery/g26-002/g26-002-1280.avif"
+          },
+          {
+            "width": 1284,
+            "src": "/images/gallery/g26-002/g26-002-1284.jpg",
+            "avif": "/images/gallery/g26-002/g26-002-1284.avif"
+          }
+        ],
+        "hiRes": "/images/gallery/g26-002/g26-002-hires.jpg",
+        "alt": {
+          "de": "Hochformatiges abstraktes Gemälde in Grau- und Taupetönen mit einer hellen Fläche oben links und feinen schwarzen Linien.",
+          "en": "Tall abstract painting in greys and taupe with a pale field at upper left and fine black lines."
+        },
+        "caption": null
+      },
       "details": [],
       "seoTitle": null,
       "seoDescription": null
@@ -104,7 +173,44 @@
       "availability": "available",
       "priceDisplay": "on_request",
       "priceNote": null,
-      "image": null,
+      "image": {
+        "original": "g26-003-original.png",
+        "width": 2000,
+        "height": 2000,
+        "variants": [
+          {
+            "width": 480,
+            "src": "/images/gallery/g26-003/g26-003-480.jpg",
+            "avif": "/images/gallery/g26-003/g26-003-480.avif"
+          },
+          {
+            "width": 800,
+            "src": "/images/gallery/g26-003/g26-003-800.jpg",
+            "avif": "/images/gallery/g26-003/g26-003-800.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/images/gallery/g26-003/g26-003-1280.jpg",
+            "avif": "/images/gallery/g26-003/g26-003-1280.avif"
+          },
+          {
+            "width": 1920,
+            "src": "/images/gallery/g26-003/g26-003-1920.jpg",
+            "avif": "/images/gallery/g26-003/g26-003-1920.avif"
+          },
+          {
+            "width": 2000,
+            "src": "/images/gallery/g26-003/g26-003-2000.jpg",
+            "avif": "/images/gallery/g26-003/g26-003-2000.avif"
+          }
+        ],
+        "hiRes": "/images/gallery/g26-003/g26-003-hires.jpg",
+        "alt": {
+          "de": "Abstraktes Gemälde: hellgraue Fläche mit einer schwarzen Form rechts der Mitte, schwarzen Strichen und gelben Akzenten.",
+          "en": "Abstract painting: pale grey surface with a black form right of centre, black strokes and yellow accents."
+        },
+        "caption": null
+      },
       "details": [],
       "seoTitle": null,
       "seoDescription": null
@@ -140,7 +246,44 @@
       "availability": "available",
       "priceDisplay": "on_request",
       "priceNote": null,
-      "image": null,
+      "image": {
+        "original": "g26-004-original.png",
+        "width": 2000,
+        "height": 2000,
+        "variants": [
+          {
+            "width": 480,
+            "src": "/images/gallery/g26-004/g26-004-480.jpg",
+            "avif": "/images/gallery/g26-004/g26-004-480.avif"
+          },
+          {
+            "width": 800,
+            "src": "/images/gallery/g26-004/g26-004-800.jpg",
+            "avif": "/images/gallery/g26-004/g26-004-800.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/images/gallery/g26-004/g26-004-1280.jpg",
+            "avif": "/images/gallery/g26-004/g26-004-1280.avif"
+          },
+          {
+            "width": 1920,
+            "src": "/images/gallery/g26-004/g26-004-1920.jpg",
+            "avif": "/images/gallery/g26-004/g26-004-1920.avif"
+          },
+          {
+            "width": 2000,
+            "src": "/images/gallery/g26-004/g26-004-2000.jpg",
+            "avif": "/images/gallery/g26-004/g26-004-2000.avif"
+          }
+        ],
+        "hiRes": "/images/gallery/g26-004/g26-004-hires.jpg",
+        "alt": {
+          "de": "Abstraktes Gemälde in Grau mit senkrechten Ritzungen, gelben Punkten und schwarzen Flächen in den unteren Ecken.",
+          "en": "Abstract painting in grey with vertical incisions, yellow dots and black areas in the lower corners."
+        },
+        "caption": null
+      },
       "details": [],
       "seoTitle": null,
       "seoDescription": null
@@ -176,7 +319,44 @@
       "availability": "available",
       "priceDisplay": "on_request",
       "priceNote": null,
-      "image": null,
+      "image": {
+        "original": "g26-005-original.png",
+        "width": 2000,
+        "height": 2000,
+        "variants": [
+          {
+            "width": 480,
+            "src": "/images/gallery/g26-005/g26-005-480.jpg",
+            "avif": "/images/gallery/g26-005/g26-005-480.avif"
+          },
+          {
+            "width": 800,
+            "src": "/images/gallery/g26-005/g26-005-800.jpg",
+            "avif": "/images/gallery/g26-005/g26-005-800.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/images/gallery/g26-005/g26-005-1280.jpg",
+            "avif": "/images/gallery/g26-005/g26-005-1280.avif"
+          },
+          {
+            "width": 1920,
+            "src": "/images/gallery/g26-005/g26-005-1920.jpg",
+            "avif": "/images/gallery/g26-005/g26-005-1920.avif"
+          },
+          {
+            "width": 2000,
+            "src": "/images/gallery/g26-005/g26-005-2000.jpg",
+            "avif": "/images/gallery/g26-005/g26-005-2000.avif"
+          }
+        ],
+        "hiRes": "/images/gallery/g26-005/g26-005-hires.jpg",
+        "alt": {
+          "de": "Abstraktes Gemälde: dunkelgrauer bis schwarzer Grund mit leuchtend roten und weißen Pinselsetzungen und eingeritzten Linien.",
+          "en": "Abstract painting: dark grey to black ground with bright red and white brushmarks and incised lines."
+        },
+        "caption": null
+      },
       "details": [],
       "seoTitle": null,
       "seoDescription": null
@@ -212,7 +392,44 @@
       "availability": "available",
       "priceDisplay": "on_request",
       "priceNote": null,
-      "image": null,
+      "image": {
+        "original": "g26-006-original.png",
+        "width": 2000,
+        "height": 2000,
+        "variants": [
+          {
+            "width": 480,
+            "src": "/images/gallery/g26-006/g26-006-480.jpg",
+            "avif": "/images/gallery/g26-006/g26-006-480.avif"
+          },
+          {
+            "width": 800,
+            "src": "/images/gallery/g26-006/g26-006-800.jpg",
+            "avif": "/images/gallery/g26-006/g26-006-800.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/images/gallery/g26-006/g26-006-1280.jpg",
+            "avif": "/images/gallery/g26-006/g26-006-1280.avif"
+          },
+          {
+            "width": 1920,
+            "src": "/images/gallery/g26-006/g26-006-1920.jpg",
+            "avif": "/images/gallery/g26-006/g26-006-1920.avif"
+          },
+          {
+            "width": 2000,
+            "src": "/images/gallery/g26-006/g26-006-2000.jpg",
+            "avif": "/images/gallery/g26-006/g26-006-2000.avif"
+          }
+        ],
+        "hiRes": "/images/gallery/g26-006/g26-006-hires.jpg",
+        "alt": {
+          "de": "Abstraktes Gemälde in warmem Dunkelgrau mit eingeritzten Zeichen und orangefarbenen Akzenten.",
+          "en": "Abstract painting in warm dark grey with incised signs and orange accents."
+        },
+        "caption": null
+      },
       "details": [],
       "seoTitle": null,
       "seoDescription": null
@@ -248,7 +465,44 @@
       "availability": "available",
       "priceDisplay": "on_request",
       "priceNote": null,
-      "image": null,
+      "image": {
+        "original": "g26-007-original.png",
+        "width": 2000,
+        "height": 2000,
+        "variants": [
+          {
+            "width": 480,
+            "src": "/images/gallery/g26-007/g26-007-480.jpg",
+            "avif": "/images/gallery/g26-007/g26-007-480.avif"
+          },
+          {
+            "width": 800,
+            "src": "/images/gallery/g26-007/g26-007-800.jpg",
+            "avif": "/images/gallery/g26-007/g26-007-800.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/images/gallery/g26-007/g26-007-1280.jpg",
+            "avif": "/images/gallery/g26-007/g26-007-1280.avif"
+          },
+          {
+            "width": 1920,
+            "src": "/images/gallery/g26-007/g26-007-1920.jpg",
+            "avif": "/images/gallery/g26-007/g26-007-1920.avif"
+          },
+          {
+            "width": 2000,
+            "src": "/images/gallery/g26-007/g26-007-2000.jpg",
+            "avif": "/images/gallery/g26-007/g26-007-2000.avif"
+          }
+        ],
+        "hiRes": "/images/gallery/g26-007/g26-007-hires.jpg",
+        "alt": {
+          "de": "Abstraktes Gemälde: fast weißer Grund mit schwarzen und kobaltblauen Linien, einer dunklen Fläche links unten und einem gelben Akzent.",
+          "en": "Abstract painting: near-white ground with black and cobalt-blue lines, a dark area at lower left and a yellow accent."
+        },
+        "caption": null
+      },
       "details": [],
       "seoTitle": null,
       "seoDescription": null
@@ -284,7 +538,44 @@
       "availability": "available",
       "priceDisplay": "on_request",
       "priceNote": null,
-      "image": null,
+      "image": {
+        "original": "g26-008-original.png",
+        "width": 2000,
+        "height": 2000,
+        "variants": [
+          {
+            "width": 480,
+            "src": "/images/gallery/g26-008/g26-008-480.jpg",
+            "avif": "/images/gallery/g26-008/g26-008-480.avif"
+          },
+          {
+            "width": 800,
+            "src": "/images/gallery/g26-008/g26-008-800.jpg",
+            "avif": "/images/gallery/g26-008/g26-008-800.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/images/gallery/g26-008/g26-008-1280.jpg",
+            "avif": "/images/gallery/g26-008/g26-008-1280.avif"
+          },
+          {
+            "width": 1920,
+            "src": "/images/gallery/g26-008/g26-008-1920.jpg",
+            "avif": "/images/gallery/g26-008/g26-008-1920.avif"
+          },
+          {
+            "width": 2000,
+            "src": "/images/gallery/g26-008/g26-008-2000.jpg",
+            "avif": "/images/gallery/g26-008/g26-008-2000.avif"
+          }
+        ],
+        "hiRes": "/images/gallery/g26-008/g26-008-hires.jpg",
+        "alt": {
+          "de": "Abstraktes Gemälde in Grau mit einer schwarzen senkrechten Fläche, roten Linien und eingeritzten Zeichen.",
+          "en": "Abstract painting in grey with a black vertical field, red lines and incised signs."
+        },
+        "caption": null
+      },
       "details": [],
       "seoTitle": null,
       "seoDescription": null
@@ -320,7 +611,39 @@
       "availability": "available",
       "priceDisplay": "on_request",
       "priceNote": null,
-      "image": null,
+      "image": {
+        "original": "g26-009-original.png",
+        "width": 1500,
+        "height": 2000,
+        "variants": [
+          {
+            "width": 480,
+            "src": "/images/gallery/g26-009/g26-009-480.jpg",
+            "avif": "/images/gallery/g26-009/g26-009-480.avif"
+          },
+          {
+            "width": 800,
+            "src": "/images/gallery/g26-009/g26-009-800.jpg",
+            "avif": "/images/gallery/g26-009/g26-009-800.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/images/gallery/g26-009/g26-009-1280.jpg",
+            "avif": "/images/gallery/g26-009/g26-009-1280.avif"
+          },
+          {
+            "width": 1500,
+            "src": "/images/gallery/g26-009/g26-009-1500.jpg",
+            "avif": "/images/gallery/g26-009/g26-009-1500.avif"
+          }
+        ],
+        "hiRes": "/images/gallery/g26-009/g26-009-hires.jpg",
+        "alt": {
+          "de": "Hochformatiges abstraktes Gemälde in Grau- und Ockertönen mit schwarzen Flächen, Ritzungen und roten Akzenten.",
+          "en": "Upright abstract painting in greys and ochre with black areas, incisions and red accents."
+        },
+        "caption": null
+      },
       "details": [],
       "seoTitle": null,
       "seoDescription": null
@@ -356,7 +679,39 @@
       "availability": "available",
       "priceDisplay": "on_request",
       "priceNote": null,
-      "image": null,
+      "image": {
+        "original": "g26-010-original.png",
+        "width": 1500,
+        "height": 2000,
+        "variants": [
+          {
+            "width": 480,
+            "src": "/images/gallery/g26-010/g26-010-480.jpg",
+            "avif": "/images/gallery/g26-010/g26-010-480.avif"
+          },
+          {
+            "width": 800,
+            "src": "/images/gallery/g26-010/g26-010-800.jpg",
+            "avif": "/images/gallery/g26-010/g26-010-800.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/images/gallery/g26-010/g26-010-1280.jpg",
+            "avif": "/images/gallery/g26-010/g26-010-1280.avif"
+          },
+          {
+            "width": 1500,
+            "src": "/images/gallery/g26-010/g26-010-1500.jpg",
+            "avif": "/images/gallery/g26-010/g26-010-1500.avif"
+          }
+        ],
+        "hiRes": "/images/gallery/g26-010/g26-010-hires.jpg",
+        "alt": {
+          "de": "Hochformatiges abstraktes Gemälde: links dunkle Blockformen in Schwarz und Altrosa, rechts eine hellblaue Fläche, gelbe und rote Linien.",
+          "en": "Upright abstract painting: dark block forms in black and dusty pink at left, a pale blue field at right, yellow and red lines."
+        },
+        "caption": null
+      },
       "details": [],
       "seoTitle": null,
       "seoDescription": null
@@ -392,7 +747,44 @@
       "availability": "available",
       "priceDisplay": "on_request",
       "priceNote": null,
-      "image": null,
+      "image": {
+        "original": "g26-011-original.png",
+        "width": 2000,
+        "height": 2000,
+        "variants": [
+          {
+            "width": 480,
+            "src": "/images/gallery/g26-011/g26-011-480.jpg",
+            "avif": "/images/gallery/g26-011/g26-011-480.avif"
+          },
+          {
+            "width": 800,
+            "src": "/images/gallery/g26-011/g26-011-800.jpg",
+            "avif": "/images/gallery/g26-011/g26-011-800.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/images/gallery/g26-011/g26-011-1280.jpg",
+            "avif": "/images/gallery/g26-011/g26-011-1280.avif"
+          },
+          {
+            "width": 1920,
+            "src": "/images/gallery/g26-011/g26-011-1920.jpg",
+            "avif": "/images/gallery/g26-011/g26-011-1920.avif"
+          },
+          {
+            "width": 2000,
+            "src": "/images/gallery/g26-011/g26-011-2000.jpg",
+            "avif": "/images/gallery/g26-011/g26-011-2000.avif"
+          }
+        ],
+        "hiRes": "/images/gallery/g26-011/g26-011-hires.jpg",
+        "alt": {
+          "de": "Abstraktes Gemälde: helles Grau mit einem breiten schwarzen Band, schwarzen Linien und einem roten Akzent rechts.",
+          "en": "Abstract painting: pale grey with a broad black band, black lines and a red accent at right."
+        },
+        "caption": null
+      },
       "details": [],
       "seoTitle": null,
       "seoDescription": null
@@ -428,7 +820,34 @@
       "availability": "available",
       "priceDisplay": "on_request",
       "priceNote": null,
-      "image": null,
+      "image": {
+        "original": "g26-012-original.png",
+        "width": 1227,
+        "height": 2000,
+        "variants": [
+          {
+            "width": 480,
+            "src": "/images/gallery/g26-012/g26-012-480.jpg",
+            "avif": "/images/gallery/g26-012/g26-012-480.avif"
+          },
+          {
+            "width": 800,
+            "src": "/images/gallery/g26-012/g26-012-800.jpg",
+            "avif": "/images/gallery/g26-012/g26-012-800.avif"
+          },
+          {
+            "width": 1227,
+            "src": "/images/gallery/g26-012/g26-012-1227.jpg",
+            "avif": "/images/gallery/g26-012/g26-012-1227.avif"
+          }
+        ],
+        "hiRes": "/images/gallery/g26-012/g26-012-hires.jpg",
+        "alt": {
+          "de": "Hochformatiges abstraktes Gemälde: hellgrauer Grund mit schwarzen und weißen Linien und kleinen orangefarbenen Akzenten.",
+          "en": "Tall abstract painting: pale grey ground with black and white lines and small orange accents."
+        },
+        "caption": null
+      },
       "details": [],
       "seoTitle": null,
       "seoDescription": null
@@ -464,7 +883,44 @@
       "availability": "available",
       "priceDisplay": "on_request",
       "priceNote": null,
-      "image": null,
+      "image": {
+        "original": "g26-013-original.png",
+        "width": 2000,
+        "height": 2000,
+        "variants": [
+          {
+            "width": 480,
+            "src": "/images/gallery/g26-013/g26-013-480.jpg",
+            "avif": "/images/gallery/g26-013/g26-013-480.avif"
+          },
+          {
+            "width": 800,
+            "src": "/images/gallery/g26-013/g26-013-800.jpg",
+            "avif": "/images/gallery/g26-013/g26-013-800.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/images/gallery/g26-013/g26-013-1280.jpg",
+            "avif": "/images/gallery/g26-013/g26-013-1280.avif"
+          },
+          {
+            "width": 1920,
+            "src": "/images/gallery/g26-013/g26-013-1920.jpg",
+            "avif": "/images/gallery/g26-013/g26-013-1920.avif"
+          },
+          {
+            "width": 2000,
+            "src": "/images/gallery/g26-013/g26-013-2000.jpg",
+            "avif": "/images/gallery/g26-013/g26-013-2000.avif"
+          }
+        ],
+        "hiRes": "/images/gallery/g26-013/g26-013-hires.jpg",
+        "alt": {
+          "de": "Abstraktes Gemälde in Anthrazit und Grau mit weißen Linien, einer gelben Form und einem orangefarbenen Akzent unten.",
+          "en": "Abstract painting in anthracite and grey with white lines, a yellow form and an orange accent below."
+        },
+        "caption": null
+      },
       "details": [],
       "seoTitle": null,
       "seoDescription": null
@@ -500,7 +956,44 @@
       "availability": "available",
       "priceDisplay": "on_request",
       "priceNote": null,
-      "image": null,
+      "image": {
+        "original": "g26-014-original.png",
+        "width": 2000,
+        "height": 2000,
+        "variants": [
+          {
+            "width": 480,
+            "src": "/images/gallery/g26-014/g26-014-480.jpg",
+            "avif": "/images/gallery/g26-014/g26-014-480.avif"
+          },
+          {
+            "width": 800,
+            "src": "/images/gallery/g26-014/g26-014-800.jpg",
+            "avif": "/images/gallery/g26-014/g26-014-800.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/images/gallery/g26-014/g26-014-1280.jpg",
+            "avif": "/images/gallery/g26-014/g26-014-1280.avif"
+          },
+          {
+            "width": 1920,
+            "src": "/images/gallery/g26-014/g26-014-1920.jpg",
+            "avif": "/images/gallery/g26-014/g26-014-1920.avif"
+          },
+          {
+            "width": 2000,
+            "src": "/images/gallery/g26-014/g26-014-2000.jpg",
+            "avif": "/images/gallery/g26-014/g26-014-2000.avif"
+          }
+        ],
+        "hiRes": "/images/gallery/g26-014/g26-014-hires.jpg",
+        "alt": {
+          "de": "Abstraktes Gemälde: helles Grau mit einer schwarzen Fläche oben, einer kobaltblauen Senkrechten und einem gelben Akzent.",
+          "en": "Abstract painting: pale grey with a black area at the top, a cobalt-blue vertical and a yellow accent."
+        },
+        "caption": null
+      },
       "details": [],
       "seoTitle": null,
       "seoDescription": null
@@ -536,7 +1029,44 @@
       "availability": "available",
       "priceDisplay": "on_request",
       "priceNote": null,
-      "image": null,
+      "image": {
+        "original": "g26-015-original.png",
+        "width": 2000,
+        "height": 2000,
+        "variants": [
+          {
+            "width": 480,
+            "src": "/images/gallery/g26-015/g26-015-480.jpg",
+            "avif": "/images/gallery/g26-015/g26-015-480.avif"
+          },
+          {
+            "width": 800,
+            "src": "/images/gallery/g26-015/g26-015-800.jpg",
+            "avif": "/images/gallery/g26-015/g26-015-800.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/images/gallery/g26-015/g26-015-1280.jpg",
+            "avif": "/images/gallery/g26-015/g26-015-1280.avif"
+          },
+          {
+            "width": 1920,
+            "src": "/images/gallery/g26-015/g26-015-1920.jpg",
+            "avif": "/images/gallery/g26-015/g26-015-1920.avif"
+          },
+          {
+            "width": 2000,
+            "src": "/images/gallery/g26-015/g26-015-2000.jpg",
+            "avif": "/images/gallery/g26-015/g26-015-2000.avif"
+          }
+        ],
+        "hiRes": "/images/gallery/g26-015/g26-015-hires.jpg",
+        "alt": {
+          "de": "Abstraktes Gemälde in Grau mit schwarzen Zeichen, gelben und roten Linien und einer gepunkteten schwarzen Senkrechten.",
+          "en": "Abstract painting in grey with black signs, yellow and red lines and a dotted black vertical."
+        },
+        "caption": null
+      },
       "details": [],
       "seoTitle": null,
       "seoDescription": null

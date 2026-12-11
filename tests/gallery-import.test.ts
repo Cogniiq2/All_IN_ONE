@@ -3,7 +3,12 @@ import raw from '@/lib/gallery/data/artworks.json';
 import { CatalogueSchema, type Catalogue } from '@/lib/gallery/schema';
 import { CLEAR, eurosToCents, parseCm, parseCsv, parseJson, runImport, unknownColumns, type ImageFacts, type Row } from '@/lib/gallery/import';
 
-const catalogue = (): Catalogue => CatalogueSchema.parse(structuredClone(raw));
+// A pristine catalogue — the twenty ids as they stood before any photograph was imported — so each
+// test states its own premise instead of depending on what the live catalogue holds today.
+const catalogue = (): Catalogue => {
+  const c = CatalogueSchema.parse(structuredClone(raw));
+  return { ...c, artworks: c.artworks.map((a) => ({ ...a, image: null })) };
+};
 const FILES = new Set(['g26-001-original.jpg', 'g26-001-detail-01.jpg', 'g26-002-original.png']);
 const image = (id: string, file: string): ImageFacts =>
   FILES.has(file)

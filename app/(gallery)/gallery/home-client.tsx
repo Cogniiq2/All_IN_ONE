@@ -16,9 +16,10 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { WorkCardVM } from '@/lib/gallery/view';
-import type { Artist } from '@/lib/gallery/content';
+import { GALLERY, type Artist } from '@/lib/gallery/content';
 import { G } from '@/lib/gallery/copy';
-import { catalogueNumber, paragraphs } from '@/lib/gallery/format';
+import { catalogueNumber, formatDimensions, formatOpening, formatPrice, paragraphs } from '@/lib/gallery/format';
+import { hang } from '@/lib/gallery/hang';
 import { GalleryHeader } from '@/components/gallery/header';
 import { Arrow, ArtworkImg, useG, useReveals } from '@/components/gallery/primitives';
 import { EnquiryPanel } from '@/components/gallery/enquiry-panel';
@@ -63,6 +64,11 @@ export function GalleryHome({ works, artist, exhibitionTitle: titleText, basePat
 
   const hasWorks = works.length > 0;
   const exhibitionTitle = titleText ? tr(titleText) : undefined;
+  // The facade shows a real painting once one is exhibited: the first on the wall.
+  const lead = works.find((w) => w.image) ?? null;
+  const opening = GALLERY.exhibition.opens ? formatOpening(GALLERY.exhibition.opens, locale) : null;
+  const hanging = hang(works);
+  const venue = GALLERY.venue;
 
   return (
     <>
@@ -71,7 +77,7 @@ export function GalleryHome({ works, artist, exhibitionTitle: titleText, basePat
 
       <main ref={root} id="main">
         {/* ── The facade ──────────────────────────────────────────────── */}
-        <section className="g-hero g-frame" aria-label="Galerie 26">
+        <section className="g-hero g-frame" data-lead={lead ? 'true' : undefined} aria-label="Galerie 26">
           <div className="g-hero-lines" aria-hidden="true">
             {[0, 33.333, 66.666, 100].map((left, i) => (
               <span key={left} style={{ left: `${left}%`, ['--i' as string]: i }} />
@@ -94,11 +100,29 @@ export function GalleryHome({ works, artist, exhibitionTitle: titleText, basePat
                   tr(G.hero.preparing)
                 )}
               </span>
+              {opening && !preview && (
+                <span className="g-small g-hero-opening"><span className="g-label g-label--quiet">{tr(G.hero.opening)}</span> {opening}</span>
+              )}
               <a href="#ausstellung" className="g-link g-label" style={{ justifySelf: 'start' }}>
                 {tr(G.hero.toExhibition)}
                 <Arrow />
               </a>
             </div>
+
+            {lead?.image && (
+              <figure className="g-hero-lead" style={{ ['--ar' as string]: lead.aspect }}>
+                <Link href={lead.href} onClick={remember} className="g-hero-lead-link" aria-label={`${catalogueNumber(lead.order)} — ${lead.title}`}>
+                  <span className="g-hero-lead-frame">
+                    <ArtworkImg className="g-hero-lead-img" image={lead.image} sizes="(max-width: 860px) 88vw, 34vw" alt={tr(lead.image.alt)} loading="eager" fetchPriority="high" />
+                  </span>
+                </Link>
+                <figcaption className="g-hero-lead-caption g-small">
+                  <span className="g-num">{catalogueNumber(lead.order)}</span>
+                  <i>{lead.title}</i>
+                  {lead.year && <span>{lead.year}</span>}
+                </figcaption>
+              </figure>
+            )}
           </div>
 
           <h1 className="g-hero-word">
@@ -132,29 +156,48 @@ export function GalleryHome({ works, artist, exhibitionTitle: titleText, basePat
 
           {hasWorks ? (
             <ol className="g-collection" style={{ listStyle: 'none', margin: 0, paddingLeft: 0 }}>
-              {works.map((w, i) => (
-                <li key={w.id} className="g-work" data-slot={i % 6} data-orient={orientation(w.aspect)} style={{ display: 'block', ['--ar' as string]: w.aspect }}>
-                  <Link href={w.href} onClick={remember} className="g-work-link" aria-label={`${catalogueNumber(w.order)} — ${w.title}${w.year ? `, ${w.year}` : ''}`}>
-                    <div className="g-work-figure" data-reveal="mask">
-                      {w.image ? (
-                        <ArtworkImg className="g-work-img" image={w.image} sizes="(max-width: 860px) 92vw, 50vw" alt={tr(w.image.alt)} loading={i < 2 ? 'eager' : 'lazy'} />
-                      ) : (
-                        <div className="g-work-img" style={{ aspectRatio: String(w.aspect) }} />
-                      )}
-                    </div>
-                    <div className="g-caption" data-reveal>
-                      <span className="g-num">{catalogueNumber(w.order)}</span>
-                      <span className="g-caption-title">{w.title}</span>
-                      <Arrow />
-                      <span className="g-caption-meta g-small">
-                        {w.year && <span>{w.year}</span>}
-                        {w.technique && <span>{tr(w.technique)}</span>}
-                        {w.availability !== 'available' && <AvailabilityMark availability={w.availability} />}
-                      </span>
-                    </div>
-                  </Link>
-                </li>
-              ))}
+              {works.map((w, i) => {
+                const h = hanging[i];
+                return (
+                  <li
+                    key={w.id}
+                    className="g-work"
+                    data-scale={h.scale}
+                    data-drop={h.drop || undefined}
+                    data-orient={orientation(w.aspect)}
+                    style={{ display: 'block', ['--ar' as string]: w.aspect, ['--col' as string]: h.column, ['--col-phone' as string]: h.columnPhone, ['--row' as string]: h.row }}
+                  >
+                    <Link href={w.href} onClick={remember} className="g-work-link" aria-label={`${catalogueNumber(w.order)} — ${w.title}${w.year ? `, ${w.year}` : ''}`}>
+                      <div className="g-work-figure" data-reveal="mask">
+                        {w.image ? (
+                          <ArtworkImg className="g-work-img" image={w.image} sizes={h.sizes} alt={tr(w.image.alt)} loading={i < 2 ? 'eager' : 'lazy'} />
+                        ) : (
+                          <div className="g-work-img" style={{ aspectRatio: String(w.aspect) }} />
+                        )}
+                      </div>
+                      <div className="g-caption" data-reveal style={{ ['--i' as string]: 2 }}>
+                        <span className="g-num">{catalogueNumber(w.order)}</span>
+                        <span className="g-caption-title">{w.title}</span>
+                        <Arrow />
+                        <span className="g-caption-meta g-small">
+                          {w.year && <span>{w.year}</span>}
+                          {w.technique && <span>{tr(w.technique)}</span>}
+                        </span>
+                        <span className="g-caption-meta g-caption-facts g-small">
+                          {w.dimensions && <span className="g-num">{formatDimensions(w.dimensions, locale)}</span>}
+                          {w.availability !== 'available' ? (
+                            <AvailabilityMark availability={w.availability} />
+                          ) : w.price.kind === 'price' ? (
+                            <span className="g-num">{formatPrice(w.price.cents, locale, w.price.currency)}</span>
+                          ) : w.price.kind === 'on_request' ? (
+                            <span>{tr(G.artwork.priceOnRequest)}</span>
+                          ) : null}
+                        </span>
+                      </div>
+                    </Link>
+                  </li>
+                );
+              })}
             </ol>
           ) : (
             <div className="g-grid">
@@ -172,6 +215,17 @@ export function GalleryHome({ works, artist, exhibitionTitle: titleText, basePat
           )}
         </section>
 
+        {/* ── Forthcoming: one quiet line, no empty frames ─────────────── */}
+        {hasWorks && !preview && (
+          <section className="g-section g-frame g-more" aria-labelledby="g-more-h">
+            <div className="g-more-inner">
+              <span className="g-label g-label--quiet" data-reveal>{tr(G.more.label)}</span>
+              <h2 id="g-more-h" className="g-title g-more-title" data-reveal style={{ ['--i' as string]: 1 }}>{tr(G.more.title)}</h2>
+              <p className="g-prose" data-reveal style={{ ['--i' as string]: 2 }}>{tr(G.more.body)}</p>
+            </div>
+          </section>
+        )}
+
         {/* ── The artist ──────────────────────────────────────────────── */}
         {artist && (
           <section id="kuenstler" className="g-section g-frame" aria-labelledby="g-artist-h" style={{ scrollMarginTop: 'var(--g-header)' }}>
@@ -182,6 +236,7 @@ export function GalleryHome({ works, artist, exhibitionTitle: titleText, basePat
             <h2 id="g-artist-h" className="g-artist-name" data-reveal>
               <ArtistName name={artist.name} />
             </h2>
+            {artist.profession && <p className="g-artist-profession" data-reveal style={{ ['--i' as string]: 1 }}>{tr(artist.profession)}</p>}
             <div className="g-artist-body">
               <dl className="g-artist-facts g-specs" data-reveal>
                 {artist.discipline && (
@@ -219,6 +274,30 @@ export function GalleryHome({ works, artist, exhibitionTitle: titleText, basePat
           <div className="g-visit">
             <h2 id="g-visit-h" className="g-title g-visit-title" data-reveal>{tr(G.visit.title)}</h2>
             <div className="g-visit-body">
+              {(venue || (opening && !preview)) && (
+                <dl className="g-specs g-visit-facts" data-reveal>
+                  {venue && (
+                    <div>
+                      <dt>{tr(G.visit.address)}</dt>
+                      <dd>
+                        <address>
+                          {GALLERY.name}
+                          <br />
+                          {venue.street}
+                          <br />
+                          {venue.postalCode} {venue.city}
+                        </address>
+                      </dd>
+                    </div>
+                  )}
+                  {opening && !preview && (
+                    <div>
+                      <dt>{tr(G.visit.opening)}</dt>
+                      <dd>{opening}</dd>
+                    </div>
+                  )}
+                </dl>
+              )}
               <p className="g-prose" data-reveal>{tr(G.visit.body)}</p>
               <div data-reveal style={{ ['--i' as string]: 1 }}>
                 <button type="button" className="g-button" onClick={() => setAsking(true)}>

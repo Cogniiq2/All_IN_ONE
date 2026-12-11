@@ -26,3 +26,19 @@ export function formatPrice(cents: number, locale: Locale, currency = 'EUR'): st
 export function paragraphs(text: string): string[] {
   return text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
 }
+
+/** "Samstag, 12. Dezember 2026, ab 14 Uhr" / "Saturday, 12 December 2026, from 2 pm" — Bayreuth time. */
+export function formatOpening(iso: string, locale: Locale): string {
+  const d = new Date(iso);
+  const tz = 'Europe/Berlin';
+  if (locale === 'de') {
+    const day = new Intl.DateTimeFormat('de-DE', { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+    const hm = new Intl.DateTimeFormat('de-DE', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).formatToParts(d);
+    const h = hm.find((p) => p.type === 'hour')?.value ?? '';
+    const m = hm.find((p) => p.type === 'minute')?.value ?? '00';
+    return `${day}, ab ${Number(h)}${m === '00' ? '' : `:${m}`} Uhr`;
+  }
+  const day = new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d).replace(/^(\w+) /, '$1, ');
+  const time = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true }).format(d).replace(':00', '').replace(/\s/g, ' ');
+  return `${day}, from ${time}`;
+}

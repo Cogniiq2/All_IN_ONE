@@ -316,13 +316,64 @@ a:hover > .g-arrow .g-arrow-head, button:hover > .g-arrow .g-arrow-head, .g-work
   .g-hero-26 { font-size: 2.35em; margin-left: -0.06em; margin-top: 0.04em; }
 }
 
+/* ── Hero with a painting (once a work is exhibited) ──────────────────────
+   The facade becomes an architectural composition: the inscription drops to the
+   lower left across seven bays, the first painting on the wall takes the right
+   bays at full height, the label sits above the inscription. The painting is
+   never overlapped by type and never cropped. */
+.g-hero-opening { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; color: var(--g-ink); }
+.g-hero-lead { position: relative; z-index: 1; margin: 0; display: grid; gap: 12px; justify-items: start; }
+.g-hero-lead-link { display: block; width: min(100%, calc(var(--g-lead-h) * var(--ar, 1))); }
+.g-hero-lead-frame { display: block; overflow: hidden; background: var(--g-paper-deep); }
+.g-hero-lead-img { width: 100%; height: auto; transition: transform 900ms var(--g-ease-out); }
+@media (hover: hover) { .g-hero-lead-link:hover .g-hero-lead-img { transform: scale(1.012); } }
+.g-hero-lead-caption { display: flex; gap: 12px; align-items: baseline; }
+.g-hero-lead-caption i { font-family: var(--g-serif); font-variation-settings: 'opsz' 24; font-size: 15px; color: var(--g-ink); }
+@media (min-width: 861px) {
+  .g-hero[data-lead] {
+    --g-inscription: clamp(3.6rem, 11.4vw, 20rem);
+    --g-lead-h: calc(100svh - var(--g-header) - 150px);
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-rows: auto 1fr auto;
+    column-gap: var(--g-gutter);
+  }
+  .g-hero[data-lead] .g-hero-top { grid-column: 1 / -1; grid-row: 1; }
+  .g-hero[data-lead] .g-hero-mid { display: contents; }
+  .g-hero[data-lead] .g-hero-label { grid-column: 1 / span 4; grid-row: 2; align-self: end; margin-bottom: clamp(8px, 2vw, 28px); }
+  .g-hero[data-lead] .g-hero-lead { grid-column: 7 / -1; grid-row: 1 / span 3; align-self: end; justify-self: stretch; justify-items: end; padding-top: clamp(36px, 4vw, 56px); }
+  .g-hero[data-lead] .g-hero-word { grid-column: 1 / span 7; grid-row: 3; }
+}
+@media (max-width: 860px) {
+  .g-hero[data-lead] { --g-lead-h: 58svh; }
+  .g-hero[data-lead] .g-hero-mid { row-gap: 28px; }
+  .g-hero[data-lead] .g-hero-lead { order: -1; justify-self: stretch; }
+}
+/* A quiet drift as the facade leaves the screen — only where the browser ties
+   animation to scroll natively (no script, no scroll listener). */
+@supports (animation-timeline: view()) {
+  @media (min-width: 861px) and (prefers-reduced-motion: no-preference) {
+    .g-hero[data-lead] .g-hero-lead { animation: g-drift linear both; animation-timeline: view(); animation-range: exit 0% exit 100%; }
+  }
+}
+@keyframes g-drift { to { transform: translateY(9vh); } }
+
+/* ── Forthcoming ────────────────────────────────────────────────────────── */
+.g-more-inner { display: grid; gap: 22px; max-width: 34em; margin-inline: auto; padding-top: clamp(28px, 4vw, 48px); border-top: 1px solid var(--g-hairline-strong); text-align: center; justify-items: center; }
+.g-more-title { font-size: clamp(2.1rem, 4.4vw, 3.9rem); }
+.g-more .g-prose { color: var(--g-graphite); max-width: 26em; }
+
+/* ── Artist profession and visit facts ──────────────────────────────────── */
+.g-artist-profession { margin: clamp(14px, 1.6vw, 22px) 0 0; font-family: var(--g-serif); font-style: italic; font-variation-settings: 'opsz' 24; font-size: clamp(1.15rem, 1.6vw, 1.45rem); color: var(--g-graphite); }
+.g-visit-facts address { font-style: normal; }
+.g-visit-facts > div { grid-template-columns: 7em 1fr; }
+
 /* ── Exhibition intro ───────────────────────────────────────────────────── */
 .g-intro-body { grid-column: 4 / span 8; display: grid; gap: clamp(28px, 4vw, 56px); padding-top: clamp(40px, 6vw, 88px); }
 .g-intro-body .g-small { max-width: 30em; font-size: 15px; }
 @media (max-width: 860px) { .g-intro-body { grid-column: 1 / -1; } }
 
 /* ── Collection ─────────────────────────────────────────────────────────── */
-.g-collection { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--g-gutter); row-gap: clamp(72px, 11vw, 176px); padding-top: clamp(56px, 8vw, 120px); }
+.g-collection { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--g-gutter); row-gap: clamp(64px, 8.5vw, 136px); padding-top: clamp(56px, 8vw, 120px); }
 .g-work { position: relative; display: block; align-self: start; }
 .g-work-figure { position: relative; }
 .g-work-img {
@@ -351,35 +402,36 @@ a:hover > .g-arrow .g-arrow-head, button:hover > .g-arrow .g-arrow-head, .g-work
 .g-caption { display: grid; grid-template-columns: auto 1fr auto; column-gap: 14px; align-items: baseline; margin-top: 18px; }
 .g-caption .g-num { font-size: 13px; color: var(--g-graphite); }
 .g-caption-title { font-family: var(--g-serif); font-style: italic; font-variation-settings: 'opsz' 24; font-size: 19px; line-height: 1.25; letter-spacing: -0.01em; }
-.g-caption-meta { grid-column: 2 / -1; display: flex; gap: 14px; flex-wrap: wrap; margin-top: 4px; }
+.g-caption-meta { grid-column: 2 / -1; display: flex; gap: 6px 14px; flex-wrap: wrap; margin-top: 4px; }
+.g-caption-meta > span + span::before { content: ''; display: inline-block; width: 3px; height: 3px; margin-right: 14px; vertical-align: middle; border-radius: 50%; background: var(--g-hairline-strong); }
+.g-caption-facts { margin-top: 2px; }
+.g-caption-facts .g-num { font-size: 13px; letter-spacing: 0.01em; }
+/* The title is underlined by a hairline that draws in on hover, like the header links. */
+.g-caption-title { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size var(--g-t-component) var(--g-ease-out); justify-self: start; }
+.g-work:hover .g-caption-title, .g-work-link:focus-visible .g-caption-title { background-size: 100% 1px; }
+/* The work comes a little forward on hover — no scale, so the edges stay exactly where they are. */
+.g-work-img { transition: transform 520ms var(--g-ease-out), box-shadow 520ms var(--g-ease-out); }
+@media (hover: hover) {
+  .g-work:hover .g-work-img { transform: translateY(-4px); box-shadow: 0 22px 44px -30px rgba(19, 20, 22, 0.45); }
+}
 .g-caption .g-arrow { color: var(--g-graphite); transition: color var(--g-t-hover) var(--g-ease-out); }
 .g-work:hover .g-caption .g-arrow { color: var(--g-ink); }
 
-/* Placement rhythm: six positions, repeating — scale and alignment vary,
-   proportions never do. Mobile has its own, quieter rhythm. */
-.g-work[data-slot='0'] { grid-column: 1 / span 7; }
-.g-work[data-slot='1'] { grid-column: 9 / span 4; margin-top: clamp(80px, 14vw, 240px); }
-.g-work[data-slot='2'] { grid-column: 3 / span 5; }
-.g-work[data-slot='3'] { grid-column: 9 / span 3; margin-top: clamp(40px, 8vw, 140px); }
-.g-work[data-slot='4'] { grid-column: 5 / span 6; }
-.g-work[data-slot='5'] { grid-column: 1 / span 4; margin-top: clamp(-120px, -6vw, -40px); }
-/* A landscape work in a narrow position is given the room its format needs. */
-.g-work[data-orient='landscape'][data-slot='1'] { grid-column: 8 / span 5; }
-.g-work[data-orient='landscape'][data-slot='3'] { grid-column: 7 / span 6; }
-.g-work[data-orient='landscape'][data-slot='5'] { grid-column: 1 / span 6; }
-/* A panorama (2:1 or wider) is never squeezed: it takes a wide band of its own,
-   alternating sides, with no vertical offset so it never collides. */
-.g-work[data-orient='panorama'][data-slot] { grid-column: 2 / span 10; margin-top: 0; }
-.g-work[data-orient='panorama'][data-slot='1'], .g-work[data-orient='panorama'][data-slot='3'], .g-work[data-orient='panorama'][data-slot='5'] { grid-column: 3 / -1; }
+/* Hanging (lib/gallery/hang.ts): each work is given its column span by its real scale and its
+   wall row by the rhythm — large canvases alone, smaller works in offset pairs, sides alternating.
+   The photograph is never cropped: only the width it is given and the height it may reach. */
+.g-work { grid-column: var(--col, 1 / span 6); grid-row: var(--row, auto); }
+.g-work[data-drop] { margin-top: clamp(48px, 7vw, 128px); }
+.g-work[data-scale='monumental'] { --g-work-max-h: 86svh; }
+.g-work[data-scale='large'] { --g-work-max-h: 72svh; }
+.g-work[data-scale='intimate'] { --g-work-max-h: 46svh; }
 @media (max-width: 860px) {
-  .g-work[data-orient='panorama'][data-slot] { grid-column: 1 / -1; }
-  .g-collection { grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: 80px; --g-work-max-h: 78svh; }
-  .g-work[data-orient='landscape'][data-slot] { grid-column: 1 / -1; }
-  .g-work[data-slot] { margin-top: 0; }
-  .g-work[data-slot='0'], .g-work[data-slot='4'] { grid-column: 1 / -1; }
-  .g-work[data-slot='1'], .g-work[data-slot='5'] { grid-column: 2 / -1; }
-  .g-work[data-slot='2'] { grid-column: 1 / span 5; }
-  .g-work[data-slot='3'] { grid-column: 2 / span 4; }
+  .g-collection { grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: clamp(64px, 16vw, 104px); }
+  .g-work { grid-column: var(--col-phone, 1 / -1); grid-row: auto; }
+  .g-work[data-drop] { margin-top: 0; }
+  .g-work[data-scale='monumental'] { --g-work-max-h: 80svh; }
+  .g-work[data-scale='large'] { --g-work-max-h: 70svh; }
+  .g-work[data-scale='intimate'] { --g-work-max-h: 52svh; }
 }
 
 .g-prepare { grid-column: 4 / span 8; display: grid; gap: 28px; padding-top: clamp(48px, 7vw, 104px); }
@@ -649,6 +701,23 @@ a:hover > .g-arrow .g-arrow-head, button:hover > .g-arrow .g-arrow-head, .g-work
 .g26-intro .g26 .g-hero-26 .g-mask > span { animation-delay: 200ms; }
 .g26-intro .g26 .g-hero-top, .g26-intro .g-hero-label { animation: g-fade 700ms var(--g-ease-out) 420ms both; }
 .g26-intro .g26 .g-header { animation: g-fade 600ms var(--g-ease-out) 120ms both; }
+/* The painting on the facade is unveiled from the bottom, settling as it opens. */
+.g26-intro .g26 .g-hero-lead-frame { animation: g-unveil 1150ms var(--g-ease-in-out) 260ms both; }
+.g26-intro .g26 .g-hero-lead-img { animation: g-settle 1700ms var(--g-ease-out) 260ms both; }
+.g26-intro .g26 .g-hero-lead-caption { animation: g-fade 700ms var(--g-ease-out) 1000ms both; }
+@keyframes g-unveil { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes g-settle { from { transform: scale(1.06); } to { transform: none; } }
+
+/* ── Arriving at a work (from the wall or from its QR code) ─────────────────
+   Immediate: the painting begins to show in the first frame and is whole in
+   0.7 s; the label follows line by line. CSS only — nothing waits for script. */
+.g-wall-button { animation: g-unveil 720ms var(--g-ease-in-out) both; }
+.g-wall-hint { animation: g-fade 500ms var(--g-ease-out) 620ms both; }
+.g-label-sticky > * { animation: g-rise 620ms var(--g-ease-out) both; }
+.g-label-sticky > *:nth-child(1) { animation-delay: 120ms; }
+.g-label-sticky > *:nth-child(2) { animation-delay: 190ms; }
+.g-label-sticky > *:nth-child(3) { animation-delay: 260ms; }
+.g-label-sticky > *:nth-child(4) { animation-delay: 330ms; }
 @keyframes g-line { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @keyframes g-rise-line { from { transform: translateY(102%); } to { transform: none; } }
 @keyframes g-fade { from { opacity: 0; } to { opacity: 1; } }

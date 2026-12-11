@@ -10,6 +10,112 @@ Related: [gallery.md](gallery.md) (architecture) · [gallery-import.md](gallery-
 
 ---
 
+## −1. Artwork integration — state on 11 December 2026 (supersedes § 0 where they differ)
+
+Fifteen photographs of works by Milan Marin (Akademischer Künstler und Kunsthistoriker) were
+supplied on 11 December 2026 together with a list of eleven confirmed works and four unresolved
+filenames.
+
+### −1.1 What was done
+
+- **Images prepared and imported as drafts.** All 15 photographs were already perspective-corrected
+  and cropped to the canvas edge (2000 px on the long side, sRGB WebP). They were converted
+  losslessly to PNG masters (`content/gallery/originals/g26-0NN-original.png`; the importer accepts
+  JPEG/PNG/TIFF only). The only change is the removal of transparent side padding on four photographs
+  (pixel-identical inside the crop). No redraw, no enhancement, no upscaling. The importer then built
+  JPEG + AVIF derivatives and verified the QR package byte-identical.
+- **Identity.** g26-001 … g26-015 = Foto 1 … Foto 15 on the contact sheet
+  ([galerie-26-contact-sheet-2026-12-11.jpg](galerie-26-contact-sheet-2026-12-11.jpg)). Each id now
+  belongs to the physical painting in that photograph and must never be reassigned. g26-016 … 020
+  stay empty drafts.
+- **Nothing is public.** All 20 records are `draft` / `pending`; title, year, technique, dimensions,
+  price and description are empty. No image is in `public/` (a test guards this).
+- **Design refinement** (gallery only): hero with the lead painting once works are published;
+  scale-based hanging by verified dimensions (`lib/gallery/hang.ts`); museum wall labels with
+  dimensions and price line; “Mehr zu entdecken.” section; the artist's profession; the venue
+  address and opening date; refined motion (all neutralised under `prefers-reduced-motion`).
+
+### −1.2 Why the eleven works were not published
+
+The upload renamed the files to `1.webp … 15.webp`; **the original filenames did not reach the
+development environment.** Identifying an abstract painting from its appearance alone is exactly
+what the brief forbids, so no photograph was given a title. Painted inscriptions on the canvases
+are not readable reliably enough to serve as identifiers.
+
+Observable facts, for the owners' convenience only (not identifications):
+
+| Foto | Pixel size | Aspect (W/H) | Consistent with |
+|---|---|---|---|
+| 2 | 1284 × 2000 | 0.642 | a 135 × 210 cm portrait canvas (the “imaginary landscape 21” / Traces 21 candidate) |
+| 9, 10 | 1500 × 2000 | 0.750 | the two 200 × 150 cm canvases (Port 15, Port 16), order unknown |
+| 12 | 1227 × 2000 | 0.614 | none of the listed sizes (possibly The Birds 31) |
+| all others | 2000 × 2000 | 1.000 | the square works (50×50, 100×100, 140×140) |
+
+**Dimension convention is ambiguous.** The Ports (“200×150”) photograph as portrait, so the list is
+height × width there; Traces 21 (“135×210”) would then be landscape, yet the only matching
+photograph (Foto 2) is portrait. Either the list mixes conventions or Foto 2 is not Traces 21.
+The owners must confirm before any dimension is entered.
+
+### −1.3 Source fingerprints
+
+Re-uploading the same files *with their names* (e.g. as a ZIP) lets the mapping be done
+mechanically: the SHA-256 of each file identifies its Foto number.
+
+| Foto | SHA-256 of the uploaded WebP |
+|---|---|
+| 1 | `fc505080a3ee1adb3326e26a8e0c8d5db611e571a325acf2f7e65f9ba3e1b64c` |
+| 2 | `943ffecd66eedca205dcdc600943ec4cc45e1ed78ccbcae506a14dfad1b27175` |
+| 3 | `5fe9f0e37d0d6b2bd555c76dfa2a356b9f188f7302c6358734cee42f6415253c` |
+| 4 | `f5f6a34a93e157b570a589b32c6e5359d1432fb87146dfd52a46a7ff7db59e21` |
+| 5 | `8bf3cf6c354108c6f7edb18337ed09ec59f493c8ec6a6bb83492888dfdd65519` |
+| 6 | `5b40c2d3c018bd47861b5d562c17d226a5701c03838e573cb7ecb59ff0cf9622` |
+| 7 | `a08374d44d40e279a0655e386b15c5bf121a2d8a020bd4f755cc3e00f17fe81d` |
+| 8 | `a01a15ee36f12fe277da7fcd0d82a2ee7a58a44b6df52f57596ca6c38f2a8bf2` |
+| 9 | `3b2a05763133ef9d4d834e5653bd8dcdda535bbc48cd62cd0cd24c593d801d87` |
+| 10 | `7f9340f8d653ec1dcc82360ed476a043fef2595319adc68e93085c6204653b49` |
+| 11 | `15f963d6f3fdcf519ff7cec07ea925fbe03d24a23c1cb3471a056165017c663e` |
+| 12 | `e5c41ebd9ca9eb5d4d8875f316d79e297ff5573d789c53f9cead35963355ba45` |
+| 13 | `b97c746774dad6d312b4924e0d9dd5e7b46b0a975de7c1965e492f171bbf89ab` |
+| 14 | `45df891c454702ae09ec827578af2df545522c3781c32040366e96a179192c76` |
+| 15 | `d6c2738b3491bc5cc618bf4eda38fee0d972bf474434bc381c1fcabb3f9689eb` |
+
+The originals and derivatives are git-ignored and live only in the development container. If it has
+been reclaimed, re-run the preparation from the re-uploaded files: same crop (opaque pixels only),
+PNG master, then the importer.
+
+### −1.4 To publish the eleven confirmed works
+
+1. Owners: “Foto N = filename / title” for all 15 (or re-upload with filenames), confirm H × W,
+   confirm the four unresolved works, approve publication and the price display.
+2. Fill `content/gallery/import/artworks.csv` for the confirmed ids: `title` (exactly as given,
+   never translated), `year`, `technique_de` “Fresko auf Leinwand”, `technique_en` “Fresco on
+   canvas”, `height_cm`, `width_cm`, `price` (euros), `price_display` (`on_request` unless a verified
+   `price_note_de` exists; the schema refuses `shown` without one), `content_review` `approved`
+   (only with the owners' approval), `publication` `published`.
+3. `npx vite-node scripts/gallery/import.ts` (dry run), then the same with `--apply`; commit the catalogue and
+   `public/images/gallery/<id>/`; staging redeploys from the branch.
+4. Unresolved works stay `draft` / `pending` with empty metadata.
+
+Confirmed list as supplied (total € 35,300): Imaginary Landscape 89 & 90 (100×100, 2023, € 3,200 each) ·
+Letter 2b (50×50, 2026, € 800) · Letter 86 (50×50, 2023, € 800) · Port 15 & Port 16 (200×150, 2026,
+€ 7,200 each) · The Birds 16b (100×100, 2026, € 3,200) · The Birds 054 (50×50, 2022, € 800) ·
+The Birds 71 (100×100, 2024, € 3,200) · Letter 18 (50×50, 2021, € 800) · The Port 13 (140×140,
+2026, € 4,900).
+
+### −1.5 Verdicts (11 December)
+
+| Decision | Verdict |
+|---|---|
+| Visual refinement | **GO** — verified with a local QA catalogue (provisional labels, never committed) at 375–1440 px |
+| Artwork integration — images | **GO** (drafts, not public) |
+| Artwork integration — metadata | **NO-GO** — filenames lost on upload |
+| All 15 correctly identified | **NO-GO** |
+| Staging exhibition | **NO-GO** until mapped and approved |
+| Production gallery publication | **NO-GO** |
+| QR label printing | **NO-GO** — domain and physical scan checks still outstanding |
+
+---
+
 ## 0. Pre-content completion — state on 7 December 2026 (supersedes § 1 and § 3 where they differ)
 
 Commit `f4b604d` (+ documentation) on `claude/bolagio-success-screens`. Wednesday's

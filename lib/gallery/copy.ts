@@ -22,6 +22,8 @@ export const G = {
     preparing: { de: 'Die Ausstellung wird vorbereitet.', en: 'The exhibition is being prepared.' },
     toExhibition: { de: 'Zur Ausstellung', en: 'To the exhibition' },
     works: { de: 'Werke', en: 'works' },
+    opening: { de: 'Eröffnung', en: 'Opening' },
+    leadWork: { de: 'Werk', en: 'Work' },
   },
   intro: {
     label: { de: 'Die Ausstellung', en: 'The exhibition' },
@@ -44,6 +46,11 @@ export const G = {
     ask: { de: 'Fragen zur Ausstellung', en: 'Questions about the exhibition' },
     view: { de: 'Werk ansehen', en: 'View work' },
   },
+  more: {
+    label: { de: 'Ausblick', en: 'Forthcoming' },
+    title: { de: 'Mehr zu entdecken.', en: 'More to discover.' },
+    body: { de: 'Weitere Werke von Milan Marin werden in Kürze präsentiert.', en: 'Further works by Milan Marin will be unveiled soon.' },
+  },
   artist: {
     label: { de: 'Künstler', en: 'Artist' },
     discipline: { de: 'Gattung', en: 'Discipline' },
@@ -61,6 +68,8 @@ export const G = {
     email: { de: 'E-Mail', en: 'Email' },
     phone: { de: 'Telefon', en: 'Phone' },
     operator: { de: 'Ein Haus der', en: 'Operated by' },
+    address: { de: 'Adresse', en: 'Address' },
+    opening: { de: 'Eröffnung', en: 'Opening' },
   },
   artwork: {
     back: { de: 'Ausstellung', en: 'Exhibition' },

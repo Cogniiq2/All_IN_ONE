@@ -7,7 +7,8 @@ import type { Text } from '@/lib/gallery/schema';
  * (docs/gallery-import.md), never by hand-editing components.
  *
  * Stated by the owners: the name, Bayreuth, the operator, the first artist
- * (Milan Marin, painting), the opening on Saturday 12 December 2026 at 14:00.
+ * (Milan Marin, painting; academic artist (akademischer Künstler) and art historian), the opening on
+ * Saturday 12 December 2026 at 14:00, the address Schulstraße 1, 95444 Bayreuth.
  * NEEDS CONFIRMATION marks what is outstanding.
  * ══════════════════════════════════════════════════════════════════════════
  */
@@ -21,6 +22,15 @@ export interface Artist {
   portrait?: { src: string; width: number; height: number; alt: Text };
   born?: { year?: number; place?: string };
   livesAndWorks?: string;
+  /** The artist's profession as the owners state it, e.g. "academic artist (akademischer Künstler) and art historian". */
+  profession?: Text;
+}
+
+/** Where the gallery is. Stated by the owners; shown in the visit section. */
+export interface Venue {
+  street: string;
+  postalCode: string;
+  city: string;
 }
 
 export interface Exhibition {
@@ -50,6 +60,7 @@ export interface GallerySettings {
   name: string;
   city: string;
   operator: string;
+  venue?: Venue;
   exhibition: Exhibition;
   artists: Artist[];
   /** Search engines may index the gallery. Off until the owners approve publication. */
@@ -73,6 +84,8 @@ export const GALLERY: GallerySettings = {
   name: 'Galerie 26',
   city: 'Bayreuth',
   operator: 'BoLaGio GmbH',
+  // Stated by the owners (11 Dec 2026). Regular opening hours: NEEDS CONFIRMATION — none are shown.
+  venue: { street: 'Schulstraße 1', postalCode: '95444', city: 'Bayreuth' },
   exhibition: {
     id: 'g26-2026-eroeffnung',
     // NEEDS CONFIRMATION — exhibition title.
@@ -84,6 +97,8 @@ export const GALLERY: GallerySettings = {
       id: 'milan-marin',
       name: 'Milan Marin',
       discipline: { de: 'Malerei', en: 'Painting' },
+      // Stated by the owners (11 Dec 2026).
+      profession: { de: 'Akademischer Künstler und Kunsthistoriker', en: 'Academic artist and art historian' },
       // NEEDS CONFIRMATION — biography, portrait, birth year and place.
     },
   ],

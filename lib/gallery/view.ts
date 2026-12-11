@@ -34,6 +34,10 @@ export interface WorkCardVM {
   image: ImageVM | null;
   /** Width ÷ height, from the photograph or the measured dimensions. */
   aspect: number;
+  /** Verified height × width, for the wall label and for hanging the work at its relative scale. */
+  dimensions: { heightCm: number; widthCm: number; depthCm: number | null } | null;
+  /** What the wall label may say about the price — the same rule as the work's own page. */
+  price: ReturnType<typeof priceLine>;
 }
 
 export interface WorkVM extends WorkCardVM {
@@ -43,8 +47,6 @@ export interface WorkVM extends WorkCardVM {
   materials: Text | null;
   style: Text | null;
   framing: Text | null;
-  dimensions: { heightCm: number; widthCm: number; depthCm: number | null } | null;
-  price: ReturnType<typeof priceLine>;
   shortDescription: Text | null;
   sections: Array<{ key: 'description' | 'process' | 'context' | 'interpretation' | 'provenance'; text: Text }>;
   quote: { text: Text; source: string | null } | null;
@@ -91,6 +93,8 @@ export function cardVM(a: Artwork, basePath: string): WorkCardVM {
     availability: a.availability,
     image: a.image ? imageVM(a.image) : null,
     aspect: aspectOf(a),
+    dimensions: a.heightCm !== null && a.widthCm !== null ? { heightCm: a.heightCm, widthCm: a.widthCm, depthCm: a.depthCm } : null,
+    price: priceLine(a),
   };
 }
 
@@ -109,8 +113,6 @@ export function workVM(a: Artwork, artist: { id: string; name: string } | undefi
     materials: a.materials,
     style: a.style,
     framing: a.framing,
-    dimensions: a.heightCm !== null && a.widthCm !== null ? { heightCm: a.heightCm, widthCm: a.widthCm, depthCm: a.depthCm } : null,
-    price: priceLine(a),
     shortDescription: a.shortDescription,
     sections,
     quote: a.quote,

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import raw from '@/lib/gallery/data/artworks.json';
 import {
   ARTWORK_ID,
@@ -16,7 +18,8 @@ import { DEMO_ARTIST, DEMO_ARTWORKS, DEMO_BASE, demoSvg, findDemoArtwork } from 
 import { SITE_URL } from '@/lib/content/brand';
 
 const artists = GALLERY.artists.map((a) => a.id);
-const base = CATALOGUE.artworks[0];
+// An empty draft: g26-001 as it stood before its photograph was imported.
+const base: Artwork = { ...CATALOGUE.artworks[0], image: null };
 
 function complete(over: Partial<Artwork> = {}): Artwork {
   return ArtworkSchema.parse({
@@ -43,8 +46,29 @@ describe('the real catalogue', () => {
     for (const a of CATALOGUE.artworks) {
       expect(a.publication).toBe('draft');
       expect(a.contentReview).toBe('pending');
-      expect([a.title, a.year, a.heightCm, a.widthCm, a.technique, a.priceCents, a.priceNote, a.image, a.description]).toEqual([null, null, null, null, null, null, null, null, null]);
+      // A draft may already carry its imported photograph (11 Dec 2026: fifteen photographs,
+      // original filenames lost on upload) — but never an unverified identity or fact.
+      expect([a.title, a.year, a.heightCm, a.widthCm, a.technique, a.priceCents, a.priceNote, a.description]).toEqual([null, null, null, null, null, null, null, null]);
       expect(artists).toContain(a.artistId);
+    }
+  });
+
+  it('carries imported photographs only for g26-001 … g26-015, built by the importer', () => {
+    const withImage = CATALOGUE.artworks.filter((a) => a.image).map((a) => a.id);
+    expect(withImage).toEqual(Array.from({ length: 15 }, (_, i) => `g26-${String(i + 1).padStart(3, '0')}`));
+    for (const a of CATALOGUE.artworks) {
+      if (!a.image) continue;
+      expect(a.image.original).toBe(`${a.id}-original.png`);
+      for (const v of a.image.variants) expect(v.src.startsWith(`/images/gallery/${a.id}/`)).toBe(true);
+      expect(a.image.alt.de).toBeTruthy();
+      expect(a.image.alt.en).toBeTruthy();
+    }
+  });
+
+  it('ships no public image file for a work that is not public', () => {
+    for (const a of CATALOGUE.artworks) {
+      if (isPublic(a)) continue;
+      expect(existsSync(join(process.cwd(), 'public', 'images', 'gallery', a.id))).toBe(false);
     }
   });
 
