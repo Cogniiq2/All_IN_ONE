@@ -559,7 +559,7 @@ behaviour. Specifically:
 - **Outbound effects.** No email is sent (`provider: 'smtp'` completions are
   reported by the test itself), n8n never runs (the tests sign internal
   requests with the n8n HMAC), and the public enquiry endpoint
-  (`https://n8n.cogniiq.co/**`) is stubbed in the browser.
+  (`/api/enquiry`) is stubbed in the browser.
 - **Modes never scripted by a test** (listed in §3 and §4) are implemented
   in the simulators but prove nothing until a test uses them.
 

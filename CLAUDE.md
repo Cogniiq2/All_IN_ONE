@@ -63,7 +63,8 @@ lib/
   finance/                Finance & Tax domain: money, periods, tax engines, reconciliation,
                           reports, imports, invoices, commands, actions, queries (docs/finance/)
   content/apartments.ts   Property data — single source of truth
-  content/brand.ts        Brand, contact, SITE_URL, ENQUIRY_ENDPOINT, PAYMENT_ENABLED
+  content/brand.ts        Brand, contact, SITE_URL, PAYMENT_ENABLED
+  enquiry/                website enquiries: /api/enquiry validation + n8n delivery (docs/website-enquiry.md)
   content/media.ts        Image registry (paths + alt text). Components never hardcode paths.
   articles.ts             Journal article content
   faq.ts                  FAQ content
