@@ -377,12 +377,14 @@ a:hover > .g-arrow .g-arrow-head, button:hover > .g-arrow .g-arrow-head, .g-work
 .g-work { position: relative; display: block; align-self: start; }
 .g-work-figure { position: relative; }
 .g-work-img {
-  /* never taller than the screen allows: a narrow work is shown narrower, never cropped */
-  width: min(100%, calc(var(--g-work-max-h, 112vh) * var(--ar, 0.8)));
+  width: 100%;
   height: auto;
   background: var(--g-paper-deep);
 }
-.g-work-figure { width: fit-content; max-width: 100%; }
+/* The figure (and the passe-partout drawn around it) is exactly the image: the width is set
+   once, on the link, against the column — never as a percentage of a fit-content box, which
+   left a tall, height-capped work narrower than its frame. */
+.g-work-figure { width: 100%; }
 .g-work-figure::after {
   /* the passe-partout: a hairline that settles around the work on hover — the
      work itself is never cropped, scaled or tinted */
@@ -395,7 +397,8 @@ a:hover > .g-arrow .g-arrow-head, button:hover > .g-arrow .g-arrow-head, .g-work
   transition: opacity var(--g-t-hover) var(--g-ease-out), transform var(--g-t-component) var(--g-ease-out);
   pointer-events: none;
 }
-.g-work-link { display: grid; width: fit-content; max-width: 100%; }
+/* never taller than the screen allows: a narrow work is shown narrower, never cropped */
+.g-work-link { display: grid; width: min(100%, calc(var(--g-work-max-h, 112vh) * var(--ar, 0.8))); }
 .g-work:hover .g-work-figure::after, .g-work-link:focus-visible .g-work-figure::after { opacity: 1; transform: scale(1); }
 .g-work-link:focus-visible { outline: none; }
 .g-work-link:focus-visible .g-work-figure::after { border-color: var(--g-ink); }

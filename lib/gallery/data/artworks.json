@@ -861,8 +861,8 @@
       "priceNote": null,
       "image": {
         "original": "g26-012-original.png",
-        "width": 2000,
-        "height": 1227,
+        "width": 1227,
+        "height": 2000,
         "variants": [
           {
             "width": 480,
@@ -875,25 +875,15 @@
             "avif": "/images/gallery/g26-012/g26-012-800.avif"
           },
           {
-            "width": 1280,
-            "src": "/images/gallery/g26-012/g26-012-1280.jpg",
-            "avif": "/images/gallery/g26-012/g26-012-1280.avif"
-          },
-          {
-            "width": 1920,
-            "src": "/images/gallery/g26-012/g26-012-1920.jpg",
-            "avif": "/images/gallery/g26-012/g26-012-1920.avif"
-          },
-          {
-            "width": 2000,
-            "src": "/images/gallery/g26-012/g26-012-2000.jpg",
-            "avif": "/images/gallery/g26-012/g26-012-2000.avif"
+            "width": 1227,
+            "src": "/images/gallery/g26-012/g26-012-1227.jpg",
+            "avif": "/images/gallery/g26-012/g26-012-1227.avif"
           }
         ],
         "hiRes": "/images/gallery/g26-012/g26-012-hires.jpg",
         "alt": {
-          "de": "Querformatiges abstraktes Gemälde: hellgrauer Grund mit schwarzen und weißen Linien und kleinen orangefarbenen Akzenten.",
-          "en": "Wide abstract painting: pale grey ground with black and white lines and small orange accents."
+          "de": "Hochformatiges abstraktes Gemälde: hellgrauer Grund mit schwarzen und weißen Linien und kleinen orangefarbenen Akzenten.",
+          "en": "Tall abstract painting: pale grey ground with black and white lines and small orange accents."
         },
         "caption": null
       },
