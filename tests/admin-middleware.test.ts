@@ -129,3 +129,24 @@ describe('public routes', () => {
   });
 });
 
+
+describe('www → apex', () => {
+  const at = (url: string, host: string) => new NextRequest(new URL(url), { headers: { host } });
+
+  it('answers 301 to the apex with path and query preserved', async () => {
+    const response = await middleware(at('http://localhost:3000/gallery/g26-001?src=qr&x=1', 'www.bolagio-residences.de'));
+    expect(response.status).toBe(301);
+    expect(response.headers.get('location')).toBe('https://bolagio-residences.de/gallery/g26-001?src=qr&x=1');
+    const admin = await middleware(at('http://localhost:3000/admin', 'WWW.bolagio-residences.de'));
+    expect(admin.status).toBe(301);
+    expect(admin.headers.get('location')).toBe('https://bolagio-residences.de/admin');
+  });
+
+  it('leaves the apex and every other host alone', async () => {
+    for (const host of ['bolagio-residences.de', 'bolagio-staging.popovic-lazar0603.workers.dev', 'www.example.com']) {
+      const response = await middleware(at('https://x.invalid/contact', host));
+      expect(response.status, host).toBe(200);
+      expect(response.headers.get('location'), host).toBeNull();
+    }
+  });
+});

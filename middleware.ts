@@ -30,6 +30,8 @@ import {
  */
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  const canonical = canonicalRedirect(request.headers.get('host'), pathname, search);
+  if (canonical) return canonical;
   if (pathname !== '/admin' && !pathname.startsWith('/admin/')) return publicResponse();
   const isLogin = pathname === '/admin/login';
 
@@ -81,6 +83,20 @@ export async function middleware(request: NextRequest) {
   }
 
   return harden(NextResponse.next());
+}
+
+/**
+ * `www.` → the apex, 301, path and query preserved. Decided from the Host header (behind
+ * OpenNext on Workers `request.url` is not reliably the public host). Only fires when the
+ * www hostname is attached to this Worker as a custom domain; static files under
+ * /_next/static never reach middleware, so a zone-level redirect rule remains the complete
+ * option (docs/release/2026-12-12-production-launch.md).
+ */
+const WWW = /^www\.(bolagio-residences\.de)(:\d+)?$/i;
+function canonicalRedirect(host: string | null, pathname: string, search: string): NextResponse | null {
+  const match = host?.trim().match(WWW);
+  if (!match) return null;
+  return NextResponse.redirect(`https://${match[1].toLowerCase()}${pathname}${search}`, 301);
 }
 
 /**
