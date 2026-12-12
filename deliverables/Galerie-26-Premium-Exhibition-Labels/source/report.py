@@ -14,6 +14,8 @@ M = json.loads((OUT / "verification-manifest.json").read_text())
 L = json.loads((PKG / "build/labels.json").read_text())
 CAT = {a["id"]: a for a in json.loads((ROOT / "lib/gallery/data/artworks.json").read_text())["artworks"]}
 DEC = ("zbar", "zxing", "jsqr", "opencv")
+# titles the owners have confirmed although the other facts are still missing
+CONFIRMED_TITLES = {"g26-006": "title confirmed by the owners on 12 Dec 2026 (corrected from the file-name title \"Letter 3t\")"}
 VARIANTS = ["600", "300", "200", "150", "100", "72", "blur", "jpeg35", "rot7", "perspective"]
 
 
@@ -137,7 +139,8 @@ def missing() -> str:
     ]
     for l in labels:
         if l["missing"]:
-            out.append(f"| {l['id']} | {l['title']} | {', '.join(l['missing'])} | title is provisional (taken from the photo file name) — please confirm its exact spelling |")
+            note = CONFIRMED_TITLES.get(l["id"], "title is provisional (taken from the photo file name) — please confirm its exact spelling")
+            out.append(f"| {l['id']} | {l['title']} | {', '.join(l['missing'])} | {note} |")
     out += [
         "",
         "Please supply, per work: **year** · **technique** (e.g. \"Fresco on canvas\") · **height × width in cm**",

@@ -18,7 +18,7 @@ Artist: Milan Marin. Catalogue-matched technique: Fresco on canvas / Fresko auf 
 | The letter 18 git .webp | Letter 18 | 50 × 50 | 2021 | 800 | 2048 × 2041 | cd11cce01811c79e50286b84a783ee52cf380a4892ba17c6c20ee5982a146e3d |
 | the Port 13 Gi.webp | The Port 13 | 140 × 140 | 2026 | 4900 | 1536 × 2048 | 014eb54a71c37251f1ba9d97a96828c1820fb6027a958a011f7aaa9a90a0c018 |
 | imaginary landscape 21.webp | UNVERIFIED — Imaginary Landscape 21 | — | — | — | 1536 × 2048 | a6c85c0615947e1771e0193e897a5e750042c08527ca7553ae10b018b34c1ce8 |
-| letter 3t.webp | UNVERIFIED — Letter 3t | — | — | — | 1536 × 2048 | 0f5be7c1c8e2e40edfb0f25b7eb207d139208fa168014d427a4f3385287d93c2 |
+| letter 3t.webp | Letter 37 (title confirmed by the owners, 12 Dec 2026) | — | — | — | 1536 × 2048 | 0f5be7c1c8e2e40edfb0f25b7eb207d139208fa168014d427a4f3385287d93c2 |
 | letter 88.webp | UNVERIFIED — Letter 88 | — | — | — | 1536 × 2048 | af6488ded94a79f660c5b98762a1798275ae32001d1f194c86b4e9fa990d9227 |
 | The Birds 31.webp | UNVERIFIED — The Birds 31 | — | — | — | 1536 × 2048 | abb2d87786dd02fe14ac84e23b9a1fe3c06da5e3a4bfb2b99800c7ccac6653e6 |
 

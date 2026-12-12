@@ -118,7 +118,7 @@ Every PNG was decoded independently with jsqr and OpenCV.
 | g26-014 | The Birds 71 | …/g26-014 | 200 | ✓ | NO-GO until F-1/F-6 |
 | g26-015 | Letter 18 | …/g26-015 | 200 | ✓ | NO-GO until F-1/F-6 |
 | g26-002 | Imaginary Landscape 21 (provisional) | …/g26-002 | 200 once deployed | ✓ | NO-GO until F-1/F-6 |
-| g26-006 | Letter 3t (provisional) | …/g26-006 | 200 once deployed | ✓ | NO-GO until F-1/F-6 |
+| g26-006 | Letter 37 (title confirmed by the owners, 12 Dec) | …/g26-006 | 200 once deployed | ✓ | NO-GO until F-1/F-6 |
 | g26-008 | Letter 88 (provisional) | …/g26-008 | 200 once deployed | ✓ | NO-GO until F-1/F-6 |
 | g26-012 | The Birds 31 (provisional) | …/g26-012 | 200 once deployed | ✓ | NO-GO until F-1/F-6. Decodes with jsqr but **not** with OpenCV: **scan the printed proof with two phones before printing the run.** |
 | g26-016 – 020 | empty slots | …/g26-0NN | 404 | — | **Do not print** |

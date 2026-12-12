@@ -64,7 +64,7 @@ describe('the real catalogue', () => {
   // technique and price are not confirmed: they stay empty and the pages omit them.
   const PROVISIONAL: Record<string, string> = {
     'g26-002': 'Imaginary Landscape 21',
-    'g26-006': 'Letter 3t',
+    'g26-006': 'Letter 37', // title confirmed by the owners on 12 Dec 2026 (was the file-name title "Letter 3t")
     'g26-008': 'Letter 88',
     'g26-012': 'The Birds 31',
   };

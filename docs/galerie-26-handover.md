@@ -31,7 +31,7 @@ Dimensions height × width (cm); prices are the internal selling prices in EUR, 
 | 3 | `g26-003` | `Imaginary landscape 89.webp` | Imaginary Landscape 89 | 100 × 100 | 2023 | 3,200 | 749 / 10 | 1.8× | **published** |
 | 4 | `g26-004` | `imaginary landscape 90.webp` | Imaginary Landscape 90 | 100 × 100 | 2023 | 3,200 | 781 / 18 | 1.63× | **published** |
 | 5 | `g26-005` | `letter 2 B .webp` | Letter 2b | 50 × 50 | 2026 | 800 | 500 / 17 | 2.21× | **published** |
-| 6 | `g26-006` | `letter 3t.webp` | Letter 3t ᵖ | — | — | — | 413 / 11 | 2.16× | **published** |
+| 6 | `g26-006` | `letter 3t.webp` | Letter 37 ᵗ | — | — | — | 413 / 11 | 2.16× | **published** |
 | 7 | `g26-007` | `letter 86.webp` | Letter 86 | 50 × 50 | 2023 | 800 | 388 / 10 | 2.54× | **published** |
 | 8 | `g26-008` | `letter 88.webp` | Letter 88 ᵖ | — | — | — | 359 / 6 | 2.29× | **published** |
 | 9 | `g26-009` | `port 15.webp` | Port 15 | 150 × 200 ↻ | 2026 | 7,200 | 1375 / 20 | 1.32× | **published** |
@@ -47,7 +47,8 @@ Published: 15. Empty: 5 (g26-016 … -020). Internal prices recorded for the ele
 
 ᵖ **Owners' instruction, 12 Dec 2026:** all 15 photographed works are available and are published. The four
 marked ᵖ carry the title derived from the source file name, **provisionally**, until the exact catalogue
-title is confirmed. Their year, dimensions, technique and price are not confirmed and stay empty; the
+title is confirmed. ᵗ: title confirmed by the owners on 12 Dec 2026 (g26-006, Letter 37 — the file was
+named "letter 3t"); its year, dimensions, technique and price are still unconfirmed. Their year, dimensions, technique and price are not confirmed and stay empty; the
 public pages omit those lines (no placeholder, no "pending" label). Publishing no longer requires technique
 or dimensions (`publicationProblems` in `lib/gallery/schema.ts`); title, artist, photograph and approval
 still are.
