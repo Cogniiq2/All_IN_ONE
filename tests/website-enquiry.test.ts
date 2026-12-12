@@ -169,6 +169,19 @@ describe('handleWebsiteEnquiry', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('keeps staging and production apart: the same enquiry gets a different key per environment', async () => {
+    const body = { ...FIXTURES.message, kind: 'message' };
+    const staging = deps();
+    const production = deps({ environment: 'production' });
+    await handleWebsiteEnquiry(body, staging.d);
+    await handleWebsiteEnquiry(body, production.d);
+    expect(staging.sent[0].dedupeKey).not.toBe(production.sent[0].dedupeKey);
+    // …and stays stable within one environment on one day.
+    const again = deps({ environment: 'production' });
+    await handleWebsiteEnquiry(body, again.d);
+    expect(again.sent[0].dedupeKey).toBe(production.sent[0].dedupeKey);
+  });
+
   it('never reports success for a failed delivery, and retries with the same id', async () => {
     let fail = true;
     const { d, sent } = deps({

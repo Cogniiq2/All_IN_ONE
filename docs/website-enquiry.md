@@ -73,7 +73,7 @@ Code: `lib/enquiry/website.ts` (pure: validation, normalisation, dedupe key, out
   "receivedAt": "2026-12-12T09:29:00.000Z",
   "environment": "staging",             // local | preview | staging | production
   "test": true,                         // false only on production
-  "dedupeKey": "<sha256 hex>",          // kind + e-mail + residence + dates + request + message + UTC day
+  "dedupeKey": "<sha256 hex>",          // environment + kind + e-mail + residence + dates + request + message + UTC day
   "locale": "de",                       // de | en — the guest's language
   "source": "apartment-page",
   "contact": { "name": "…", "email": "…", "phone": "…", "message": "…", "company": "…" },
@@ -113,7 +113,8 @@ Webhook (POST, Header Auth, respond via node)
   to the guest automatically.**
 - **Duplicates:** persistent across Worker isolates and restarts via the Data Table; the
   same `id` (a retry) or the same `dedupeKey` (the same enquiry submitted twice the same day)
-  is answered `accepted` without a second e-mail.
+  is answered `accepted` without a second e-mail. The environment is part of the key, so a staging
+  test can never suppress an identical production enquiry (both share one Data Table).
 - **Mail failure:** the row is not recorded, n8n answers 502, the website shows its error,
   the guest can retry. A failure of the *record* step after a successful send still answers
   200 (the e-mail went out; at worst a later retry sends one extra e-mail).

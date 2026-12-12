@@ -228,9 +228,16 @@ async function sha256(input: string): Promise<string> {
 }
 
 /** Identical content from the same person on the same UTC day. */
-export function dedupeKey(v: Extract<Normalised, { ok: true }>['value'], now: Date): Promise<string> {
+/**
+ * Same enquiry, same environment, same UTC day → same key. The environment is part of the key:
+ * staging and production share the n8n workflow and its Data Table, and a staging test must
+ * never make an identical production enquiry look like a duplicate (no e-mail, yet a
+ * confirmation for the guest).
+ */
+export function dedupeKey(v: Extract<Normalised, { ok: true }>['value'], now: Date, environment: string): Promise<string> {
   return sha256(
     [
+      environment,
       v.kind,
       v.contact.email.toLowerCase(),
       v.residence?.slug ?? '-',
@@ -251,7 +258,7 @@ export async function handleWebsiteEnquiry(body: Record<string, unknown>, deps: 
   if (!deps.deliver) return { status: 'not_configured', httpStatus: 503 };
 
   const now = deps.now();
-  const key = await dedupeKey(n.value, now);
+  const key = await dedupeKey(n.value, now, deps.environment);
   const t = now.getTime();
   deps.seen.forEach((v, k) => { if (v.until <= t) deps.seen.delete(k); });
   const earlier = deps.seen.get(key);
