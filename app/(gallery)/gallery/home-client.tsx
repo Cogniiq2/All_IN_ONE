@@ -179,10 +179,13 @@ export function GalleryHome({ works, artist, exhibitionTitle: titleText, basePat
                         <span className="g-num">{catalogueNumber(w.order)}</span>
                         <span className="g-caption-title">{w.title}</span>
                         <Arrow />
-                        <span className="g-caption-meta g-small">
-                          {w.year && <span>{w.year}</span>}
-                          {w.technique && <span>{tr(w.technique)}</span>}
-                        </span>
+                        {/* Year and technique only when confirmed; no empty row otherwise. */}
+                        {(w.year || w.technique) && (
+                          <span className="g-caption-meta g-small">
+                            {w.year && <span>{w.year}</span>}
+                            {w.technique && <span>{tr(w.technique)}</span>}
+                          </span>
+                        )}
                         <span className="g-caption-meta g-caption-facts g-small">
                           {w.dimensions && <span className="g-num">{formatDimensions(w.dimensions, locale)}</span>}
                           {w.availability !== 'available' ? (

@@ -59,11 +59,22 @@ describe('the real catalogue', () => {
     'g26-014': ['The Birds 71', 100, 100, 2024, 3200],
     'g26-015': ['Letter 18', 50, 50, 2021, 800],
   };
-  /** Photographed and imported, identity not confirmed: imaginary landscape 21, letter 3t, letter 88, The Birds 31. */
-  const UNRESOLVED = ['g26-002', 'g26-006', 'g26-008', 'g26-012'];
+  // Published on the owners' instruction (12 Dec 2026: all 15 photographed works available) under the
+  // title derived from the source file name until the catalogue title is confirmed. Year, dimensions,
+  // technique and price are not confirmed: they stay empty and the pages omit them.
+  const PROVISIONAL: Record<string, string> = {
+    'g26-002': 'Imaginary Landscape 21',
+    'g26-006': 'Letter 3t',
+    'g26-008': 'Letter 88',
+    'g26-012': 'The Birds 31',
+  };
+  const UNUSED = ['g26-016', 'g26-017', 'g26-018', 'g26-019', 'g26-020'];
 
-  it('publishes exactly the eleven confirmed works, with the owners\' facts and the price on request', () => {
-    expect(exhibitedArtworks().map((a) => a.id)).toEqual(Object.keys(CONFIRMED));
+  it('exhibits all fifteen photographed works, in catalogue order', () => {
+    expect(exhibitedArtworks().map((a) => a.id)).toEqual(Array.from({ length: 15 }, (_, i) => `g26-${String(i + 1).padStart(3, '0')}`));
+  });
+
+  it('publishes the eleven confirmed works with the owners\' facts and the price on request', () => {
     let total = 0;
     for (const [id, [title, h, w, year, euros]] of Object.entries(CONFIRMED)) {
       const a = CATALOGUE.artworks.find((x) => x.id === id)!;
@@ -77,12 +88,23 @@ describe('the real catalogue', () => {
     expect(total).toBe(35_300);
   });
 
-  it('keeps the four unresolved works and the five unused ids as drafts with no invented facts', () => {
+  it('publishes the four provisionally titled works with nothing but title, artist, photograph and price on request', () => {
+    for (const [id, title] of Object.entries(PROVISIONAL)) {
+      const a = CATALOGUE.artworks.find((x) => x.id === id)!;
+      expect([a.publication, a.contentReview, a.title, a.artistId, a.availability]).toEqual(['published', 'approved', title, 'milan-marin', 'available']);
+      expect([a.year, a.heightCm, a.widthCm, a.depthCm, a.technique, a.priceCents, a.priceNote, a.description]).toEqual([null, null, null, null, null, null, null, null]);
+      expect(priceLine(a)).toEqual({ kind: 'on_request' });
+      expect(a.image).not.toBeNull();
+      expect(publicationProblems(a, artists)).toEqual([]);
+    }
+  });
+
+  it('keeps the five unused ids as empty drafts', () => {
     for (const a of CATALOGUE.artworks) {
-      if (CONFIRMED[a.id]) continue;
+      if (CONFIRMED[a.id] || PROVISIONAL[a.id]) continue;
+      expect(UNUSED).toContain(a.id);
       expect([a.publication, a.contentReview]).toEqual(['draft', 'pending']);
-      expect([a.title, a.year, a.heightCm, a.widthCm, a.technique, a.priceCents, a.priceNote, a.description]).toEqual([null, null, null, null, null, null, null, null]);
-      expect(Boolean(a.image)).toBe(UNRESOLVED.includes(a.id));
+      expect([a.title, a.year, a.heightCm, a.widthCm, a.technique, a.priceCents, a.priceNote, a.description, a.image]).toEqual([null, null, null, null, null, null, null, null, null]);
     }
     for (const a of CATALOGUE.artworks) expect(artists).toContain(a.artistId);
   });
@@ -119,14 +141,17 @@ describe('the real catalogue', () => {
 
   it('exposes only published works; drafts and unknown ids stay 404', () => {
     expect(publicArtworks().every((a) => a.publication === 'published')).toBe(true);
-    for (const id of [...UNRESOLVED, 'g26-016', 'g26-020', 'g26-999']) expect(findPublicArtwork(id)).toBeNull();
+    for (const id of [...UNUSED, 'g26-999']) expect(findPublicArtwork(id)).toBeNull();
+    for (const [id, title] of Object.entries(PROVISIONAL)) expect(findPublicArtwork(id)?.title).toBe(title);
     expect(findPublicArtwork('g26-001')?.title).toBe('The Port 13');
   });
 
   it('counts a work by its place in the exhibition, not by its catalogue number', () => {
     const nav = neighbours(exhibitedArtworks(), 'g26-015', '/gallery');
-    expect([nav.index + 1, nav.total]).toEqual([11, 11]);
-    expect(neighbours(exhibitedArtworks(), 'g26-009', '/gallery').index + 1).toBe(6);
+    expect([nav.index + 1, nav.total]).toEqual([15, 15]);
+    expect(neighbours(exhibitedArtworks(), 'g26-009', '/gallery').index + 1).toBe(9);
+    const first = neighbours(exhibitedArtworks(), 'g26-001', '/gallery');
+    expect([first.prev, first.next?.href]).toEqual([null, '/gallery/werke/g26-002']);
   });
 
   it('ships every published work\'s image files in public/', () => {
@@ -160,7 +185,13 @@ describe('schema', () => {
 describe('publication guard', () => {
   it('lists everything an empty draft lacks', () => {
     const p = publicationProblems({ ...base, publication: 'published' }, artists);
-    expect(p.join(' | ')).toMatch(/approved.*title.*technique.*dimensions.*image.*publishedAt/);
+    expect(p.join(' | ')).toMatch(/approved.*title.*image.*publishedAt/);
+    expect(p.join(' | ')).not.toMatch(/technique|dimensions/);
+  });
+
+  it('publishes a work with only title, artist and photograph — unconfirmed facts are optional', () => {
+    expect(publicationProblems(complete({ technique: null, heightCm: null, widthCm: null, year: null }), artists)).toEqual([]);
+    expect(publicationProblems(complete({ title: null, technique: null, heightCm: null, widthCm: null }), artists)).toEqual(['title missing']);
   });
 
   it('accepts a complete record', () => {

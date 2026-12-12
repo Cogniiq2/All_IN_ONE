@@ -80,9 +80,10 @@ demonstration or placeholder text (e.g. "Lorem ipsum", "FIKTIVES BEISPIEL",
 orphan files — and which fields would change. Nothing is written. Fix and repeat until it ends
 with `0 error(s)`.
 
-A row set to `published` that is incomplete (no approved review, title,
-technique, dimensions, image; a shown price without a verified note; a sold
-work showing a price) is an error, and **then nothing at all is imported**.
+A row set to `published` that is incomplete (no approved review, title or
+image; a shown price without a verified note; a sold work showing a price) is
+an error, and **then nothing at all is imported**. Year, technique and
+dimensions are optional: shown when filled, omitted from the page when not.
 
 ## 4. Import
 
@@ -119,8 +120,9 @@ for twenty works, measured on 24-MP test photos). Cloudflare's limits are
 ## 5. Publishing and unpublishing
 
 Change `publication` in the sheet (`draft` → `published`) and re-run with
-`--apply`. A published work needs an approved review, title, technique,
-dimensions and the main photograph; a shown price needs a verified price note.
+`--apply`. A published work needs an approved review, title and the main
+photograph; a shown price needs a verified price note. Year, technique and
+dimensions appear once confirmed and are simply left out until then.
 To withdraw a work, set `draft` (page and images disappear; its QR code then
 leads to "not found" — avoid for labelled works) or `archived` (page stays,
 marked as no longer exhibited). A **sold** work stays `published` with

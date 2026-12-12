@@ -140,8 +140,8 @@ export function publicationProblems(a: Artwork, knownArtists: readonly string[])
   if (a.contentReview !== 'approved') p.push('content not yet approved (contentReview must be "approved")');
   if (!a.title) p.push('title missing');
   if (!knownArtists.includes(a.artistId)) p.push(`unknown artist "${a.artistId}"`);
-  if (!a.technique) p.push('technique missing');
-  if (a.heightCm === null || a.widthCm === null) p.push('dimensions missing (heightCm and widthCm)');
+  // Technique, dimensions and year are shown when confirmed and omitted when not (owners,
+  // 12 Dec 2026): a work may be published with title, artist and photograph alone.
   if (!a.image) p.push('primary image missing');
   if (a.priceDisplay === 'shown') {
     if (a.priceCents === null) p.push('priceDisplay "shown" without priceCents');

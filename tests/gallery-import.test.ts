@@ -74,7 +74,9 @@ describe('runImport', () => {
     const r = run([{ artwork_id: 'g26-001', title: 'Nur Titel', publication: 'published' }, { artwork_id: 'g26-002', title: 'Gültig' }]);
     expect(r.ok).toBe(false);
     expect(r.catalogue).toBeNull();
-    expect(errors(r).join('\n')).toMatch(/cannot be published: content not yet approved[\s\S]*technique missing[\s\S]*primary image missing/);
+    expect(errors(r).join('\n')).toMatch(/cannot be published: content not yet approved[\s\S]*primary image missing/);
+    // Technique and dimensions are shown when confirmed, never required (owners, 12 Dec 2026).
+    expect(errors(r).join('\n')).not.toMatch(/technique missing|dimensions missing/);
   });
 
   it('never creates, renames or duplicates ids', () => {

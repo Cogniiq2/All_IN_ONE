@@ -1,7 +1,7 @@
 {
   "schema": "galerie-26.qr-verification.v2",
   "packageVersion": 2,
-  "verifiedAt": "2026-12-12T08:26:51.768Z",
+  "verifiedAt": "2026-12-12T08:50:41.328Z",
   "canonicalOrigin": "https://bolagio-residences.de",
   "canonicalOriginSource": "lib/content/brand.ts → SITE_URL",
   "supersedes": "Version 1 (galerie-26-qr-package) — withdrawn: it encoded a domain BoLaGio does not own. Never print it.",
@@ -43,7 +43,7 @@
   "destinationVerification": "What each address answers on the live domain: see live.",
   "live": {
     "performed": true,
-    "checkedAt": "2026-12-12T08:26:51.766Z",
+    "checkedAt": "2026-12-12T08:50:41.326Z",
     "results": {
       "g26-001": {
         "status": 200,
@@ -212,7 +212,7 @@
     "approved_for_final_printing": 0
   },
   "notYetVerified": [
-    "production_destination_verified: 0/20 permanent URLs answered 200 with their own page at 2026-12-12T08:26:51.766Z. Not verified, e.g. g26-001: HTTP 200, but not the artwork page. 9 of the 20 artwork pages are drafts (404 by design) until their works are confirmed and published.",
+    "production_destination_verified: 0/20 permanent URLs answered 200 with their own page at 2026-12-12T08:50:41.326Z. Not verified, e.g. g26-001: HTTP 200, but not the artwork page. 5 of the 20 artwork pages are drafts (404 by design) until their works are confirmed and published.",
     "physical_print_scan_verified: requires a printed proof at final size, on the final label stock, scanned with current iOS and Android camera apps.",
     "approved_for_final_printing: only after both of the above."
   ],

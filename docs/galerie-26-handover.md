@@ -27,22 +27,30 @@ Dimensions height × width (cm); prices are the internal selling prices in EUR, 
 | Foto | Id | Source file | Title | cm | Year | EUR | Inliers best / next | Enlarged | State |
 |---|---|---|---|---|---|---|---|---|---|
 | 1 | `g26-001` | `the Port 13 Gi.webp` | The Port 13 | 140 × 140 | 2026 | 4,900 | 933 / 22 | 1.55× | **published** |
-| 2 | `g26-002` | `imaginary landscape 21.webp` | — | — | — | — | 1432 / 9 | 1.28× | draft · pending |
+| 2 | `g26-002` | `imaginary landscape 21.webp` | Imaginary Landscape 21 ᵖ | — | — | — | 1432 / 9 | 1.28× | **published** |
 | 3 | `g26-003` | `Imaginary landscape 89.webp` | Imaginary Landscape 89 | 100 × 100 | 2023 | 3,200 | 749 / 10 | 1.8× | **published** |
 | 4 | `g26-004` | `imaginary landscape 90.webp` | Imaginary Landscape 90 | 100 × 100 | 2023 | 3,200 | 781 / 18 | 1.63× | **published** |
 | 5 | `g26-005` | `letter 2 B .webp` | Letter 2b | 50 × 50 | 2026 | 800 | 500 / 17 | 2.21× | **published** |
-| 6 | `g26-006` | `letter 3t.webp` | — | — | — | — | 413 / 11 | 2.16× | draft · pending |
+| 6 | `g26-006` | `letter 3t.webp` | Letter 3t ᵖ | — | — | — | 413 / 11 | 2.16× | **published** |
 | 7 | `g26-007` | `letter 86.webp` | Letter 86 | 50 × 50 | 2023 | 800 | 388 / 10 | 2.54× | **published** |
-| 8 | `g26-008` | `letter 88.webp` | — | — | — | — | 359 / 6 | 2.29× | draft · pending |
+| 8 | `g26-008` | `letter 88.webp` | Letter 88 ᵖ | — | — | — | 359 / 6 | 2.29× | **published** |
 | 9 | `g26-009` | `port 15.webp` | Port 15 | 150 × 200 ↻ | 2026 | 7,200 | 1375 / 20 | 1.32× | **published** |
 | 10 | `g26-010` | `Port 16 gi.webp` | Port 16 | 150 × 200 ↻ | 2026 | 7,200 | 1501 / 9 | 1.32× | **published** |
 | 11 | `g26-011` | `the birds 16b.webp` | The Birds 16b | 100 × 100 | 2026 | 3,200 | 896 / 9 | 1.7× | **published** |
-| 12 | `g26-012` | `The Birds 31.webp` | — | — | — | — | 1248 / 8 | 1.29× | draft · pending |
+| 12 | `g26-012` | `The Birds 31.webp` | The Birds 31 ᵖ | — | — | — | 1248 / 8 | 1.29× | **published** |
 | 13 | `g26-013` | `The birds 54.webp` | The Birds 054 | 50 × 50 | 2022 | 800 | 442 / 12 | 2.09× | **published** |
 | 14 | `g26-014` | `the birds 71.webp` | The Birds 71 | 100 × 100 | 2024 | 3,200 | 2466 / 17 | 1.01× | **published** |
 | 15 | `g26-015` | `The letter 18 git .webp` | Letter 18 | 50 × 50 | 2021 | 800 | 2452 / 15 | 1.02× | **published** |
 
-Published: 11 (total € 35,300). Pending: 4 (g26-002, -006, -008, -012). Empty: 5 (g26-016 … -020).
+Published: 15. Empty: 5 (g26-016 … -020). Internal prices recorded for the eleven confirmed works (total
+€ 35,300); none for the four marked ᵖ.
+
+ᵖ **Owners' instruction, 12 Dec 2026:** all 15 photographed works are available and are published. The four
+marked ᵖ carry the title derived from the source file name, **provisionally**, until the exact catalogue
+title is confirmed. Their year, dimensions, technique and price are not confirmed and stay empty; the
+public pages omit those lines (no placeholder, no "pending" label). Publishing no longer requires technique
+or dimensions (`publicationProblems` in `lib/gallery/schema.ts`); title, artist, photograph and approval
+still are.
 Port 15 / Port 16: the photographs were portrait (1500 × 2000), but the canvases were photographed on the
 floor, so that did not settle orientation. **Owners' correction, 12 Dec 2026 (↻):** Port 15 and Port 16 are
 turned 90° so the former left edge is the bottom — they hang landscape, **height 150 × width 200 cm**; The
@@ -60,12 +68,14 @@ For a sales gallery this is acceptable for the opening; professional photography
 
 ### −2.3 Open facts (owners)
 
+Items 1–3 are published under their provisional titles (ᵖ above); confirm the exact title, year, size and
+technique, then change the row in the import sheet — the id, page and QR code stay the same.
+
 1. `imaginary landscape 21` (g26-002, portrait 0.642): Traces 21 is **not** assumed. If it is Traces 21,
    the listed 135 × 210 must be read width × height (portrait), unlike the Ports.
 2. `letter 3t` (g26-006): Letter 37 or Letter 3b? `letter 88` (g26-008): Letter 89?
 3. `The Birds 31` (g26-012, 0.614): no catalogue entry.
-4. Availability is recorded as “available” for the eleven (they are listed with selling prices) —
-   confirm none is reserved or sold.
+4. Availability: the owners confirmed on 12 Dec 2026 that all 15 are available for purchase.
 5. Public price wording (PAngV note) before any price is shown; until then “Preis auf Anfrage”.
 6. Earlier note corrected: the painted “3B”-like mark on Foto 15 belongs to **Letter 18**, not to
    “letter 3t” — painted marks are not identifiers.

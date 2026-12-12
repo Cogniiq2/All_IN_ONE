@@ -14,10 +14,11 @@ result was observed. Everything else is labelled as unverified or as an owner ac
 - **All seven `/thank-you/*` confirmation pages now return 200 on the deployed staging
   Worker.** Each one used to be a 404, so every successful accommodation enquiry ended on
   "page not found".
-- **The catalogue is unchanged.**
-  - 11 works are published, with "Preis auf Anfrage", noindex, and no amount in the HTML or
-    the RSC payload.
-  - 4 photographed works are unpublished; 5 slots are empty.
+- **The catalogue now exhibits all 15 photographed works** (owners' instruction, 12 Dec 2026).
+  - 15 works are published, all "Verfügbar", all "Preis auf Anfrage", noindex, and no amount
+    in the HTML or the RSC payload.
+  - g26-002, 006, 008, 012 carry provisional, filename-derived titles; their year, size and
+    technique are omitted until confirmed. 5 slots (g26-016 – 020) stay empty and unpublished.
 - **The production domain is not live.**
   - `bolagio-residences.de` is delegated to Cloudflare.
   - The apex and www still serve the GoDaddy parking page (`/lander`), and www intermittently
@@ -68,7 +69,7 @@ result was observed. Everything else is labelled as unverified or as an owner ac
 | Identical resubmission | Worker runtime | 200 `duplicate`, same reference, receiver not called |
 | Identical resubmission | staging | 200 `delivered` with a **new** id: another isolate answered (per-isolate memory, as documented). The same `dedupeKey` was sent, so n8n must drop it. **The owner must confirm it arrived as 2 emails, not 3.** |
 | Invalid email | Worker runtime | 422 `{fields:[…]}` |
-| Unknown `g26-999` / unpublished `g26-002` | Worker runtime + staging | 404 `unknown_artwork` |
+| Unknown `g26-999` / unused `g26-016` | Worker runtime + staging | 404 `unknown_artwork` |
 | Honeypot filled | Worker runtime | 200 `ignored`, nothing sent |
 | Receiver 500 | Worker runtime | 502, `reason: http_status`, upstream 500 |
 | Wrong token (receiver 401) | Worker runtime | 502, `http_status`, upstream 401 |
@@ -116,7 +117,10 @@ Every PNG was decoded independently with jsqr and OpenCV.
 | g26-013 | The Birds 054 | …/g26-013 | 200 | ✓ | NO-GO until F-1/F-6 |
 | g26-014 | The Birds 71 | …/g26-014 | 200 | ✓ | NO-GO until F-1/F-6 |
 | g26-015 | Letter 18 | …/g26-015 | 200 | ✓ | NO-GO until F-1/F-6 |
-| g26-002, 006, 008, 012 | unpublished (photographed, unidentified) | …/g26-0NN | 404 | — | **Do not print.** g26-012 decodes with jsqr but **not** with OpenCV; scan it physically if it is ever printed. |
+| g26-002 | Imaginary Landscape 21 (provisional) | …/g26-002 | 200 once deployed | ✓ | NO-GO until F-1/F-6 |
+| g26-006 | Letter 3t (provisional) | …/g26-006 | 200 once deployed | ✓ | NO-GO until F-1/F-6 |
+| g26-008 | Letter 88 (provisional) | …/g26-008 | 200 once deployed | ✓ | NO-GO until F-1/F-6 |
+| g26-012 | The Birds 31 (provisional) | …/g26-012 | 200 once deployed | ✓ | NO-GO until F-1/F-6. Decodes with jsqr but **not** with OpenCV: **scan the printed proof with two phones before printing the run.** |
 | g26-016 – 020 | empty slots | …/g26-0NN | 404 | — | **Do not print** |
 
 The production destination answers 200 today, but with the GoDaddy parking page. A 200 is
@@ -126,8 +130,8 @@ therefore **not** proof that the destination is correct; check the page content 
 
 | ID | Open question |
 |---|---|
-| All 11 published works | **Availability.** Each page shows **"Verfügbar"**, but availability has not been confirmed. If a work is sold or reserved at the opening, the page is wrong. Confirm, or name the works to mark `reserved`/`sold` (a one-field data change per work). |
-| g26-002, 006, 008, 012 | Identity: title, year, technique, dimensions. Stay unpublished until named. |
+| All 15 published works | **Availability** confirmed by the owners on 12 Dec 2026: all available. If a work sells, mark it `sold` (a one-field data change). |
+| g26-002, 006, 008, 012 | Published with provisional titles. Confirm exact title, year, technique and dimensions; the page then shows them, id and QR unchanged. |
 | g26-016 – 020 | Do these works exist? There is no photograph and no data. |
 | g26-009, g26-010 (Port 15/16) | Turned landscape by the owners on 12 Dec 2026, so now height 150 × width 200 cm. Confirm that the wall labels print 150 × 200. |
 | All | "Preis auf Anfrage" stays. Internal prices are stored and never rendered. Publishing an amount needs explicit authorisation. |
@@ -205,7 +209,7 @@ Cogniiq n8n workflow, `contact-allinone`.
 |---|---|---|
 | 1 | Gallery enquiry delivery (staging) | **GO**: delivered through the real n8n; owner inbox confirmation pending (F-4) |
 | 2 | Thank-you confirmation pages | **GO**: 7 × 200 on staging, failure paths verified |
-| 3 | Catalogue (11 published, 9 not) | **GO with condition**: availability to be confirmed (§ D) |
+| 3 | Catalogue (15 published, 5 empty slots not) | **GO**: availability confirmed by the owners; 4 provisional titles (§ D) |
 | 4 | Production domain | **NO-GO**: parking page; F-1/F-2 |
 | 5 | Public website (staging) | **GO**: 16/16 sitemap URLs, legal pages, 404 handling |
 | 6 | QR destinations | Codes **GO** (20/20 decode to the right path); print **NO-GO** until F-1/F-6 |

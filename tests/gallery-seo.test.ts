@@ -35,11 +35,27 @@ describe('gallery SEO — prepared, not activated', () => {
   it('builds artwork pages only for public works — drafts and unknown ids are 404', async () => {
     // No `dynamicParams = false` (it 404s every page on the OpenNext Worker); the page guards itself.
     expect('dynamicParams' in artworkRoute).toBe(false);
-    for (const id of ['g26-002', 'g26-016', 'g26-999', 'demo-01', '../etc']) expect(() => ArtworkPage({ params: { id } })).toThrow(/NEXT_NOT_FOUND/);
+    for (const id of ['g26-016', 'g26-020', 'g26-999', 'demo-01', '../etc']) expect(() => ArtworkPage({ params: { id } })).toThrow(/NEXT_NOT_FOUND/);
     expect(() => ArtworkPage({ params: { id: 'g26-001' } })).not.toThrow();
     const ids = (await generateStaticParams()).map((p) => p.id);
-    expect(ids).toHaveLength(11);
-    for (const draft of ['g26-002', 'g26-006', 'g26-008', 'g26-012', 'g26-016', 'g26-020']) expect(ids).not.toContain(draft);
+    expect(ids).toHaveLength(15);
+    for (const id of ['g26-002', 'g26-006', 'g26-008', 'g26-012']) expect(ids).toContain(id);
+    for (const draft of ['g26-016', 'g26-017', 'g26-018', 'g26-019', 'g26-020']) expect(ids).not.toContain(draft);
+  });
+
+  it('omits unconfirmed facts from metadata and structured data instead of printing placeholders', () => {
+    // g26-002 is published with title, artist and photograph only (owners, 12 Dec 2026).
+    const meta = artworkRoute.generateMetadata({ params: { id: 'g26-002' } });
+    expect(meta.description).toBe('Milan Marin, „Imaginary Landscape 21“. Original in der Galerie 26, Bayreuth.');
+    expect(JSON.stringify(meta)).not.toMatch(/null|undefined|\(\)|, \)/);
+    const page = ArtworkPage({ params: { id: 'g26-002' } }) as unknown as { props: { children: { props: Record<string, any> }[] } }; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const [view, jsonLd] = page.props.children;
+    expect(Object.keys(jsonLd.props.data).sort()).toEqual(['@context', '@id', '@type', 'artform', 'creator', 'identifier', 'image', 'name', 'url']);
+    expect(jsonLd.props.data.creator).toEqual({ '@type': 'Person', name: 'Milan Marin' });
+    expect([view.props.nav.index + 1, view.props.nav.total]).toEqual([2, 15]);
+    expect([view.props.work.year, view.props.work.technique, view.props.work.dimensions, view.props.work.price]).toEqual([null, null, null, { kind: 'on_request' }]);
+    // A confirmed work keeps its facts.
+    expect(artworkRoute.generateMetadata({ params: { id: 'g26-001' } }).description).toMatch(/\(2026, Fresko auf Leinwand\)/);
   });
 
   it('has a canonical gallery URL and factual German metadata', () => {
