@@ -70,12 +70,19 @@ async function deliver(payload: WebsiteEnquiryPayload): Promise<DeliveryResult> 
   }
 }
 
-/** Only this site's own pages may post here (browsers always send Origin on a POST). */
+/**
+ * Only this site's own pages may post here (browsers always send Origin on a POST).
+ * Compared with the Host the browser addressed: behind OpenNext on Workers `request.url`
+ * is not reliably the public host, the Host header is (Cloudflare sets it to the hostname
+ * the visitor requested). A browser cannot forge Host and Origin to match another site.
+ */
 function sameOrigin(request: Request): boolean {
   const origin = request.headers.get('origin');
   if (!origin) return true;
   try {
-    return new URL(origin).host === new URL(request.url).host;
+    const from = new URL(origin).host;
+    const hosts = [request.headers.get('host'), request.headers.get('x-forwarded-host'), new URL(request.url).host];
+    return hosts.some((h) => h?.trim().toLowerCase() === from.toLowerCase());
   } catch {
     return false;
   }

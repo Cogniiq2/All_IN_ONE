@@ -282,6 +282,18 @@ describe('POST /api/enquiry', () => {
     expect((await POST(post({ ...FIXTURES.message, kind: 'message' }))).status).toBe(503);
   });
 
+  it('accepts the public Origin when the runtime rewrote request.url to an internal host (OpenNext on Workers)', async () => {
+    vi.stubGlobal('fetch', receiver());
+    const { POST } = await import('@/app/api/enquiry/route');
+    const internal = (origin: string) => new Request('http://localhost:3000/api/enquiry', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': `198.51.100.${ip++}`, host: 'bolagio-residences.de', origin },
+      body: JSON.stringify({ ...FIXTURES.message, kind: 'message' }),
+    });
+    expect((await POST(internal('https://bolagio-residences.de'))).status).toBe(200);
+    expect((await POST(internal('https://evil.example'))).status).toBe(403);
+  });
+
   it('refuses another origin, bad JSON, an oversized body and invalid input', async () => {
     const fetchMock = receiver();
     vi.stubGlobal('fetch', fetchMock);
