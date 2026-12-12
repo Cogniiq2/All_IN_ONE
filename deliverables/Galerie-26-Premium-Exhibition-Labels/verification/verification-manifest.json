@@ -1,0 +1,2297 @@
+{
+  "result": "PASS",
+  "started": "2026-12-12T10:44:33+00:00",
+  "finished": "2026-12-12T10:45:46+00:00",
+  "checks": {
+    "exactly15Labels": true,
+    "noDuplicateIdsOrUrls": true,
+    "fifteenPdf": true,
+    "fifteenSvg": true,
+    "fifteenPng": true,
+    "labelsEqualPublishedCatalogue": true,
+    "qrSourceChecksumsUnchanged": true,
+    "qrSourceFilesCounted": true,
+    "repositoryUnchangedOutsideThisPackage": true,
+    "qrPackageAndWebsiteIdenticalToCommit": true,
+    "labelPdfExactly120x50mm": true,
+    "fontsEmbedded": true,
+    "noRasterImagesInPdf": true,
+    "kOnlyNeutralColour": true,
+    "moduleGridIdenticalInLabelPdf": true,
+    "inkOnTheGrid": true,
+    "quietZoneUnobstructed": true,
+    "labelTextMatchesCatalogue": true,
+    "noPlaceholderText": true,
+    "noPriceOrAvailability": true,
+    "a4PdfThreePagesExactA4": true,
+    "a4EachTrimBoxHoldsOneLabel": true,
+    "moduleGridIdenticalInA4Pdf": true,
+    "a4LabelTextMatchesItsCode": true,
+    "a4HoldsAll15Once": true,
+    "noDecodeEverYieldsAnotherUrl": true,
+    "decodesLabelAtPrintResolution": true,
+    "decodesA4AtPrintResolution": true,
+    "liveDestinationIsThatArtwork": true
+  },
+  "notes": [],
+  "labels": [
+    {
+      "artwork_id": "g26-001",
+      "artwork_title": "The Port 13",
+      "label_file": "g26-001_the-port-13",
+      "qr_source_filename": "Galerie-26-QR-Assets-v2/svg/g26-001.svg",
+      "qr_source_sha256": "57e0cffdcf81d6f555e48594ab12abc97cd17cc8972f221ed87615ef4b7bb20c",
+      "qr_source_checksum_unchanged": true,
+      "decoded_url_label_pdf": "https://bolagio-residences.de/gallery/werke/g26-001",
+      "decoded_url_matches_id": true,
+      "decoded_from_a4_pdf": true,
+      "module_grid_identical_label": true,
+      "module_grid_identical_a4": true,
+      "a4_page_slot": "p1/1",
+      "live_status": 200,
+      "live_destination": "artwork page verified",
+      "live_page_title": "The Port 13 — Milan Marin — Galerie 26, Bayreuth",
+      "metadata_status": "verified",
+      "print_ready": "ready — pending your physical proof scan"
+    },
+    {
+      "artwork_id": "g26-002",
+      "artwork_title": "Imaginary Landscape 21",
+      "label_file": "g26-002_imaginary-landscape-21",
+      "qr_source_filename": "Galerie-26-QR-Assets-v2/svg/g26-002.svg",
+      "qr_source_sha256": "3d635ec7d0b77ca5fd55594cfcffe32e6f7abdb7201457087e3172bf551a6464",
+      "qr_source_checksum_unchanged": true,
+      "decoded_url_label_pdf": "https://bolagio-residences.de/gallery/werke/g26-002",
+      "decoded_url_matches_id": true,
+      "decoded_from_a4_pdf": true,
+      "module_grid_identical_label": true,
+      "module_grid_identical_a4": true,
+      "a4_page_slot": "p1/2",
+      "live_status": 200,
+      "live_destination": "artwork page verified",
+      "live_page_title": "Imaginary Landscape 21 — Milan Marin — Galerie 26, Bayreuth",
+      "metadata_status": "verified — published fields only; missing: technique, dimensions, year",
+      "print_ready": "ready — pending your physical proof scan"
+    },
+    {
+      "artwork_id": "g26-003",
+      "artwork_title": "Imaginary Landscape 89",
+      "label_file": "g26-003_imaginary-landscape-89",
+      "qr_source_filename": "Galerie-26-QR-Assets-v2/svg/g26-003.svg",
+      "qr_source_sha256": "4f251a221b838ea1fec0bf1d456f422a50b90677b7bca2cd55a8044b4e940c05",
+      "qr_source_checksum_unchanged": true,
+      "decoded_url_label_pdf": "https://bolagio-residences.de/gallery/werke/g26-003",
+      "decoded_url_matches_id": true,
+      "decoded_from_a4_pdf": true,
+      "module_grid_identical_label": true,
+      "module_grid_identical_a4": true,
+      "a4_page_slot": "p1/3",
+      "live_status": 200,
+      "live_destination": "artwork page verified",
+      "live_page_title": "Imaginary Landscape 89 — Milan Marin — Galerie 26, Bayreuth",
+      "metadata_status": "verified",
+      "print_ready": "ready — pending your physical proof scan"
+    },
+    {
+      "artwork_id": "g26-004",
+      "artwork_title": "Imaginary Landscape 90",
+      "label_file": "g26-004_imaginary-landscape-90",
+      "qr_source_filename": "Galerie-26-QR-Assets-v2/svg/g26-004.svg",
+      "qr_source_sha256": "b41e82eb24d9373d562127ee9eddea0a224689746deca503380fbc4f49609edb",
+      "qr_source_checksum_unchanged": true,
+      "decoded_url_label_pdf": "https://bolagio-residences.de/gallery/werke/g26-004",
+      "decoded_url_matches_id": true,
+      "decoded_from_a4_pdf": true,
+      "module_grid_identical_label": true,
+      "module_grid_identical_a4": true,
+      "a4_page_slot": "p1/4",
+      "live_status": 200,
+      "live_destination": "artwork page verified",
+      "live_page_title": "Imaginary Landscape 90 — Milan Marin — Galerie 26, Bayreuth",
+      "metadata_status": "verified",
+      "print_ready": "ready — pending your physical proof scan"
+    },
+    {
+      "artwork_id": "g26-005",
+      "artwork_title": "Letter 2b",
+      "label_file": "g26-005_letter-2b",
+      "qr_source_filename": "Galerie-26-QR-Assets-v2/svg/g26-005.svg",
+      "qr_source_sha256": "6bade6c6852bdaa72e10711eb60a51630d821ae26aaebc378d1076e24f3bc845",
+      "qr_source_checksum_unchanged": true,
+      "decoded_url_label_pdf": "https://bolagio-residences.de/gallery/werke/g26-005",
+      "decoded_url_matches_id": true,
+      "decoded_from_a4_pdf": true,
+      "module_grid_identical_label": true,
+      "module_grid_identical_a4": true,
+      "a4_page_slot": "p1/5",
+      "live_status": 200,
+      "live_destination": "artwork page verified",
+      "live_page_title": "Letter 2b — Milan Marin — Galerie 26, Bayreuth",
+      "metadata_status": "verified",
+      "print_ready": "ready — pending your physical proof scan"
+    },
+    {
+      "artwork_id": "g26-006",
+      "artwork_title": "Letter 3t",
+      "label_file": "g26-006_letter-3t",
+      "qr_source_filename": "Galerie-26-QR-Assets-v2/svg/g26-006.svg",
+      "qr_source_sha256": "f39b5fa6cbf0712276f9aa6e063231e30467250a0ac77fc5636f04ca2ad74af3",
+      "qr_source_checksum_unchanged": true,
+      "decoded_url_label_pdf": "https://bolagio-residences.de/gallery/werke/g26-006",
+      "decoded_url_matches_id": true,
+      "decoded_from_a4_pdf": true,
+      "module_grid_identical_label": true,
+      "module_grid_identical_a4": true,
+      "a4_page_slot": "p2/1",
+      "live_status": 200,
+      "live_destination": "artwork page verified",
+      "live_page_title": "Letter 3t — Milan Marin — Galerie 26, Bayreuth",
+      "metadata_status": "verified — published fields only; missing: technique, dimensions, year",
+      "print_ready": "ready — pending your physical proof scan"
+    },
+    {
+      "artwork_id": "g26-007",
+      "artwork_title": "Letter 86",
+      "label_file": "g26-007_letter-86",
+      "qr_source_filename": "Galerie-26-QR-Assets-v2/svg/g26-007.svg",
+      "qr_source_sha256": "2119c2ef8e8dae950063962621d23617509bcbbc10c6936cc29f76433f8afa5d",
+      "qr_source_checksum_unchanged": true,
+      "decoded_url_label_pdf": "https://bolagio-residences.de/gallery/werke/g26-007",
+      "decoded_url_matches_id": true,
+      "decoded_from_a4_pdf": true,
+      "module_grid_identical_label": true,
+      "module_grid_identical_a4": true,
+      "a4_page_slot": "p2/2",
+      "live_status": 200,
+      "live_destination": "artwork page verified",
+      "live_page_title": "Letter 86 — Milan Marin — Galerie 26, Bayreuth",
+      "metadata_status": "verified",
+      "print_ready": "ready — pending your physical proof scan"
+    },
+    {
+      "artwork_id": "g26-008",
+      "artwork_title": "Letter 88",
+      "label_file": "g26-008_letter-88",
+      "qr_source_filename": "Galerie-26-QR-Assets-v2/svg/g26-008.svg",
+      "qr_source_sha256": "bdc24b147f20947dd2a367070c3bb1d4b4de7ac1829e133b792a9eec8ab6f0b4",
+      "qr_source_checksum_unchanged": true,
+      "decoded_url_label_pdf": "https://bolagio-residences.de/gallery/werke/g26-008",
+      "decoded_url_matches_id": true,
+      "decoded_from_a4_pdf": true,
+      "module_grid_identical_label": true,
+      "module_grid_identical_a4": true,
+      "a4_page_slot": "p2/3",
+      "live_status": 200,
+      "live_destination": "artwork page verified",
+      "live_page_title": "Letter 88 — Milan Marin — Galerie 26, Bayreuth",
+      "metadata_status": "verified — published fields only; missing: technique, dimensions, year",
+      "print_ready": "ready — pending your physical proof scan"
+    },
+    {
+      "artwork_id": "g26-009",
+      "artwork_title": "Port 15",
+      "label_file": "g26-009_port-15",
+      "qr_source_filename": "Galerie-26-QR-Assets-v2/svg/g26-009.svg",
+      "qr_source_sha256": "022352571154d65a65209b0e4a7ba76699e1511153346fccaed643ec81aabc27",
+      "qr_source_checksum_unchanged": true,
+      "decoded_url_label_pdf": "https://bolagio-residences.de/gallery/werke/g26-009",
+      "decoded_url_matches_id": true,
+      "decoded_from_a4_pdf": true,
+      "module_grid_identical_label": true,
+      "module_grid_identical_a4": true,
+      "a4_page_slot": "p2/4",
+      "live_status": 200,
+      "live_destination": "artwork page verified",
+      "live_page_title": "Port 15 — Milan Marin — Galerie 26, Bayreuth",
+      "metadata_status": "verified",
+      "print_ready": "ready — pending your physical proof scan"
+    },
+    {
+      "artwork_id": "g26-010",
+      "artwork_title": "Port 16",
+      "label_file": "g26-010_port-16",
+      "qr_source_filename": "Galerie-26-QR-Assets-v2/svg/g26-010.svg",
+      "qr_source_sha256": "30d02114fee0945cc3e311000fe0c11c925c2fe5146d79c0b8ea3c8ee31109f2",
+      "qr_source_checksum_unchanged": true,
+      "decoded_url_label_pdf": "https://bolagio-residences.de/gallery/werke/g26-010",
+      "decoded_url_matches_id": true,
+      "decoded_from_a4_pdf": true,
+      "module_grid_identical_label": true,
+      "module_grid_identical_a4": true,
+      "a4_page_slot": "p2/5",
+      "live_status": 200,
+      "live_destination": "artwork page verified",
+      "live_page_title": "Port 16 — Milan Marin — Galerie 26, Bayreuth",
+      "metadata_status": "verified",
+      "print_ready": "ready — pending your physical proof scan"
+    },
+    {
+      "artwork_id": "g26-011",
+      "artwork_title": "The Birds 16b",
+      "label_file": "g26-011_the-birds-16b",
+      "qr_source_filename": "Galerie-26-QR-Assets-v2/svg/g26-011.svg",
+      "qr_source_sha256": "ec556356b60a256221e195b300e4633ddc5ee6515edd78be044ddfbd8beb486f",
+      "qr_source_checksum_unchanged": true,
+      "decoded_url_label_pdf": "https://bolagio-residences.de/gallery/werke/g26-011",
+      "decoded_url_matches_id": true,
+      "decoded_from_a4_pdf": true,
+      "module_grid_identical_label": true,
+      "module_grid_identical_a4": true,
+      "a4_page_slot": "p3/1",
+      "live_status": 200,
+      "live_destination": "artwork page verified",
+      "live_page_title": "The Birds 16b — Milan Marin — Galerie 26, Bayreuth",
+      "metadata_status": "verified",
+      "print_ready": "ready — pending your physical proof scan"
+    },
+    {
+      "artwork_id": "g26-012",
+      "artwork_title": "The Birds 31",
+      "label_file": "g26-012_the-birds-31",
+      "qr_source_filename": "Galerie-26-QR-Assets-v2/svg/g26-012.svg",
+      "qr_source_sha256": "60282d0ff34d1132476f78fd2a36bbdf2e5201c988206af798a85a3ccf7ae809",
+      "qr_source_checksum_unchanged": true,
+      "decoded_url_label_pdf": "https://bolagio-residences.de/gallery/werke/g26-012",
+      "decoded_url_matches_id": true,
+      "decoded_from_a4_pdf": true,
+      "module_grid_identical_label": true,
+      "module_grid_identical_a4": true,
+      "a4_page_slot": "p3/2",
+      "live_status": 200,
+      "live_destination": "artwork page verified",
+      "live_page_title": "The Birds 31 — Milan Marin — Galerie 26, Bayreuth",
+      "metadata_status": "verified — published fields only; missing: technique, dimensions, year",
+      "print_ready": "ready — pending your physical proof scan"
+    },
+    {
+      "artwork_id": "g26-013",
+      "artwork_title": "The Birds 054",
+      "label_file": "g26-013_the-birds-054",
+      "qr_source_filename": "Galerie-26-QR-Assets-v2/svg/g26-013.svg",
+      "qr_source_sha256": "b7f760e8a0171b34a8657ae652c1493d1d4cdeae36154cd8281537cfbfe4ca75",
+      "qr_source_checksum_unchanged": true,
+      "decoded_url_label_pdf": "https://bolagio-residences.de/gallery/werke/g26-013",
+      "decoded_url_matches_id": true,
+      "decoded_from_a4_pdf": true,
+      "module_grid_identical_label": true,
+      "module_grid_identical_a4": true,
+      "a4_page_slot": "p3/3",
+      "live_status": 200,
+      "live_destination": "artwork page verified",
+      "live_page_title": "The Birds 054 — Milan Marin — Galerie 26, Bayreuth",
+      "metadata_status": "verified",
+      "print_ready": "ready — pending your physical proof scan"
+    },
+    {
+      "artwork_id": "g26-014",
+      "artwork_title": "The Birds 71",
+      "label_file": "g26-014_the-birds-71",
+      "qr_source_filename": "Galerie-26-QR-Assets-v2/svg/g26-014.svg",
+      "qr_source_sha256": "7a8fa86a860995e0da379191b9f921ace100c4acdcd88625c3a4ad15d0fea1dd",
+      "qr_source_checksum_unchanged": true,
+      "decoded_url_label_pdf": "https://bolagio-residences.de/gallery/werke/g26-014",
+      "decoded_url_matches_id": true,
+      "decoded_from_a4_pdf": true,
+      "module_grid_identical_label": true,
+      "module_grid_identical_a4": true,
+      "a4_page_slot": "p3/4",
+      "live_status": 200,
+      "live_destination": "artwork page verified",
+      "live_page_title": "The Birds 71 — Milan Marin — Galerie 26, Bayreuth",
+      "metadata_status": "verified",
+      "print_ready": "ready — pending your physical proof scan"
+    },
+    {
+      "artwork_id": "g26-015",
+      "artwork_title": "Letter 18",
+      "label_file": "g26-015_letter-18",
+      "qr_source_filename": "Galerie-26-QR-Assets-v2/svg/g26-015.svg",
+      "qr_source_sha256": "2468105b9acf9f5b67a064510e16056f32a4071044226531299edb06efc871d6",
+      "qr_source_checksum_unchanged": true,
+      "decoded_url_label_pdf": "https://bolagio-residences.de/gallery/werke/g26-015",
+      "decoded_url_matches_id": true,
+      "decoded_from_a4_pdf": true,
+      "module_grid_identical_label": true,
+      "module_grid_identical_a4": true,
+      "a4_page_slot": "p3/5",
+      "live_status": 200,
+      "live_destination": "artwork page verified",
+      "live_page_title": "Letter 18 — Milan Marin — Galerie 26, Bayreuth",
+      "metadata_status": "verified",
+      "print_ready": "ready — pending your physical proof scan"
+    }
+  ],
+  "decodes": {
+    "g26-001": {
+      "label": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-001"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-001"
+        },
+        "200": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-001"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-001"
+        },
+        "100": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-001"
+        },
+        "72": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-001"
+        },
+        "blur": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-001"
+        },
+        "jpeg35": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-001"
+        },
+        "rot7": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-001"
+        },
+        "perspective": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-001"
+        }
+      },
+      "a4": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-001"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-001"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-001",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-001"
+        }
+      }
+    },
+    "g26-002": {
+      "label": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-002"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-002"
+        },
+        "200": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-002"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-002"
+        },
+        "100": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-002"
+        },
+        "72": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "opencv": null
+        },
+        "blur": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-002"
+        },
+        "jpeg35": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-002"
+        },
+        "rot7": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-002"
+        },
+        "perspective": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-002"
+        }
+      },
+      "a4": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-002"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-002"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-002",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-002"
+        }
+      }
+    },
+    "g26-003": {
+      "label": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-003"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-003"
+        },
+        "200": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-003"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-003"
+        },
+        "100": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-003"
+        },
+        "72": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "opencv": null
+        },
+        "blur": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-003"
+        },
+        "jpeg35": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-003"
+        },
+        "rot7": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-003"
+        },
+        "perspective": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-003"
+        }
+      },
+      "a4": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-003"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-003"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-003",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-003"
+        }
+      }
+    },
+    "g26-004": {
+      "label": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-004"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-004"
+        },
+        "200": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-004"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-004"
+        },
+        "100": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-004"
+        },
+        "72": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "opencv": null
+        },
+        "blur": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-004"
+        },
+        "jpeg35": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-004"
+        },
+        "rot7": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-004"
+        },
+        "perspective": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-004"
+        }
+      },
+      "a4": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-004"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-004"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-004",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-004"
+        }
+      }
+    },
+    "g26-005": {
+      "label": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-005"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-005"
+        },
+        "200": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-005"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-005"
+        },
+        "100": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-005"
+        },
+        "72": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-005"
+        },
+        "blur": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-005"
+        },
+        "jpeg35": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-005"
+        },
+        "rot7": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-005"
+        },
+        "perspective": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-005"
+        }
+      },
+      "a4": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-005"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-005"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-005",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-005"
+        }
+      }
+    },
+    "g26-006": {
+      "label": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-006"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-006"
+        },
+        "200": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-006"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-006"
+        },
+        "100": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-006"
+        },
+        "72": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-006"
+        },
+        "blur": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-006"
+        },
+        "jpeg35": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-006"
+        },
+        "rot7": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-006"
+        },
+        "perspective": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-006"
+        }
+      },
+      "a4": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-006"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-006"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-006",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-006"
+        }
+      }
+    },
+    "g26-007": {
+      "label": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-007"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-007"
+        },
+        "200": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-007"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-007"
+        },
+        "100": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-007"
+        },
+        "72": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "opencv": null
+        },
+        "blur": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-007"
+        },
+        "jpeg35": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-007"
+        },
+        "rot7": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-007"
+        },
+        "perspective": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-007"
+        }
+      },
+      "a4": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-007"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-007"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-007",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-007"
+        }
+      }
+    },
+    "g26-008": {
+      "label": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-008"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-008"
+        },
+        "200": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-008"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-008"
+        },
+        "100": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-008"
+        },
+        "72": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "opencv": null
+        },
+        "blur": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-008"
+        },
+        "jpeg35": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-008"
+        },
+        "rot7": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-008"
+        },
+        "perspective": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-008"
+        }
+      },
+      "a4": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-008"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-008"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-008",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-008"
+        }
+      }
+    },
+    "g26-009": {
+      "label": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-009"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-009"
+        },
+        "200": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-009"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-009"
+        },
+        "100": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-009"
+        },
+        "72": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "opencv": null
+        },
+        "blur": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-009"
+        },
+        "jpeg35": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-009"
+        },
+        "rot7": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-009"
+        },
+        "perspective": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-009"
+        }
+      },
+      "a4": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-009"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-009"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-009",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-009"
+        }
+      }
+    },
+    "g26-010": {
+      "label": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-010"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-010"
+        },
+        "200": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-010"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-010"
+        },
+        "100": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-010"
+        },
+        "72": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "opencv": null
+        },
+        "blur": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-010"
+        },
+        "jpeg35": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-010"
+        },
+        "rot7": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-010"
+        },
+        "perspective": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-010"
+        }
+      },
+      "a4": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-010"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-010"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-010",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-010"
+        }
+      }
+    },
+    "g26-011": {
+      "label": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-011"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-011"
+        },
+        "200": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-011"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-011"
+        },
+        "100": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-011"
+        },
+        "72": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "opencv": null
+        },
+        "blur": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-011"
+        },
+        "jpeg35": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-011"
+        },
+        "rot7": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-011"
+        },
+        "perspective": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-011"
+        }
+      },
+      "a4": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-011"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-011"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-011",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-011"
+        }
+      }
+    },
+    "g26-012": {
+      "label": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-012"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-012"
+        },
+        "200": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-012"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-012"
+        },
+        "100": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-012"
+        },
+        "72": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-012"
+        },
+        "blur": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-012"
+        },
+        "jpeg35": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-012"
+        },
+        "rot7": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-012"
+        },
+        "perspective": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-012"
+        }
+      },
+      "a4": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-012"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-012"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-012",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-012"
+        }
+      }
+    },
+    "g26-013": {
+      "label": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-013"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-013"
+        },
+        "200": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-013"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-013"
+        },
+        "100": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-013"
+        },
+        "72": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "opencv": null
+        },
+        "blur": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-013"
+        },
+        "jpeg35": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-013"
+        },
+        "rot7": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-013"
+        },
+        "perspective": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-013"
+        }
+      },
+      "a4": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-013"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-013"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-013",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-013"
+        }
+      }
+    },
+    "g26-014": {
+      "label": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-014"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-014"
+        },
+        "200": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-014"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-014"
+        },
+        "100": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-014"
+        },
+        "72": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "opencv": null
+        },
+        "blur": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-014"
+        },
+        "jpeg35": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-014"
+        },
+        "rot7": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-014"
+        },
+        "perspective": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-014"
+        }
+      },
+      "a4": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-014"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-014"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-014",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-014"
+        }
+      }
+    },
+    "g26-015": {
+      "label": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-015"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-015"
+        },
+        "200": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-015"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-015"
+        },
+        "100": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-015"
+        },
+        "72": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-015"
+        },
+        "blur": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-015"
+        },
+        "jpeg35": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-015"
+        },
+        "rot7": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-015"
+        },
+        "perspective": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-015"
+        }
+      },
+      "a4": {
+        "600": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-015"
+        },
+        "300": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-015"
+        },
+        "150": {
+          "zbar": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "zxing": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "jsqr": "https://bolagio-residences.de/gallery/werke/g26-015",
+          "opencv": "https://bolagio-residences.de/gallery/werke/g26-015"
+        }
+      }
+    }
+  },
+  "live": {
+    "g26-001": {
+      "status": 200,
+      "redirect": null,
+      "pageTitle": "The Port 13 — Milan Marin — Galerie 26, Bayreuth",
+      "titleOk": true,
+      "h1Ok": true,
+      "referenceOk": true,
+      "imageOk": true,
+      "otherWorkImages": [],
+      "specsOk": true,
+      "yearOk": true,
+      "ok": true
+    },
+    "g26-002": {
+      "status": 200,
+      "redirect": null,
+      "pageTitle": "Imaginary Landscape 21 — Milan Marin — Galerie 26, Bayreuth",
+      "titleOk": true,
+      "h1Ok": true,
+      "referenceOk": true,
+      "imageOk": true,
+      "otherWorkImages": [],
+      "specsOk": true,
+      "yearOk": true,
+      "ok": true
+    },
+    "g26-003": {
+      "status": 200,
+      "redirect": null,
+      "pageTitle": "Imaginary Landscape 89 — Milan Marin — Galerie 26, Bayreuth",
+      "titleOk": true,
+      "h1Ok": true,
+      "referenceOk": true,
+      "imageOk": true,
+      "otherWorkImages": [],
+      "specsOk": true,
+      "yearOk": true,
+      "ok": true
+    },
+    "g26-004": {
+      "status": 200,
+      "redirect": null,
+      "pageTitle": "Imaginary Landscape 90 — Milan Marin — Galerie 26, Bayreuth",
+      "titleOk": true,
+      "h1Ok": true,
+      "referenceOk": true,
+      "imageOk": true,
+      "otherWorkImages": [],
+      "specsOk": true,
+      "yearOk": true,
+      "ok": true
+    },
+    "g26-005": {
+      "status": 200,
+      "redirect": null,
+      "pageTitle": "Letter 2b — Milan Marin — Galerie 26, Bayreuth",
+      "titleOk": true,
+      "h1Ok": true,
+      "referenceOk": true,
+      "imageOk": true,
+      "otherWorkImages": [],
+      "specsOk": true,
+      "yearOk": true,
+      "ok": true
+    },
+    "g26-006": {
+      "status": 200,
+      "redirect": null,
+      "pageTitle": "Letter 3t — Milan Marin — Galerie 26, Bayreuth",
+      "titleOk": true,
+      "h1Ok": true,
+      "referenceOk": true,
+      "imageOk": true,
+      "otherWorkImages": [],
+      "specsOk": true,
+      "yearOk": true,
+      "ok": true
+    },
+    "g26-007": {
+      "status": 200,
+      "redirect": null,
+      "pageTitle": "Letter 86 — Milan Marin — Galerie 26, Bayreuth",
+      "titleOk": true,
+      "h1Ok": true,
+      "referenceOk": true,
+      "imageOk": true,
+      "otherWorkImages": [],
+      "specsOk": true,
+      "yearOk": true,
+      "ok": true
+    },
+    "g26-008": {
+      "status": 200,
+      "redirect": null,
+      "pageTitle": "Letter 88 — Milan Marin — Galerie 26, Bayreuth",
+      "titleOk": true,
+      "h1Ok": true,
+      "referenceOk": true,
+      "imageOk": true,
+      "otherWorkImages": [],
+      "specsOk": true,
+      "yearOk": true,
+      "ok": true
+    },
+    "g26-009": {
+      "status": 200,
+      "redirect": null,
+      "pageTitle": "Port 15 — Milan Marin — Galerie 26, Bayreuth",
+      "titleOk": true,
+      "h1Ok": true,
+      "referenceOk": true,
+      "imageOk": true,
+      "otherWorkImages": [],
+      "specsOk": true,
+      "yearOk": true,
+      "ok": true
+    },
+    "g26-010": {
+      "status": 200,
+      "redirect": null,
+      "pageTitle": "Port 16 — Milan Marin — Galerie 26, Bayreuth",
+      "titleOk": true,
+      "h1Ok": true,
+      "referenceOk": true,
+      "imageOk": true,
+      "otherWorkImages": [],
+      "specsOk": true,
+      "yearOk": true,
+      "ok": true
+    },
+    "g26-011": {
+      "status": 200,
+      "redirect": null,
+      "pageTitle": "The Birds 16b — Milan Marin — Galerie 26, Bayreuth",
+      "titleOk": true,
+      "h1Ok": true,
+      "referenceOk": true,
+      "imageOk": true,
+      "otherWorkImages": [],
+      "specsOk": true,
+      "yearOk": true,
+      "ok": true
+    },
+    "g26-012": {
+      "status": 200,
+      "redirect": null,
+      "pageTitle": "The Birds 31 — Milan Marin — Galerie 26, Bayreuth",
+      "titleOk": true,
+      "h1Ok": true,
+      "referenceOk": true,
+      "imageOk": true,
+      "otherWorkImages": [],
+      "specsOk": true,
+      "yearOk": true,
+      "ok": true
+    },
+    "g26-013": {
+      "status": 200,
+      "redirect": null,
+      "pageTitle": "The Birds 054 — Milan Marin — Galerie 26, Bayreuth",
+      "titleOk": true,
+      "h1Ok": true,
+      "referenceOk": true,
+      "imageOk": true,
+      "otherWorkImages": [],
+      "specsOk": true,
+      "yearOk": true,
+      "ok": true
+    },
+    "g26-014": {
+      "status": 200,
+      "redirect": null,
+      "pageTitle": "The Birds 71 — Milan Marin — Galerie 26, Bayreuth",
+      "titleOk": true,
+      "h1Ok": true,
+      "referenceOk": true,
+      "imageOk": true,
+      "otherWorkImages": [],
+      "specsOk": true,
+      "yearOk": true,
+      "ok": true
+    },
+    "g26-015": {
+      "status": 200,
+      "redirect": null,
+      "pageTitle": "Letter 18 — Milan Marin — Galerie 26, Bayreuth",
+      "titleOk": true,
+      "h1Ok": true,
+      "referenceOk": true,
+      "imageOk": true,
+      "otherWorkImages": [],
+      "specsOk": true,
+      "yearOk": true,
+      "ok": true
+    }
+  },
+  "qrSources": [
+    {
+      "id": "g26-001",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-002",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-003",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-004",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-005",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-006",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-007",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-008",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-009",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-010",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-011",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-012",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-013",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-014",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-015",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-016",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-017",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-018",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-019",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    },
+    {
+      "id": "g26-020",
+      "svgUnchanged": true,
+      "pngUnchanged": true
+    }
+  ],
+  "pdf": {
+    "a4": {
+      "pages": 3,
+      "mediaBoxesPt": [
+        [
+          595.275591,
+          841.88976378
+        ],
+        [
+          595.275591,
+          841.88976378
+        ],
+        [
+          595.275591,
+          841.88976378
+        ]
+      ],
+      "fontsEmbedded": true,
+      "fonts": [
+        "AAAAAA+G26LabelCaps",
+        "BAAAAA+G26LabelTitle",
+        "CAAAAA+G26LabelText",
+        "DAAAAA+G26LabelMark",
+        "EAAAAA+G26LabelNum"
+      ],
+      "rasterImages": 0,
+      "nonNeutralColour": [],
+      "sizesPt": [
+        [
+          "595.276",
+          "841.89"
+        ]
+      ]
+    },
+    "g26-001": {
+      "pages": 1,
+      "mediaBoxesPt": [
+        [
+          340.15748,
+          141.73228346000002
+        ]
+      ],
+      "fontsEmbedded": true,
+      "fonts": [
+        "AAAAAA+G26LabelCaps",
+        "BAAAAA+G26LabelTitle",
+        "CAAAAA+G26LabelText",
+        "DAAAAA+G26LabelMark",
+        "EAAAAA+G26LabelNum"
+      ],
+      "rasterImages": 0,
+      "nonNeutralColour": [],
+      "sizesPt": [
+        [
+          "340.157",
+          "141.732"
+        ]
+      ]
+    },
+    "g26-002": {
+      "pages": 1,
+      "mediaBoxesPt": [
+        [
+          340.15748,
+          141.73228346000002
+        ]
+      ],
+      "fontsEmbedded": true,
+      "fonts": [
+        "AAAAAA+G26LabelCaps",
+        "BAAAAA+G26LabelTitle",
+        "CAAAAA+G26LabelMark",
+        "DAAAAA+G26LabelNum"
+      ],
+      "rasterImages": 0,
+      "nonNeutralColour": [],
+      "sizesPt": [
+        [
+          "340.157",
+          "141.732"
+        ]
+      ]
+    },
+    "g26-003": {
+      "pages": 1,
+      "mediaBoxesPt": [
+        [
+          340.15748,
+          141.73228346000002
+        ]
+      ],
+      "fontsEmbedded": true,
+      "fonts": [
+        "AAAAAA+G26LabelCaps",
+        "BAAAAA+G26LabelTitle",
+        "CAAAAA+G26LabelText",
+        "DAAAAA+G26LabelMark",
+        "EAAAAA+G26LabelNum"
+      ],
+      "rasterImages": 0,
+      "nonNeutralColour": [],
+      "sizesPt": [
+        [
+          "340.157",
+          "141.732"
+        ]
+      ]
+    },
+    "g26-004": {
+      "pages": 1,
+      "mediaBoxesPt": [
+        [
+          340.15748,
+          141.73228346000002
+        ]
+      ],
+      "fontsEmbedded": true,
+      "fonts": [
+        "AAAAAA+G26LabelCaps",
+        "BAAAAA+G26LabelTitle",
+        "CAAAAA+G26LabelText",
+        "DAAAAA+G26LabelMark",
+        "EAAAAA+G26LabelNum"
+      ],
+      "rasterImages": 0,
+      "nonNeutralColour": [],
+      "sizesPt": [
+        [
+          "340.157",
+          "141.732"
+        ]
+      ]
+    },
+    "g26-005": {
+      "pages": 1,
+      "mediaBoxesPt": [
+        [
+          340.15748,
+          141.73228346000002
+        ]
+      ],
+      "fontsEmbedded": true,
+      "fonts": [
+        "AAAAAA+G26LabelCaps",
+        "BAAAAA+G26LabelTitle",
+        "CAAAAA+G26LabelText",
+        "DAAAAA+G26LabelMark",
+        "EAAAAA+G26LabelNum"
+      ],
+      "rasterImages": 0,
+      "nonNeutralColour": [],
+      "sizesPt": [
+        [
+          "340.157",
+          "141.732"
+        ]
+      ]
+    },
+    "g26-006": {
+      "pages": 1,
+      "mediaBoxesPt": [
+        [
+          340.15748,
+          141.73228346000002
+        ]
+      ],
+      "fontsEmbedded": true,
+      "fonts": [
+        "AAAAAA+G26LabelCaps",
+        "BAAAAA+G26LabelTitle",
+        "CAAAAA+G26LabelMark",
+        "DAAAAA+G26LabelNum"
+      ],
+      "rasterImages": 0,
+      "nonNeutralColour": [],
+      "sizesPt": [
+        [
+          "340.157",
+          "141.732"
+        ]
+      ]
+    },
+    "g26-007": {
+      "pages": 1,
+      "mediaBoxesPt": [
+        [
+          340.15748,
+          141.73228346000002
+        ]
+      ],
+      "fontsEmbedded": true,
+      "fonts": [
+        "AAAAAA+G26LabelCaps",
+        "BAAAAA+G26LabelTitle",
+        "CAAAAA+G26LabelText",
+        "DAAAAA+G26LabelMark",
+        "EAAAAA+G26LabelNum"
+      ],
+      "rasterImages": 0,
+      "nonNeutralColour": [],
+      "sizesPt": [
+        [
+          "340.157",
+          "141.732"
+        ]
+      ]
+    },
+    "g26-008": {
+      "pages": 1,
+      "mediaBoxesPt": [
+        [
+          340.15748,
+          141.73228346000002
+        ]
+      ],
+      "fontsEmbedded": true,
+      "fonts": [
+        "AAAAAA+G26LabelCaps",
+        "BAAAAA+G26LabelTitle",
+        "CAAAAA+G26LabelMark",
+        "DAAAAA+G26LabelNum"
+      ],
+      "rasterImages": 0,
+      "nonNeutralColour": [],
+      "sizesPt": [
+        [
+          "340.157",
+          "141.732"
+        ]
+      ]
+    },
+    "g26-009": {
+      "pages": 1,
+      "mediaBoxesPt": [
+        [
+          340.15748,
+          141.73228346000002
+        ]
+      ],
+      "fontsEmbedded": true,
+      "fonts": [
+        "AAAAAA+G26LabelCaps",
+        "BAAAAA+G26LabelTitle",
+        "CAAAAA+G26LabelText",
+        "DAAAAA+G26LabelMark",
+        "EAAAAA+G26LabelNum"
+      ],
+      "rasterImages": 0,
+      "nonNeutralColour": [],
+      "sizesPt": [
+        [
+          "340.157",
+          "141.732"
+        ]
+      ]
+    },
+    "g26-010": {
+      "pages": 1,
+      "mediaBoxesPt": [
+        [
+          340.15748,
+          141.73228346000002
+        ]
+      ],
+      "fontsEmbedded": true,
+      "fonts": [
+        "AAAAAA+G26LabelCaps",
+        "BAAAAA+G26LabelTitle",
+        "CAAAAA+G26LabelText",
+        "DAAAAA+G26LabelMark",
+        "EAAAAA+G26LabelNum"
+      ],
+      "rasterImages": 0,
+      "nonNeutralColour": [],
+      "sizesPt": [
+        [
+          "340.157",
+          "141.732"
+        ]
+      ]
+    },
+    "g26-011": {
+      "pages": 1,
+      "mediaBoxesPt": [
+        [
+          340.15748,
+          141.73228346000002
+        ]
+      ],
+      "fontsEmbedded": true,
+      "fonts": [
+        "AAAAAA+G26LabelCaps",
+        "BAAAAA+G26LabelTitle",
+        "CAAAAA+G26LabelText",
+        "DAAAAA+G26LabelMark",
+        "EAAAAA+G26LabelNum"
+      ],
+      "rasterImages": 0,
+      "nonNeutralColour": [],
+      "sizesPt": [
+        [
+          "340.157",
+          "141.732"
+        ]
+      ]
+    },
+    "g26-012": {
+      "pages": 1,
+      "mediaBoxesPt": [
+        [
+          340.15748,
+          141.73228346000002
+        ]
+      ],
+      "fontsEmbedded": true,
+      "fonts": [
+        "AAAAAA+G26LabelCaps",
+        "BAAAAA+G26LabelTitle",
+        "CAAAAA+G26LabelMark",
+        "DAAAAA+G26LabelNum"
+      ],
+      "rasterImages": 0,
+      "nonNeutralColour": [],
+      "sizesPt": [
+        [
+          "340.157",
+          "141.732"
+        ]
+      ]
+    },
+    "g26-013": {
+      "pages": 1,
+      "mediaBoxesPt": [
+        [
+          340.15748,
+          141.73228346000002
+        ]
+      ],
+      "fontsEmbedded": true,
+      "fonts": [
+        "AAAAAA+G26LabelCaps",
+        "BAAAAA+G26LabelTitle",
+        "CAAAAA+G26LabelText",
+        "DAAAAA+G26LabelMark",
+        "EAAAAA+G26LabelNum"
+      ],
+      "rasterImages": 0,
+      "nonNeutralColour": [],
+      "sizesPt": [
+        [
+          "340.157",
+          "141.732"
+        ]
+      ]
+    },
+    "g26-014": {
+      "pages": 1,
+      "mediaBoxesPt": [
+        [
+          340.15748,
+          141.73228346000002
+        ]
+      ],
+      "fontsEmbedded": true,
+      "fonts": [
+        "AAAAAA+G26LabelCaps",
+        "BAAAAA+G26LabelTitle",
+        "CAAAAA+G26LabelText",
+        "DAAAAA+G26LabelMark",
+        "EAAAAA+G26LabelNum"
+      ],
+      "rasterImages": 0,
+      "nonNeutralColour": [],
+      "sizesPt": [
+        [
+          "340.157",
+          "141.732"
+        ]
+      ]
+    },
+    "g26-015": {
+      "pages": 1,
+      "mediaBoxesPt": [
+        [
+          340.15748,
+          141.73228346000002
+        ]
+      ],
+      "fontsEmbedded": true,
+      "fonts": [
+        "AAAAAA+G26LabelCaps",
+        "BAAAAA+G26LabelTitle",
+        "CAAAAA+G26LabelText",
+        "DAAAAA+G26LabelMark",
+        "EAAAAA+G26LabelNum"
+      ],
+      "rasterImages": 0,
+      "nonNeutralColour": [],
+      "sizesPt": [
+        [
+          "340.157",
+          "141.732"
+        ]
+      ]
+    }
+  },
+  "decoders": {
+    "zbar": "0.23.93",
+    "zxing-cpp": "3.2.2",
+    "jsqr": "1.4.0",
+    "opencv": "5.1.0"
+  }
+}
