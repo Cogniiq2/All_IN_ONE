@@ -66,15 +66,10 @@ export const contact = {
 } as const;
 
 /**
- * Enquiry submission.
- *
- * This reuses the contact webhook that already existed in the repository —
- * no new backend surface was created for this frontend pass, and no payment
- * provider is contacted from anywhere in the redesigned frontend.
- *
- * NEEDS CONFIRMATION — is this n8n endpoint live and monitored?
+ * Enquiry submission: the forms post to the site's own /api/enquiry
+ * (lib/enquiry/submit.ts), which delivers server to server to the BoLaGio n8n
+ * instance. No webhook address or credential is ever in the browser.
  */
-export const ENQUIRY_ENDPOINT = 'https://n8n.cogniiq.co/webhook/contact-allinone';
 
 /**
  * Hard guard for this staging implementation.

@@ -35,7 +35,8 @@ import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, Banknote, Check, CreditCard, Loader as Loader2, Minus, Plus, Wallet } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
-import { brand, ENQUIRY_ENDPOINT } from '@/lib/content/brand';
+import { brand } from '@/lib/content/brand';
+import { submitEnquiry } from '@/lib/enquiry/submit';
 import { nightsBetween } from '@/lib/booking/availability';
 import { clampGuestsFor, maxGuestsFor, MIN_GUESTS } from '@/lib/booking/occupancy';
 import { BEDROOM_PACKAGE_GUEST_LIMIT, bedroomPackageFits } from '@/lib/booking/stay-rules';
@@ -540,43 +541,38 @@ export function BookingModal() {
   const requestBooking = async () => {
     setStatus('sending');
     setStay({ arrival: dates.arrival, departure: dates.departure, guests });
+    // A request (or, for a residence in preparation, a note to be told):
+    // each has its own confirmation page. Whatever the enquiry webhook
+    // answers, a request is never shown as a confirmed stay — only the
+    // booking engine, after Beds24 holds the nights, can confirm one.
+    const kind = upcoming ? 'waitlist' : 'booking-request';
 
     try {
-      const response = await fetch(ENQUIRY_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'booking-request',
-          apartment: unit ? { slug: unit.slug, name: unit.name.de } : null,
-          stay: {
-            arrival: dates.arrival ?? null,
-            departure: dates.departure ?? null,
-            nights: nights ?? null,
-            guests: clampGuestsFor(guests, maxGuests) ?? MIN_GUESTS,
-            // The guest's stated setup, for the person answering. No price.
-            bedroomPackage: bedroomPackage ?? null,
-          },
-          payment: {
-            // A stated preference, not a transaction. No provider is contacted
-            // on this path.
-            preferredMethod: method,
-            captured: false,
-          },
-          guest: {
-            name: contact.name.trim(),
-            email: contact.email.trim(),
-            phone: contact.phone.trim(),
-            locale,
-          },
-          meta: { source: 'website-booking', brand: brand.name },
-        }),
+      await submitEnquiry(kind, {
+        type: 'booking-request',
+        apartment: unit ? { slug: unit.slug, name: unit.name.de } : null,
+        stay: {
+          arrival: dates.arrival ?? null,
+          departure: dates.departure ?? null,
+          nights: nights ?? null,
+          guests: clampGuestsFor(guests, maxGuests) ?? MIN_GUESTS,
+          // The guest's stated setup, for the person answering. No price.
+          bedroomPackage: bedroomPackage ?? null,
+        },
+        payment: {
+          // A stated preference, not a transaction. No provider is contacted
+          // on this path.
+          preferredMethod: method,
+          captured: false,
+        },
+        guest: {
+          name: contact.name.trim(),
+          email: contact.email.trim(),
+          phone: contact.phone.trim(),
+          locale,
+        },
+        meta: { source: 'website-booking', brand: brand.name },
       });
-      if (!response.ok) throw new Error(`Booking request failed with ${response.status}`);
-      // A request (or, for a residence in preparation, a note to be told):
-      // each has its own confirmation page. Whatever the enquiry webhook
-      // answers, a request is never shown as a confirmed stay — only the
-      // booking engine, after Beds24 holds the nights, can confirm one.
-      const kind = upcoming ? 'waitlist' : 'booking-request';
       saveReceipt(kind, {
         firstName: firstNameOf(contact.name),
         unitSlug: unit?.slug,

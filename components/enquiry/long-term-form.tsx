@@ -36,7 +36,8 @@ import {
   longTermModesOf,
   type LongTermMode,
 } from '@/lib/content/apartments';
-import { brand, ENQUIRY_ENDPOINT } from '@/lib/content/brand';
+import { brand } from '@/lib/content/brand';
+import { submitEnquiry } from '@/lib/enquiry/submit';
 import { todayIso } from '@/lib/booking/availability';
 import { CtaButton } from '@/components/ui-kit/cta';
 import { DateField } from '@/components/ui-kit/date-field';
@@ -137,43 +138,37 @@ export function LongTermEnquiryForm({
 
     setStatus('sending');
     const unit = form.unit ? getRentalUnit(form.unit) : undefined;
+    // A company, or a commercial unit, is a business conversation and gets
+    // the business confirmation; everything else is a home.
+    const business = form.party === 'company' || form.interest === 'long-term-commercial';
+    const kind = business ? 'business-enquiry' : 'rental-enquiry';
 
     try {
-      const response = await fetch(ENQUIRY_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          // A distinct type, so a tenancy enquiry is never processed as, or
-          // counted as, an accommodation booking request.
-          type: 'long-term-rental-enquiry',
-          unit: unit ? { slug: unit.slug, name: unit.name.de, kind: unit.kind ?? 'apartment' } : null,
-          tenancy: {
-            interest: form.interest || null,
-            partyType: form.party,
-            company: form.party === 'company' ? form.company.trim() || null : null,
-            desiredStart: form.start || null,
-            expectedDuration: form.duration,
-            request: form.request,
-          },
-          contact: {
-            name: form.name.trim(),
-            email: form.email.trim(),
-            phone: form.phone.trim() || null,
-            message: form.message.trim() || null,
-            locale,
-          },
-          meta: {
-            source: 'website-rental-enquiry',
-            brand: brand.name,
-          },
-        }),
+      await submitEnquiry(kind, {
+        // A distinct type, so a tenancy enquiry is never processed as, or
+        // counted as, an accommodation booking request.
+        type: 'long-term-rental-enquiry',
+        unit: unit ? { slug: unit.slug, name: unit.name.de, kind: unit.kind ?? 'apartment' } : null,
+        tenancy: {
+          interest: form.interest || null,
+          partyType: form.party,
+          company: form.party === 'company' ? form.company.trim() || null : null,
+          desiredStart: form.start || null,
+          expectedDuration: form.duration,
+          request: form.request,
+        },
+        contact: {
+          name: form.name.trim(),
+          email: form.email.trim(),
+          phone: form.phone.trim() || null,
+          message: form.message.trim() || null,
+          locale,
+        },
+        meta: {
+          source: 'website-rental-enquiry',
+          brand: brand.name,
+        },
       });
-
-      if (!response.ok) throw new Error(`Rental enquiry failed with status ${response.status}`);
-      // A company, or a commercial unit, is a business conversation and gets
-      // the business confirmation; everything else is a home.
-      const business = form.party === 'company' || form.interest === 'long-term-commercial';
-      const kind = business ? 'business-enquiry' : 'rental-enquiry';
       saveReceipt(kind, {
         firstName: firstNameOf(form.name),
         unitSlug: unit?.slug,

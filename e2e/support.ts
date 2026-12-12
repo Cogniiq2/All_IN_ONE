@@ -163,11 +163,14 @@ export async function installFakePayPal(page: Page, variant: 'ok' | 'unavailable
   });
 }
 
-/** The site's enquiry endpoint is a real external webhook: never let a test reach it. */
+/**
+ * The site's enquiry endpoint (/api/enquiry) delivers to a real n8n webhook: never let a test
+ * reach it. The stub answers as the route does after n8n acknowledged the enquiry.
+ */
 export async function stubEnquiryEndpoint(page: Page, calls: unknown[]): Promise<void> {
-  await page.route('https://n8n.cogniiq.co/**', async (route) => {
+  await page.route('**/api/enquiry', async (route) => {
     calls.push(route.request().postDataJSON());
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'delivered', reference: `e2e-${calls.length}` }) });
   });
 }
 

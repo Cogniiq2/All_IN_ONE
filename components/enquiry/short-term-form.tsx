@@ -30,7 +30,8 @@ import { motion } from 'framer-motion';
 import { Loader as Loader2 } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import { apartments, bookableApartments } from '@/lib/content/apartments';
-import { brand, ENQUIRY_ENDPOINT } from '@/lib/content/brand';
+import { brand } from '@/lib/content/brand';
+import { submitEnquiry } from '@/lib/enquiry/submit';
 import { MAX_GUESTS, MIN_GUESTS, nextDayIso, todayIso, type StayQuery } from '@/lib/booking/availability';
 import { CtaButton } from '@/components/ui-kit/cta';
 import { DateField } from '@/components/ui-kit/date-field';
@@ -90,32 +91,26 @@ export function ShortTermEnquiryForm({
     const selected = apartments.find((a) => a.slug === form.apartment);
 
     try {
-      const response = await fetch(ENQUIRY_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'availability-enquiry',
-          apartment: selected ? { slug: selected.slug, name: selected.name.de } : null,
-          stay: {
-            arrival: form.arrival || null,
-            departure: form.departure || null,
-            guests: Number(form.guests) || null,
-          },
-          guest: {
-            name: form.name.trim(),
-            email: form.email.trim(),
-            phone: form.phone.trim() || null,
-            message: form.message.trim() || null,
-            locale,
-          },
-          meta: {
-            source: 'website-enquiry',
-            brand: brand.name,
-          },
-        }),
+      await submitEnquiry('stay-enquiry', {
+        type: 'availability-enquiry',
+        apartment: selected ? { slug: selected.slug, name: selected.name.de } : null,
+        stay: {
+          arrival: form.arrival || null,
+          departure: form.departure || null,
+          guests: Number(form.guests) || null,
+        },
+        guest: {
+          name: form.name.trim(),
+          email: form.email.trim(),
+          phone: form.phone.trim() || null,
+          message: form.message.trim() || null,
+          locale,
+        },
+        meta: {
+          source: 'website-enquiry',
+          brand: brand.name,
+        },
       });
-
-      if (!response.ok) throw new Error(`Enquiry failed with status ${response.status}`);
       // The confirmation is a page of its own (/thank-you/stay-enquiry). The
       // dialog lives in the persistent layout, so it closes before we leave.
       saveReceipt('stay-enquiry', {

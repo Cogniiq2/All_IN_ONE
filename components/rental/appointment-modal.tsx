@@ -32,7 +32,8 @@ import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, Briefcase, Check, Loader as Loader2, User } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
-import { brand, ENQUIRY_ENDPOINT } from '@/lib/content/brand';
+import { brand } from '@/lib/content/brand';
+import { submitEnquiry } from '@/lib/enquiry/submit';
 import { todayIso } from '@/lib/booking/availability';
 import { formatDateTime } from '@/lib/booking/date-format';
 import {
@@ -148,34 +149,29 @@ export function AppointmentModal() {
     if (!contactValid) { setTouched(true); return; }
     setStatus('sending');
     try {
-      const response = await fetch(ENQUIRY_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'long-term-rental-enquiry',
-          unit: unit ? { slug: unit.slug, name: unit.name.de, kind: unit.kind ?? 'apartment' } : null,
-          tenancy: {
-            interest: party === 'company' ? 'long-term-commercial' : 'long-term-residential',
-            partyType: party,
-            desiredStart: start || null,
-            timing,
-            expectedDuration: duration,
-            request: 'appointment',
-          },
-          contact: {
-            firstName: form.firstName.trim(),
-            lastName: form.lastName.trim(),
-            name: `${form.firstName.trim()} ${form.lastName.trim()}`,
-            email: form.email.trim(),
-            phone: form.phone.trim(),
-            locale,
-          },
-          meta: { source: 'website-rental-appointment', brand: brand.name },
-        }),
+      const sent = await submitEnquiry('appointment-request', {
+        type: 'long-term-rental-enquiry',
+        unit: unit ? { slug: unit.slug, name: unit.name.de, kind: unit.kind ?? 'apartment' } : null,
+        tenancy: {
+          interest: party === 'company' ? 'long-term-commercial' : 'long-term-residential',
+          partyType: party,
+          desiredStart: start || null,
+          timing,
+          expectedDuration: duration,
+          request: 'appointment',
+        },
+        contact: {
+          firstName: form.firstName.trim(),
+          lastName: form.lastName.trim(),
+          name: `${form.firstName.trim()} ${form.lastName.trim()}`,
+          email: form.email.trim(),
+          phone: form.phone.trim(),
+          locale,
+        },
+        meta: { source: 'website-rental-appointment', brand: brand.name },
       });
-      if (!response.ok) throw new Error(`Appointment request failed with ${response.status}`);
       // Only a real, fixed time counts. A request that went through is not one.
-      const fixed = readConfirmedAppointment(await readResponsePayload(response)) ?? null;
+      const fixed = readConfirmedAppointment(sent) ?? null;
       if (!fixed) {
         // The usual case: a request, confirmed on a page of its own. The
         // dialog lives in the persistent layout, so it closes first.

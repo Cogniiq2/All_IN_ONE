@@ -18,7 +18,8 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader as Loader2 } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
-import { brand, ENQUIRY_ENDPOINT } from '@/lib/content/brand';
+import { brand } from '@/lib/content/brand';
+import { submitEnquiry } from '@/lib/enquiry/submit';
 import { CtaButton } from '@/components/ui-kit/cta';
 import {
   ContactFields,
@@ -54,22 +55,17 @@ export function GeneralQuestionForm() {
     if (!nameValid || !emailValid || !messageValid || status === 'sending') return;
     setStatus('sending');
     try {
-      const response = await fetch(ENQUIRY_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'general-question',
-          contact: {
-            name: form.name.trim(),
-            email: form.email.trim(),
-            phone: form.phone.trim() || null,
-            message: form.message.trim(),
-            locale,
-          },
-          meta: { source: 'website-contact', brand: brand.name },
-        }),
+      await submitEnquiry('message', {
+        type: 'general-question',
+        contact: {
+          name: form.name.trim(),
+          email: form.email.trim(),
+          phone: form.phone.trim() || null,
+          message: form.message.trim(),
+          locale,
+        },
+        meta: { source: 'website-contact', brand: brand.name },
       });
-      if (!response.ok) throw new Error(`Question failed with status ${response.status}`);
       saveReceipt('message', { firstName: firstNameOf(form.name) });
       router.push('/thank-you/message');
     } catch {
