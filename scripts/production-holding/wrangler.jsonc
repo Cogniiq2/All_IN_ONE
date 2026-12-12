@@ -1,0 +1,12 @@
+// Holding version of the production Worker `bolagio` — see worker.mjs. Initial deploy only.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "bolagio",
+  "main": "worker.mjs",
+  "compatibility_date": "2024-09-23",
+  // No address at all: no custom domain, no routes, no workers.dev, no preview URLs.
+  "workers_dev": false,
+  "preview_urls": false,
+  // The production variables, so the paid-booking gate is explicit from the first version.
+  "vars": { "APP_ENV": "production", "BEDS24_MODE": "live", "DIRECT_BOOKING_ENABLED": "false" }
+}

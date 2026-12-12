@@ -36,9 +36,30 @@ type **Secret**, name `ENQUIRY_WEBHOOK_TOKEN`, value = the token from step 1.3 (
 `/thank-you/message`, and one `[TEST] Nachricht · …` e-mail arrives in info@bolagio-residences.de.
 Then report back so the remaining six kinds are run on staging (see "Verification" below).
 
-### 3. Deploy production from a Mac (≈10 min)
-Prerequisites: Node 20+, git access to `cogniiq2/All_IN_ONE`, a Cloudflare login with access
-to the BoLaGio account.
+### 3. Production secrets — dashboard (2 min)
+`bolagio` already has a first version: a **holding Worker** (`scripts/production-holding/`,
+deployed 12 Dec 09:01 UTC, version `c7276f76`). It has no domain, no workers.dev address and
+answers 503/noindex; it exists only because Cloudflare locks a Worker's settings until it has a
+version. It already carries `APP_ENV=production`, `BEDS24_MODE=live`,
+`DIRECT_BOOKING_ENABLED=false` and the two (non-sensitive) webhook URLs.
+
+*Workers & Pages* → `bolagio` → *Settings* → *Variables and Secrets* → *Add*, type **Secret**:
+
+| Secret | Value type | Status |
+|---|---|---|
+| `ENQUIRY_WEBHOOK_URL` | URL | ✓ set (`…/webhook/bolagio-website-enquiry`) |
+| `GALLERY_ENQUIRY_WEBHOOK_URL` | URL | ✓ set (`…/webhook/galerie-26-enquiry`) |
+| `ENQUIRY_WEBHOOK_TOKEN` | random token | **add** — the token from step 1.3, without `Bearer ` |
+| `GALLERY_ENQUIRY_WEBHOOK_TOKEN` | random token | **add** — the same Galerie 26 token as on `bolagio-staging` |
+
+No payment, Supabase or Beds24 secret is needed for the public site; `/admin` stays closed (no
+`ADMIN_SESSION_SECRET`) until the owners decide otherwise. Never copy staging payment keys to
+production. *Verify:* the list shows exactly these four secrets plus the three variables.
+
+### 4. Release the site — from a Mac (≈10 min)
+The real release cannot be uploaded from the development environment (its network proxy
+rewrites the authorisation of Cloudflare's static-asset upload; verified 12 Dec). Prerequisites:
+Node 20+, git access to `cogniiq2/All_IN_ONE`, a Cloudflare login for the BoLaGio account.
 
 ```bash
 git clone https://github.com/cogniiq2/All_IN_ONE.git bolagio-deploy   # or: cd into an existing clone
@@ -47,26 +68,22 @@ bash scripts/deploy-production.sh <commit sha from the handover>
 ```
 
 The script checks out exactly that commit, runs typecheck and tests, builds, opens the
-Cloudflare login in the browser if needed, deploys `--env production`, then asks (hidden
-input) for the two tokens that are not yet set:
+Cloudflare login if needed and runs `wrangler deploy --env production`. It replaces the
+holding version, keeps the secrets from step 3 (it only asks, hidden, for one that is still
+missing) and enables the Worker's own address `https://bolagio.popovic-lazar0603.workers.dev`
+for the release checks. **No domain is attached.** Paid bookings stay off
+(`DIRECT_BOOKING_ENABLED=false`, no payment secrets, units not bookable).
 
-| Secret on `bolagio` | Value type | Value |
-|---|---|---|
-| `ENQUIRY_WEBHOOK_URL` | set automatically | `https://n8n-bolagio.cogniiq.co/webhook/bolagio-website-enquiry` |
-| `ENQUIRY_WEBHOOK_TOKEN` | typed, hidden | the token from step 1.3 |
-| `GALLERY_ENQUIRY_WEBHOOK_URL` | set automatically | `https://n8n-bolagio.cogniiq.co/webhook/galerie-26-enquiry` |
-| `GALLERY_ENQUIRY_WEBHOOK_TOKEN` | typed, hidden | the same Galerie 26 token as on `bolagio-staging` |
+*Verify:* the script prints `200` for `/`, `/apartments`, `/gallery`, `/contact`,
+`/thank-you/message`, `/robots.txt`, `/sitemap.xml` on the workers.dev address.
 
-Production variables come from `wrangler.jsonc`: `APP_ENV=production`, `BEDS24_MODE=live`,
-`DIRECT_BOOKING_ENABLED=false`. No payment, Supabase or Beds24 secret is needed for the public
-site; `/admin` stays closed (no `ADMIN_SESSION_SECRET`) until the owners decide otherwise.
-Never copy staging payment keys to production.
+### 4b. Release checks before the domain
+On `https://bolagio.popovic-lazar0603.workers.dev`: all pages, all 15 artworks, one contact
+message (e-mail **without** `[TEST]` arrives), one Galerie 26 purchase enquiry. Only when these
+pass, continue with the domain. (These checks can be run from the development environment —
+report back after step 4.)
 
-*Verify:* the script prints status codes for `/`, `/apartments`, `/gallery`, `/contact`,
-`/thank-you/message`, `/robots.txt`, `/sitemap.xml` on
-`https://bolagio.popovic-lazar0603.workers.dev` — all `200`.
-
-### 4. Domain — attach the apex to `bolagio` (≈5 min, DNS change)
+### 5. Domain — attach the apex to `bolagio` (≈5 min, DNS change) — only after 4b
 Cloudflare → zone `bolagio-residences.de` → *DNS* → *Records*:
 
 1. Delete exactly the two **A** records of `bolagio-residences.de` pointing to
@@ -82,19 +99,19 @@ Cloudflare → zone `bolagio-residences.de` → *DNS* → *Records*:
 `curl -sI 'https://www.bolagio-residences.de/gallery?src=qr' | grep -iE '^(HTTP|location)'` →
 `301` and `location: https://bolagio-residences.de/gallery?src=qr`.
 
-### 5. www redirect for static files too (optional, 2 min)
+### 6. www redirect for static files too (optional, 2 min)
 The Worker already answers every page request on `www` with a 301 to the apex, path and query
 preserved. Static files (`/_next/static/…`) do not pass through it. For a complete redirect:
 zone → *Rules* → *Redirect Rules* → *Create rule* → template **Redirect from WWW to root** →
 status 301, *Preserve query string* on → *Deploy*.
 
-### 6. Production enquiry check (5 min)
+### 7. Production enquiry check on the domain (5 min)
 On `https://bolagio-residences.de/contact` send one message with the owners' own address.
 *Verify:* `/thank-you/message`, and an e-mail **without** `[TEST]` in info@bolagio-residences.de.
 Repeat on one artwork (`/gallery/werke/g26-001` → purchase enquiry). Delete both e-mails.
 
-### 7. QR print release
-After step 4, check the 15 printed destinations (no regeneration needed — the codes are final):
+### 8. QR print release
+After step 5, check the 15 printed destinations (no regeneration needed — the codes are final):
 
 ```bash
 for n in $(seq -w 1 15); do printf 'g26-0%s %s\n' $n "$(curl -s -o /dev/null -w '%{http_code}' https://bolagio-residences.de/gallery/werke/g26-0$n)"; done

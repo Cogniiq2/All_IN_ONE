@@ -12,7 +12,9 @@
 # wrangler.jsonc). Then it asks for any missing enquiry secret (input hidden,
 # never echoed or written to disk) and checks the live Worker.
 #
-# It does not touch bolagio-staging, DNS, domains, payments or Beds24.
+# It replaces the one-time holding version (scripts/production-holding/) and keeps the
+# secrets already set in the dashboard. It does not touch bolagio-staging, DNS, domains,
+# payments or Beds24.
 # ══════════════════════════════════════════════════════════════════════════
 set -euo pipefail
 
