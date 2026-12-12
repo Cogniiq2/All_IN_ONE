@@ -52,8 +52,8 @@ describe('the real catalogue', () => {
     'g26-004': ['Imaginary Landscape 90', 100, 100, 2023, 3200],
     'g26-005': ['Letter 2b', 50, 50, 2026, 800],
     'g26-007': ['Letter 86', 50, 50, 2023, 800],
-    'g26-009': ['Port 15', 200, 150, 2026, 7200],
-    'g26-010': ['Port 16', 200, 150, 2026, 7200],
+    'g26-009': ['Port 15', 150, 200, 2026, 7200],
+    'g26-010': ['Port 16', 150, 200, 2026, 7200],
     'g26-011': ['The Birds 16b', 100, 100, 2026, 3200],
     'g26-013': ['The Birds 054', 50, 50, 2022, 800],
     'g26-014': ['The Birds 71', 100, 100, 2024, 3200],
@@ -87,7 +87,7 @@ describe('the real catalogue', () => {
     for (const a of CATALOGUE.artworks) expect(artists).toContain(a.artistId);
   });
 
-  it('hangs a portrait photograph for the 200 × 150 cm Ports (height × width verified)', () => {
+  it('hangs the Ports landscape, 150 × 200 cm, as the owners turned them (12 Dec 2026)', () => {
     for (const id of ['g26-009', 'g26-010']) {
       const a = CATALOGUE.artworks.find((x) => x.id === id)!;
       expect(a.image!.height / a.image!.width).toBeCloseTo(a.heightCm! / a.widthCm!, 2);

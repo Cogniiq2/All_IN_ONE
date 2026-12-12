@@ -129,7 +129,7 @@ therefore **not** proof that the destination is correct; check the page content 
 | All 11 published works | **Availability.** Each page shows **"Verfügbar"**, but availability has not been confirmed. If a work is sold or reserved at the opening, the page is wrong. Confirm, or name the works to mark `reserved`/`sold` (a one-field data change per work). |
 | g26-002, 006, 008, 012 | Identity: title, year, technique, dimensions. Stay unpublished until named. |
 | g26-016 – 020 | Do these works exist? There is no photograph and no data. |
-| g26-009, g26-010 (Port 15/16) | 200 × 150 cm was taken from the brief's rule, with portrait orientation verified from the photograph. Confirm against the physical works. |
+| g26-009, g26-010 (Port 15/16) | Turned landscape by the owners on 12 Dec 2026, so now height 150 × width 200 cm. Confirm that the wall labels print 150 × 200. |
 | All | "Preis auf Anfrage" stays. Internal prices are stored and never rendered. Publishing an amount needs explicit authorisation. |
 
 ## E. Booking / payment matrix

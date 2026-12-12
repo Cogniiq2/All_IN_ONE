@@ -5,7 +5,7 @@
  * A curator hangs by scale and rhythm, not by a product grid: the large
  * canvases get a wall of their own, the smaller works are hung in pairs with
  * one set lower than the other, and the sides alternate as the visitor walks
- * on. Scale comes from the verified dimensions, so a 200 × 150 cm painting is
+ * on. Scale comes from the verified dimensions, so a 150 × 200 cm painting is
  * shown larger than a 50 × 50 cm one; without dimensions the photograph's
  * format decides. The photograph itself is never cropped — only its width on
  * the 12-column wall (6 on a phone) and the height it may reach are chosen.

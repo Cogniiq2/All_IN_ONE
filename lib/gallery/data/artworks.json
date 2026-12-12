@@ -606,8 +606,8 @@
       "title": "Port 15",
       "titleTranslation": null,
       "year": 2026,
-      "heightCm": 200,
-      "widthCm": 150,
+      "heightCm": 150,
+      "widthCm": 200,
       "depthCm": null,
       "technique": {
         "de": "Fresko auf Leinwand",
@@ -631,8 +631,8 @@
       "priceNote": null,
       "image": {
         "original": "g26-009-original.png",
-        "width": 1500,
-        "height": 2000,
+        "width": 2000,
+        "height": 1500,
         "variants": [
           {
             "width": 480,
@@ -650,15 +650,20 @@
             "avif": "/images/gallery/g26-009/g26-009-1280.avif"
           },
           {
-            "width": 1500,
-            "src": "/images/gallery/g26-009/g26-009-1500.jpg",
-            "avif": "/images/gallery/g26-009/g26-009-1500.avif"
+            "width": 1920,
+            "src": "/images/gallery/g26-009/g26-009-1920.jpg",
+            "avif": "/images/gallery/g26-009/g26-009-1920.avif"
+          },
+          {
+            "width": 2000,
+            "src": "/images/gallery/g26-009/g26-009-2000.jpg",
+            "avif": "/images/gallery/g26-009/g26-009-2000.avif"
           }
         ],
         "hiRes": "/images/gallery/g26-009/g26-009-hires.jpg",
         "alt": {
-          "de": "Hochformatiges abstraktes Gemälde in Grau- und Ockertönen mit schwarzen Flächen, Ritzungen und roten Akzenten.",
-          "en": "Upright abstract painting in greys and ochre with black areas, incisions and red accents."
+          "de": "Querformatiges abstraktes Gemälde in Grau- und Ockertönen: schwarze Formen auf hellem, zerkratztem Grund, Ritzungen und rote Akzente.",
+          "en": "Landscape-format abstract painting in greys and ochre: black forms on a pale, scratched ground, incisions and red accents."
         },
         "caption": null
       },
@@ -677,8 +682,8 @@
       "title": "Port 16",
       "titleTranslation": null,
       "year": 2026,
-      "heightCm": 200,
-      "widthCm": 150,
+      "heightCm": 150,
+      "widthCm": 200,
       "depthCm": null,
       "technique": {
         "de": "Fresko auf Leinwand",
@@ -702,8 +707,8 @@
       "priceNote": null,
       "image": {
         "original": "g26-010-original.png",
-        "width": 1500,
-        "height": 2000,
+        "width": 2000,
+        "height": 1500,
         "variants": [
           {
             "width": 480,
@@ -721,15 +726,20 @@
             "avif": "/images/gallery/g26-010/g26-010-1280.avif"
           },
           {
-            "width": 1500,
-            "src": "/images/gallery/g26-010/g26-010-1500.jpg",
-            "avif": "/images/gallery/g26-010/g26-010-1500.avif"
+            "width": 1920,
+            "src": "/images/gallery/g26-010/g26-010-1920.jpg",
+            "avif": "/images/gallery/g26-010/g26-010-1920.avif"
+          },
+          {
+            "width": 2000,
+            "src": "/images/gallery/g26-010/g26-010-2000.jpg",
+            "avif": "/images/gallery/g26-010/g26-010-2000.avif"
           }
         ],
         "hiRes": "/images/gallery/g26-010/g26-010-hires.jpg",
         "alt": {
-          "de": "Hochformatiges abstraktes Gemälde: links dunkle Blockformen in Schwarz und Altrosa, rechts eine hellblaue Fläche, gelbe und rote Linien.",
-          "en": "Upright abstract painting: dark block forms in black and dusty pink at left, a pale blue field at right, yellow and red lines."
+          "de": "Querformatiges abstraktes Gemälde: unten dunkle Blockformen in Schwarz und Altrosa, darüber eine hellblaue Fläche, gelbe und rote Linien.",
+          "en": "Landscape-format abstract painting: dark block forms in black and dusty pink along the bottom, a pale blue field above, yellow and red lines."
         },
         "caption": null
       },
@@ -1019,8 +1029,8 @@
         ],
         "hiRes": "/images/gallery/g26-014/g26-014-hires.jpg",
         "alt": {
-          "de": "Abstraktes Gemälde: helles Grau mit einer schwarzen Fläche oben, einer kobaltblauen Senkrechten und einem gelben Akzent.",
-          "en": "Abstract painting: pale grey with a black area at the top, a cobalt-blue vertical and a yellow accent."
+          "de": "Abstraktes Gemälde: helles Grau mit einer schwarzen Fläche rechts, einer kobaltblauen Waagerechten und einem gelben Akzent.",
+          "en": "Abstract painting: pale grey with a black area at the right, a cobalt-blue horizontal and a yellow accent."
         },
         "caption": null
       },

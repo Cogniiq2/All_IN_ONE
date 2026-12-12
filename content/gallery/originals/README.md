@@ -20,5 +20,6 @@ exhibition can be rebuilt after any workspace reset:
     named/identity-match.json            the feature-matching evidence: named file ↔ Foto N ↔ id
 
 Rebuild a master: crop `source/foto-NN.webp` to the box in `prep-log.json` (fully opaque pixels only),
+then turn it as its `rotate` field says (`ccw90` = 90° counter-clockwise, `cw90` = 90° clockwise; absent = as is),
 save as `g26-0NN-original.png` with its sRGB profile, then run the importer. See
 docs/galerie-26-handover.md § −2.

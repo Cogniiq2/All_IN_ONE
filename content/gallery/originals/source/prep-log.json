@@ -130,6 +130,8 @@
  {
   "photo": 9,
   "id": "g26-009",
+  "rotate": "ccw90",
+  "rotate_note": "applied after the crop; owners' correction of 12 Dec 2026 (canvas photographed on the floor)",
   "source_sha256": "3b2a05763133ef9d",
   "crop": [
    250,
@@ -146,6 +148,8 @@
  {
   "photo": 10,
   "id": "g26-010",
+  "rotate": "ccw90",
+  "rotate_note": "applied after the crop; owners' correction of 12 Dec 2026 (canvas photographed on the floor)",
   "source_sha256": "7f9340f8d653ec1d",
   "crop": [
    250,
@@ -210,6 +214,8 @@
  {
   "photo": 14,
   "id": "g26-014",
+  "rotate": "cw90",
+  "rotate_note": "applied after the crop; owners' correction of 12 Dec 2026 (canvas photographed on the floor)",
   "source_sha256": "45df891c454702ae",
   "crop": [
    0,

@@ -1,6 +1,6 @@
 # Galerie 26 — QR verification report (package v2)
 
-Result: **PASS** · verified 2026-12-11T21:28:56.082Z
+Result: **PASS** · verified 2026-12-12T08:26:51.768Z
 
 Canonical origin: `https://bolagio-residences.de` (from lib/content/brand.ts → SITE_URL)
 Encoder: qrcode@1.5.4 · decoders: jsqr@1.4.0 · zbar 0.23.93 · chromium (playwright) SVG rasterisation
@@ -12,7 +12,7 @@ Encoder: qrcode@1.5.4 · decoders: jsqr@1.4.0 · zbar 0.23.93 · chromium (playw
 | | Question | Result |
 |---|---|---|
 | **Encoding** | Does each file contain exactly its own permanent URL? | 20 / 20 codes (all 40 SVG + PNG files) decoded by two independent decoders and matched |
-| **Destination** | Does that URL, on the live domain, answer with the artwork's page? | 0 / 20 (checked 2026-12-11T21:28:56.081Z) |
+| **Destination** | Does that URL, on the live domain, answer with the artwork's page? | 0 / 20 (checked 2026-12-12T08:26:51.766Z) |
 
 A code can be perfectly encoded and still lead nowhere: encoding is proven here, the destination only
 once the domain serves the website and the work is published.
@@ -89,7 +89,7 @@ www host: `https://www.bolagio-residences.de/gallery/werke/g26-001?redirect-chec
 
 ## Not yet verified
 
-- production_destination_verified: 0/20 permanent URLs answered 200 with their own page at 2026-12-11T21:28:56.081Z. Not verified, e.g. g26-001: HTTP 200, but not the artwork page. 9 of the 20 artwork pages are drafts (404 by design) until their works are confirmed and published.
+- production_destination_verified: 0/20 permanent URLs answered 200 with their own page at 2026-12-12T08:26:51.766Z. Not verified, e.g. g26-001: HTTP 200, but not the artwork page. 9 of the 20 artwork pages are drafts (404 by design) until their works are confirmed and published.
 - physical_print_scan_verified: requires a printed proof at final size, on the final label stock, scanned with current iOS and Android camera apps.
 - approved_for_final_printing: only after both of the above.
 

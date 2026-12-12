@@ -34,8 +34,8 @@ Dimensions height × width (cm); prices are the internal selling prices in EUR, 
 | 6 | `g26-006` | `letter 3t.webp` | — | — | — | — | 413 / 11 | 2.16× | draft · pending |
 | 7 | `g26-007` | `letter 86.webp` | Letter 86 | 50 × 50 | 2023 | 800 | 388 / 10 | 2.54× | **published** |
 | 8 | `g26-008` | `letter 88.webp` | — | — | — | — | 359 / 6 | 2.29× | draft · pending |
-| 9 | `g26-009` | `port 15.webp` | Port 15 | 200 × 150 | 2026 | 7,200 | 1375 / 20 | 1.32× | **published** |
-| 10 | `g26-010` | `Port 16 gi.webp` | Port 16 | 200 × 150 | 2026 | 7,200 | 1501 / 9 | 1.32× | **published** |
+| 9 | `g26-009` | `port 15.webp` | Port 15 | 150 × 200 ↻ | 2026 | 7,200 | 1375 / 20 | 1.32× | **published** |
+| 10 | `g26-010` | `Port 16 gi.webp` | Port 16 | 150 × 200 ↻ | 2026 | 7,200 | 1501 / 9 | 1.32× | **published** |
 | 11 | `g26-011` | `the birds 16b.webp` | The Birds 16b | 100 × 100 | 2026 | 3,200 | 896 / 9 | 1.7× | **published** |
 | 12 | `g26-012` | `The Birds 31.webp` | — | — | — | — | 1248 / 8 | 1.29× | draft · pending |
 | 13 | `g26-013` | `The birds 54.webp` | The Birds 054 | 50 × 50 | 2022 | 800 | 442 / 12 | 2.09× | **published** |
@@ -43,8 +43,11 @@ Dimensions height × width (cm); prices are the internal selling prices in EUR, 
 | 15 | `g26-015` | `The letter 18 git .webp` | Letter 18 | 50 × 50 | 2021 | 800 | 2452 / 15 | 1.02× | **published** |
 
 Published: 11 (total € 35,300). Pending: 4 (g26-002, -006, -008, -012). Empty: 5 (g26-016 … -020).
-Port 15 / Port 16: both photographs are portrait (1500 × 2000, ratio 0.750 = 150 / 200), so
-height 200 × width 150 is verified.
+Port 15 / Port 16: the photographs were portrait (1500 × 2000), but the canvases were photographed on the
+floor, so that did not settle orientation. **Owners' correction, 12 Dec 2026 (↻):** Port 15 and Port 16 are
+turned 90° so the former left edge is the bottom — they hang landscape, **height 150 × width 200 cm**; The
+Birds 71 (g26-014) is turned 90° so the former top edge is the right side. Recorded as `rotate` in
+`source/prep-log.json`; the importer rebuilt the images; the QR codes are unchanged.
 
 ### −2.2 Image fidelity
 
