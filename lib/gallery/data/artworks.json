@@ -110,8 +110,8 @@
       "priceNote": null,
       "image": {
         "original": "g26-002-original.png",
-        "width": 1284,
-        "height": 2000,
+        "width": 2000,
+        "height": 1284,
         "variants": [
           {
             "width": 480,
@@ -129,15 +129,20 @@
             "avif": "/images/gallery/g26-002/g26-002-1280.avif"
           },
           {
-            "width": 1284,
-            "src": "/images/gallery/g26-002/g26-002-1284.jpg",
-            "avif": "/images/gallery/g26-002/g26-002-1284.avif"
+            "width": 1920,
+            "src": "/images/gallery/g26-002/g26-002-1920.jpg",
+            "avif": "/images/gallery/g26-002/g26-002-1920.avif"
+          },
+          {
+            "width": 2000,
+            "src": "/images/gallery/g26-002/g26-002-2000.jpg",
+            "avif": "/images/gallery/g26-002/g26-002-2000.avif"
           }
         ],
         "hiRes": "/images/gallery/g26-002/g26-002-hires.jpg",
         "alt": {
-          "de": "Hochformatiges abstraktes Gemälde in Grau- und Taupetönen mit einer hellen Fläche oben links und feinen schwarzen Linien.",
-          "en": "Tall abstract painting in greys and taupe with a pale field at upper left and fine black lines."
+          "de": "Querformatiges abstraktes Gemälde in Grau- und Taupetönen mit einer hellen Fläche unten links und feinen schwarzen Linien.",
+          "en": "Wide abstract painting in greys and taupe with a pale field at lower left and fine black lines."
         },
         "caption": null
       },
@@ -856,8 +861,8 @@
       "priceNote": null,
       "image": {
         "original": "g26-012-original.png",
-        "width": 1227,
-        "height": 2000,
+        "width": 2000,
+        "height": 1227,
         "variants": [
           {
             "width": 480,
@@ -870,15 +875,25 @@
             "avif": "/images/gallery/g26-012/g26-012-800.avif"
           },
           {
-            "width": 1227,
-            "src": "/images/gallery/g26-012/g26-012-1227.jpg",
-            "avif": "/images/gallery/g26-012/g26-012-1227.avif"
+            "width": 1280,
+            "src": "/images/gallery/g26-012/g26-012-1280.jpg",
+            "avif": "/images/gallery/g26-012/g26-012-1280.avif"
+          },
+          {
+            "width": 1920,
+            "src": "/images/gallery/g26-012/g26-012-1920.jpg",
+            "avif": "/images/gallery/g26-012/g26-012-1920.avif"
+          },
+          {
+            "width": 2000,
+            "src": "/images/gallery/g26-012/g26-012-2000.jpg",
+            "avif": "/images/gallery/g26-012/g26-012-2000.avif"
           }
         ],
         "hiRes": "/images/gallery/g26-012/g26-012-hires.jpg",
         "alt": {
-          "de": "Hochformatiges abstraktes Gemälde: hellgrauer Grund mit schwarzen und weißen Linien und kleinen orangefarbenen Akzenten.",
-          "en": "Tall abstract painting: pale grey ground with black and white lines and small orange accents."
+          "de": "Querformatiges abstraktes Gemälde: hellgrauer Grund mit schwarzen und weißen Linien und kleinen orangefarbenen Akzenten.",
+          "en": "Wide abstract painting: pale grey ground with black and white lines and small orange accents."
         },
         "caption": null
       },

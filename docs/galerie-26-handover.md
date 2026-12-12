@@ -27,7 +27,7 @@ Dimensions height × width (cm); prices are the internal selling prices in EUR, 
 | Foto | Id | Source file | Title | cm | Year | EUR | Inliers best / next | Enlarged | State |
 |---|---|---|---|---|---|---|---|---|---|
 | 1 | `g26-001` | `the Port 13 Gi.webp` | The Port 13 | 140 × 140 | 2026 | 4,900 | 933 / 22 | 1.55× | **published** |
-| 2 | `g26-002` | `imaginary landscape 21.webp` | Imaginary Landscape 21 ᵖ | — | — | — | 1432 / 9 | 1.28× | **published** |
+| 2 | `g26-002` | `imaginary landscape 21.webp` | Imaginary Landscape 21 ᵖ ↻ | — | — | — | 1432 / 9 | 1.28× | **published** |
 | 3 | `g26-003` | `Imaginary landscape 89.webp` | Imaginary Landscape 89 | 100 × 100 | 2023 | 3,200 | 749 / 10 | 1.8× | **published** |
 | 4 | `g26-004` | `imaginary landscape 90.webp` | Imaginary Landscape 90 | 100 × 100 | 2023 | 3,200 | 781 / 18 | 1.63× | **published** |
 | 5 | `g26-005` | `letter 2 B .webp` | Letter 2b | 50 × 50 | 2026 | 800 | 500 / 17 | 2.21× | **published** |
@@ -37,7 +37,7 @@ Dimensions height × width (cm); prices are the internal selling prices in EUR, 
 | 9 | `g26-009` | `port 15.webp` | Port 15 | 150 × 200 ↻ | 2026 | 7,200 | 1375 / 20 | 1.32× | **published** |
 | 10 | `g26-010` | `Port 16 gi.webp` | Port 16 | 150 × 200 ↻ | 2026 | 7,200 | 1501 / 9 | 1.32× | **published** |
 | 11 | `g26-011` | `the birds 16b.webp` | The Birds 16b | 100 × 100 | 2026 | 3,200 | 896 / 9 | 1.7× | **published** |
-| 12 | `g26-012` | `The Birds 31.webp` | The Birds 31 ᵖ | — | — | — | 1248 / 8 | 1.29× | **published** |
+| 12 | `g26-012` | `The Birds 31.webp` | The Birds 31 ᵖ ↻ | — | — | — | 1248 / 8 | 1.29× | **published** |
 | 13 | `g26-013` | `The birds 54.webp` | The Birds 054 | 50 × 50 | 2022 | 800 | 442 / 12 | 2.09× | **published** |
 | 14 | `g26-014` | `the birds 71.webp` | The Birds 71 | 100 × 100 | 2024 | 3,200 | 2466 / 17 | 1.01× | **published** |
 | 15 | `g26-015` | `The letter 18 git .webp` | Letter 18 | 50 × 50 | 2021 | 800 | 2452 / 15 | 1.02× | **published** |
@@ -54,7 +54,9 @@ still are.
 Port 15 / Port 16: the photographs were portrait (1500 × 2000), but the canvases were photographed on the
 floor, so that did not settle orientation. **Owners' correction, 12 Dec 2026 (↻):** Port 15 and Port 16 are
 turned 90° so the former left edge is the bottom — they hang landscape, **height 150 × width 200 cm**; The
-Birds 71 (g26-014) is turned 90° so the former top edge is the right side. Recorded as `rotate` in
+Birds 71 (g26-014) is turned 90° so the former top edge is the right side. **Second correction, same day:**
+Imaginary Landscape 21 (g26-002) and The Birds 31 (g26-012) are turned 90° counter-clockwise (former left edge
+is the bottom) — both now landscape photographs; no dimensions are confirmed yet. Recorded as `rotate` in
 `source/prep-log.json`; the importer rebuilt the images; the QR codes are unchanged.
 
 ### −2.2 Image fidelity
