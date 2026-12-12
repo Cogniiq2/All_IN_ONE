@@ -1,0 +1,424 @@
+{
+  "name": "BoLaGio · Website Enquiry",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bolagio-website-enquiry",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "d897749a-1ea0-4523-a233-1df116831050",
+      "name": "Website enquiry",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "7ad1773f-45c7-492a-a011-e65af3214a4a"
+    },
+    {
+      "parameters": {
+        "jsCode": "// BoLaGio website enquiry — generated from n8n/website-enquiry/render.mjs. Edit there, not here.\n// Configuration: the internal recipient and the mailbox Microsoft Graph sends from.\n// mailbox: the sending mailbox (/users/<mailbox>/sendMail), or 'me' for /me/sendMail —\n// use whichever URL form the Galerie 26 workflow's Graph node already uses successfully.\nconst CONFIG = { recipient: 'info@bolagio-residences.de', mailbox: 'info@bolagio-residences.de' };\n\n/**\n * BoLaGio website enquiry — validation and e-mail rendering for the n8n Code node.\n *\n * This file is the single source of the Code node \"Validate & render\" in\n * n8n/website-enquiry/bolagio-website-enquiry.json (embedded by build.mjs) and is\n * unit-tested in tests/website-enquiry-n8n.test.ts. Plain JavaScript, no imports:\n * it runs in n8n's Code node sandbox.\n *\n * renderEnquiry(body, config, now) → {\n *   valid, error, id, dedupeKey, kind, environment, test,\n *   graphUrl, graph,            // the Microsoft Graph sendMail request\n *   record                      // the Data Table row (no personal data)\n * }\n *\n * A notification is \"live\" only for environment \"production\" AND test === false;\n * everything else is a test: subject prefixed [TEST], banner in the message.\n * Nothing is ever sent to the guest — the only recipient is config.recipient.\n */\n\nconst SCHEMA = 'bolagio.website-enquiry.v1';\n\nconst KINDS = {\n  'booking-request': { label: 'Buchungsanfrage', intro: 'Ein Gast bittet um eine Buchung. Es ist noch nichts reserviert und nichts bezahlt: bitte die Verfügbarkeit prüfen und dem Gast antworten.' },\n  waitlist: { label: 'Vormerkung', intro: 'Ein Interessent möchte informiert werden, sobald die Residenz buchbar ist.' },\n  'stay-enquiry': { label: 'Verfügbarkeitsanfrage', intro: 'Anfrage zur Verfügbarkeit eines Aufenthalts.' },\n  'rental-enquiry': { label: 'Mietanfrage', intro: 'Anfrage zur langfristigen Miete (privat).' },\n  'business-enquiry': { label: 'Gewerbliche Anfrage', intro: 'Anfrage eines Unternehmens oder für eine gewerbliche Fläche.' },\n  'appointment-request': { label: 'Terminanfrage', intro: 'Bitte um einen Termin (Beratung oder Besichtigung). Es ist noch kein Termin vereinbart.' },\n  message: { label: 'Nachricht', intro: 'Allgemeine Frage über das Kontaktformular.' },\n};\n\nconst VALUES = {\n  interest: { 'long-term-residential': 'Wohnen, langfristig', 'long-term-commercial': 'Gewerbe, langfristig' },\n  partyType: { private: 'Privatperson', company: 'Unternehmen' },\n  expectedDuration: { undecided: 'Noch offen', 'under-1-year': 'Bis 1 Jahr', '1-2-years': '1–2 Jahre', 'over-2-years': 'Über 2 Jahre' },\n  request: { consultation: 'Beratungsgespräch', viewing: 'Besichtigung', information: 'Informationen', appointment: 'Termin (Beratung oder Besichtigung)' },\n  timing: { asap: 'So bald wie möglich', '3-months': 'In den nächsten drei Monaten', '6-months': 'In den nächsten sechs Monaten', flexible: 'Zeitlich flexibel' },\n  bedroomPackage: { one_bedroom: '1 Schlafzimmer', two_bedroom: '2 Schlafzimmer' },\n  preferredMethod: { paypal: 'PayPal', card: 'Kreditkarte', transfer: 'Überweisung' },\n};\n\nconst EMAIL = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;\nconst ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;\n\nfunction str(v, max) {\n  if (typeof v !== 'string') return '';\n  let out = '';\n  for (const ch of v) {\n    const c = ch.codePointAt(0);\n    // Drop C0/C1 controls (except line feed and tab), zero-width and bidi-override characters.\n    if ((c < 32 && c !== 10 && c !== 9) || (c >= 127 && c <= 159) || (c >= 0x200b && c <= 0x200f) || c === 0x2028 || c === 0x2029 || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069)) continue;\n    out += ch;\n  }\n  return out.trim().slice(0, max);\n}\nconst oneLine = (v, max) => str(v, max).replace(/\\s+/g, ' ');\n\nfunction esc(v) {\n  return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#39;');\n}\n\nfunction label(group, v) {\n  const s = oneLine(v, 60);\n  if (!s) return '';\n  return (VALUES[group] && VALUES[group][s]) || s;\n}\n\nfunction date(v) {\n  const s = oneLine(v, 10);\n  return /^\\d{4}-\\d{2}-\\d{2}$/.test(s) ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : '';\n}\n\nfunction nightsBetween(a, b) {\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(a || '') || !/^\\d{4}-\\d{2}-\\d{2}$/.test(b || '')) return null;\n  const n = Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);\n  return n > 0 && n <= 365 ? n : null;\n}\n\nfunction berlin(iso) {\n  try {\n    return new Date(iso).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' });\n  } catch (e) {\n    return String(iso);\n  }\n}\n\nfunction invalid(error, id) {\n  return { valid: false, error, id: typeof id === 'string' && ID.test(id) ? id : null };\n}\n\nfunction renderEnquiry(body, config, now) {\n  const b = body && typeof body === 'object' && !Array.isArray(body) ? body : null;\n  if (!b) return invalid('body');\n  if (b.schema !== SCHEMA) return invalid('schema', b.id);\n  if (typeof b.id !== 'string' || !ID.test(b.id)) return invalid('id');\n  const kind = typeof b.kind === 'string' && Object.prototype.hasOwnProperty.call(KINDS, b.kind) ? b.kind : null;\n  if (!kind) return invalid('kind', b.id);\n  const c = b.contact && typeof b.contact === 'object' ? b.contact : {};\n  const name = oneLine(c.name, 120);\n  const email = oneLine(c.email, 254);\n  if (name.length < 2) return invalid('name', b.id);\n  if (!EMAIL.test(email)) return invalid('email', b.id);\n  const dedupeKey = /^[0-9a-f]{64}$/.test(b.dedupeKey || '') ? b.dedupeKey : b.id;\n\n  const environment = oneLine(b.environment, 20) || 'unknown';\n  const live = environment === 'production' && b.test === false;\n  const test = !live;\n  const locale = c.locale === 'en' || b.locale === 'en' ? 'en' : 'de';\n  const k = KINDS[kind];\n\n  const phone = oneLine(c.phone, 40);\n  const phoneOk = /^[0-9+()/.\\s-]{5,40}$/.test(phone);\n  const message = str(c.message, 4000).replace(/\\r\\n?/g, '\\n').replace(/\\n{3,}/g, '\\n\\n');\n  const r = b.residence && typeof b.residence === 'object' ? b.residence : null;\n  const residence = r ? oneLine(r.name, 120) : '';\n  const s = b.stay && typeof b.stay === 'object' ? b.stay : null;\n  const t = b.tenancy && typeof b.tenancy === 'object' ? b.tenancy : null;\n  const p = b.payment && typeof b.payment === 'object' ? b.payment : null;\n\n  const arrival = s ? date(s.arrival) : '';\n  const departure = s ? date(s.departure) : '';\n  const nights = s ? (Number.isInteger(s.nights) ? s.nights : nightsBetween(s.arrival, s.departure)) : null;\n  const guests = s && Number.isInteger(s.guests) ? s.guests : null;\n\n  /* ── Rows: [label, value as HTML] — every value escaped here, once ── */\n  const rows = [];\n  const add = (l, v, html) => { if (v !== '' && v !== null && v !== undefined) rows.push([l, html !== undefined ? html : esc(v)]); };\n  add('Name', name);\n  add('E-Mail', email, `<a href=\"mailto:${esc(email)}\" style=\"color:#7a5c3e;text-decoration:none;\">${esc(email)}</a>`);\n  if (phone) add('Telefon', phone, phoneOk ? `<a href=\"tel:${esc(phone.replace(/[^0-9+]/g, ''))}\" style=\"color:#7a5c3e;text-decoration:none;\">${esc(phone)}</a>` : esc(phone));\n  add('Sprache', locale === 'en' ? 'Englisch – bitte auf Englisch antworten' : 'Deutsch');\n  add(r && r.kind === 'commercial' ? 'Fläche' : 'Residenz', residence);\n  if (arrival || departure) add('Zeitraum', `${arrival || '–'} bis ${departure || '–'}${nights ? ` · ${nights} ${nights === 1 ? 'Nacht' : 'Nächte'}` : ''}`);\n  add('Gäste', guests);\n  if (s) add('Schlafzimmer', label('bedroomPackage', s.bedroomPackage));\n  if (p) add('Bevorzugte Zahlung', label('preferredMethod', p.preferredMethod) ? `${label('preferredMethod', p.preferredMethod)} (nur Wunsch – keine Zahlung erfolgt)` : '');\n  if (t) {\n    add('Interesse', label('interest', t.interest));\n    add('Anfragende', label('partyType', t.partyType));\n    add('Unternehmen', oneLine(t.company, 160));\n    add('Gewünschter Beginn', date(t.desiredStart));\n    add('Zeitrahmen', label('timing', t.timing));\n    add('Mietdauer', label('expectedDuration', t.expectedDuration));\n    add('Anliegen', label('request', t.request));\n  }\n\n  /* ── Subject ── */\n  const dates = arrival && departure ? `${arrival}–${departure}` : '';\n  const subject = [test ? `[TEST] ${k.label}` : k.label, residence, dates, name, locale === 'en' ? 'EN' : '']\n    .filter(Boolean)\n    .join(' · ')\n    .replace(/[\\r\\n]+/g, ' ')\n    .slice(0, 200);\n\n  /* ── HTML ── */\n  const received = berlin(typeof b.receivedAt === 'string' ? b.receivedAt : now.toISOString());\n  const replySubject = encodeURIComponent(locale === 'en' ? 'Your enquiry at BoLaGio' : 'Ihre Anfrage bei BoLaGio');\n  const rowsHtml = rows\n    .map(([l, v]) => `<tr><td style=\"padding:10px 0;border-bottom:1px solid #ece6dc;width:170px;vertical-align:top;font:12px/1.5 Helvetica,Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#8a7f72;\">${esc(l)}</td><td style=\"padding:10px 0;border-bottom:1px solid #ece6dc;vertical-align:top;font:15px/1.5 Helvetica,Arial,sans-serif;color:#1f1b16;\">${v}</td></tr>`)\n    .join('');\n  const messageHtml = message\n    ? `<tr><td style=\"padding:8px 40px 8px;\"><div style=\"font:12px/1.5 Helvetica,Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#8a7f72;margin:0 0 8px;\">Nachricht</div><div style=\"background:#f8f5f0;border-left:3px solid #b08d63;padding:16px 18px;font:15px/1.6 Helvetica,Arial,sans-serif;color:#1f1b16;\">${esc(message).replace(/\\n/g, '<br>')}</div></td></tr>`\n    : '';\n  const banner = test\n    ? `<tr><td style=\"background:#efe6d6;padding:10px 40px;font:12px/1.5 Helvetica,Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#6b5434;\">Test · ${esc(environment)} – keine echte Anfrage</td></tr>`\n    : '';\n  const html = `<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>${esc(subject)}</title></head>\n<body style=\"margin:0;padding:0;background:#f3efe8;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f3efe8;\"><tr><td align=\"center\" style=\"padding:32px 12px;\">\n<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"width:100%;max-width:600px;background:#ffffff;\">\n<tr><td style=\"padding:28px 40px 20px;border-bottom:1px solid #ece6dc;\"><div style=\"font:600 13px/1 Georgia,'Times New Roman',serif;letter-spacing:.32em;text-transform:uppercase;color:#1f1b16;\">BoLaGio</div><div style=\"font:11px/1.6 Helvetica,Arial,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:#8a7f72;margin-top:6px;\">Residences · Bayreuth</div></td></tr>\n${banner}\n<tr><td style=\"padding:32px 40px 8px;\"><div style=\"font:12px/1.5 Helvetica,Arial,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#b08d63;\">${esc(k.label)}</div><h1 style=\"margin:8px 0 12px;font:400 26px/1.25 Georgia,'Times New Roman',serif;color:#1f1b16;\">${esc(name)}${residence ? ` · ${esc(residence)}` : ''}</h1><p style=\"margin:0;font:15px/1.6 Helvetica,Arial,sans-serif;color:#4a4238;\">${esc(k.intro)}</p></td></tr>\n<tr><td style=\"padding:16px 40px 8px;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">${rowsHtml}</table></td></tr>\n${messageHtml}\n<tr><td style=\"padding:24px 40px 32px;\"><a href=\"mailto:${esc(email)}?subject=${replySubject}\" style=\"display:inline-block;background:#1f1b16;color:#ffffff;text-decoration:none;font:13px/1 Helvetica,Arial,sans-serif;letter-spacing:.12em;text-transform:uppercase;padding:14px 22px;\">${locale === 'en' ? 'Antworten (auf Englisch)' : 'Antworten'}</a></td></tr>\n<tr><td style=\"padding:16px 40px 24px;border-top:1px solid #ece6dc;font:12px/1.6 Helvetica,Arial,sans-serif;color:#8a7f72;\">Eingang ${esc(received)} · Referenz ${esc(b.id)}<br>Umgebung ${esc(environment)}${b.source ? ` · Quelle ${esc(oneLine(b.source, 60))}` : ''} · bolagio-residences.de</td></tr>\n</table></td></tr></table></body></html>`;\n\n  const recipient = config.recipient;\n  return {\n    valid: true,\n    error: null,\n    id: b.id,\n    dedupeKey,\n    kind,\n    environment,\n    test,\n    graphUrl: config.mailbox === 'me'\n      ? 'https://graph.microsoft.com/v1.0/me/sendMail'\n      : `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(config.mailbox)}/sendMail`,\n    graph: {\n      message: {\n        subject,\n        body: { contentType: 'HTML', content: html },\n        toRecipients: [{ emailAddress: { address: recipient } }],\n        replyTo: [{ emailAddress: { address: email, name } }],\n      },\n      saveToSentItems: true,\n    },\n    record: { enquiry_id: b.id, dedupe_key: dedupeKey, kind, environment, received_at: typeof b.receivedAt === 'string' ? b.receivedAt.slice(0, 40) : now.toISOString() },\n  };\n}\n\nreturn [{ json: renderEnquiry($input.first().json.body, CONFIG, new Date()) }];"
+      },
+      "id": "ee9c920a-d6f3-4f97-a039-312c9764c280",
+      "name": "Validate & render",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "20f367f0-8308-403c-a089-fd053f66e534",
+              "leftValue": "={{ $json.valid === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5d2f2d8b-0730-4866-ad4d-a2b05b408147",
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: false, error: $('Validate & render').first().json.error }) }}",
+        "options": {
+          "responseCode": 422
+        }
+      },
+      "id": "02145cea-76cb-4138-ac6b-291c623a51fb",
+      "name": "Respond 422 invalid",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "bolagio_website_enquiries"
+        },
+        "matchType": "anyCondition",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "enquiry_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Validate & render').first().json.id }}"
+            },
+            {
+              "keyName": "dedupe_key",
+              "condition": "eq",
+              "keyValue": "={{ $('Validate & render').first().json.dedupeKey }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "id": "efb838bc-6f25-4f7f-af55-2fb354614874",
+      "name": "Find earlier",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        660,
+        200
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "05371407-f9c0-4f39-a559-f5f656c083f4",
+              "leftValue": "={{ !!$json.enquiry_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b5422705-d748-4a33-a43b-a8225cae29fb",
+      "name": "Already processed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: true, id: $('Validate & render').first().json.id, duplicate: true }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "4d5fbab2-f440-4ea2-ac97-f559cd66f01e",
+      "name": "Respond 200 duplicate",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Validate & render').first().json.graphUrl }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Validate & render').first().json.graph) }}",
+        "options": {
+          "timeout": 6000
+        }
+      },
+      "id": "19af8d17-45d9-4930-a563-1a2c2ae098e0",
+      "name": "Send via Microsoft Graph",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        300
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: false, error: \"mail_not_accepted\" }) }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "id": "5a262ad7-1b52-489c-a284-a2d70fa49390",
+      "name": "Respond 502 not sent",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "bolagio_website_enquiries"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "enquiry_id": "={{ $('Validate & render').first().json.record.enquiry_id }}",
+            "dedupe_key": "={{ $('Validate & render').first().json.record.dedupe_key }}",
+            "kind": "={{ $('Validate & render').first().json.record.kind }}",
+            "environment": "={{ $('Validate & render').first().json.record.environment }}",
+            "received_at": "={{ $('Validate & render').first().json.record.received_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "enquiry_id",
+              "displayName": "enquiry_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dedupe_key",
+              "displayName": "dedupe_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "kind",
+              "displayName": "kind",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "environment",
+              "displayName": "environment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "received_at",
+              "displayName": "received_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "60e02789-c99d-46a0-a989-5e870d45b424",
+      "name": "Record enquiry",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        240
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: true, id: $('Validate & render').first().json.id }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "dfe476bd-5b81-4350-afd9-8b679b2e2df3",
+      "name": "Respond 200 accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "Website enquiry": {
+      "main": [
+        [
+          {
+            "node": "Validate & render",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & render": {
+      "main": [
+        [
+          {
+            "node": "Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid?": {
+      "main": [
+        [
+          {
+            "node": "Find earlier",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 422 invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find earlier": {
+      "main": [
+        [
+          {
+            "node": "Already processed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already processed?": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send via Microsoft Graph",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send via Microsoft Graph": {
+      "main": [
+        [
+          {
+            "node": "Record enquiry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 502 not sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record enquiry": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
