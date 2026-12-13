@@ -1,6 +1,6 @@
 # Galerie 26 — exhibition labels · verification report
 
-Result: **PASS** · run 2026-12-12T10:44:33+00:00 → 2026-12-12T10:45:46+00:00 (UTC)
+Result: **PASS** · run 2026-12-13T13:42:41+00:00 → 2026-12-13T13:43:43+00:00 (UTC)
 
 Decoders: zbar 0.23.93 · zxing-cpp 3.2.2 · jsqr 1.4.0 · opencv 5.1.0 — four unrelated implementations.
 
@@ -16,7 +16,7 @@ Decoders: zbar 0.23.93 · zxing-cpp 3.2.2 · jsqr 1.4.0 · opencv 5.1.0 — four
 | g26-003 | Imaginary Landscape 89 | `Galerie-26-QR-Assets-v2/svg/g26-003.svg` | `4f251a221b838ea1…` | https://bolagio-residences.de/gallery/werke/g26-003 | ✓ p1/3 | ✓ | 200 · artwork page verified | verified | ready — pending your physical proof scan |
 | g26-004 | Imaginary Landscape 90 | `Galerie-26-QR-Assets-v2/svg/g26-004.svg` | `b41e82eb24d9373d…` | https://bolagio-residences.de/gallery/werke/g26-004 | ✓ p1/4 | ✓ | 200 · artwork page verified | verified | ready — pending your physical proof scan |
 | g26-005 | Letter 2b | `Galerie-26-QR-Assets-v2/svg/g26-005.svg` | `6bade6c6852bdaa7…` | https://bolagio-residences.de/gallery/werke/g26-005 | ✓ p1/5 | ✓ | 200 · artwork page verified | verified | ready — pending your physical proof scan |
-| g26-006 | Letter 3t | `Galerie-26-QR-Assets-v2/svg/g26-006.svg` | `f39b5fa6cbf07122…` | https://bolagio-residences.de/gallery/werke/g26-006 | ✓ p2/1 | ✓ | 200 · artwork page verified | verified — published fields only; missing: technique, dimensions, year | ready — pending your physical proof scan |
+| g26-006 | Letter 37 | `Galerie-26-QR-Assets-v2/svg/g26-006.svg` | `f39b5fa6cbf07122…` | https://bolagio-residences.de/gallery/werke/g26-006 | ✓ p2/1 | ✓ | 200 · artwork page verified | verified — published fields only; missing: technique, dimensions, year | ready — pending your physical proof scan |
 | g26-007 | Letter 86 | `Galerie-26-QR-Assets-v2/svg/g26-007.svg` | `2119c2ef8e8dae95…` | https://bolagio-residences.de/gallery/werke/g26-007 | ✓ p2/2 | ✓ | 200 · artwork page verified | verified | ready — pending your physical proof scan |
 | g26-008 | Letter 88 | `Galerie-26-QR-Assets-v2/svg/g26-008.svg` | `bdc24b147f20947d…` | https://bolagio-residences.de/gallery/werke/g26-008 | ✓ p2/3 | ✓ | 200 · artwork page verified | verified — published fields only; missing: technique, dimensions, year | ready — pending your physical proof scan |
 | g26-009 | Port 15 | `Galerie-26-QR-Assets-v2/svg/g26-009.svg` | `022352571154d65a…` | https://bolagio-residences.de/gallery/werke/g26-009 | ✓ p2/4 | ✓ | 200 · artwork page verified | verified | ready — pending your physical proof scan |

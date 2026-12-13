@@ -1,7 +1,7 @@
 {
   "result": "PASS",
-  "started": "2026-12-12T10:44:33+00:00",
-  "finished": "2026-12-12T10:45:46+00:00",
+  "started": "2026-12-13T13:42:41+00:00",
+  "finished": "2026-12-13T13:43:43+00:00",
   "checks": {
     "exactly15Labels": true,
     "noDuplicateIdsOrUrls": true,
@@ -132,8 +132,8 @@
     },
     {
       "artwork_id": "g26-006",
-      "artwork_title": "Letter 3t",
-      "label_file": "g26-006_letter-3t",
+      "artwork_title": "Letter 37",
+      "label_file": "g26-006_letter-37",
       "qr_source_filename": "Galerie-26-QR-Assets-v2/svg/g26-006.svg",
       "qr_source_sha256": "f39b5fa6cbf0712276f9aa6e063231e30467250a0ac77fc5636f04ca2ad74af3",
       "qr_source_checksum_unchanged": true,
@@ -145,7 +145,7 @@
       "a4_page_slot": "p2/1",
       "live_status": 200,
       "live_destination": "artwork page verified",
-      "live_page_title": "Letter 3t — Milan Marin — Galerie 26, Bayreuth",
+      "live_page_title": "Letter 37 — Milan Marin — Galerie 26, Bayreuth",
       "metadata_status": "verified — published fields only; missing: technique, dimensions, year",
       "print_ready": "ready — pending your physical proof scan"
     },
@@ -1652,7 +1652,7 @@
     "g26-006": {
       "status": 200,
       "redirect": null,
-      "pageTitle": "Letter 3t — Milan Marin — Galerie 26, Bayreuth",
+      "pageTitle": "Letter 37 — Milan Marin — Galerie 26, Bayreuth",
       "titleOk": true,
       "h1Ok": true,
       "referenceOk": true,
