@@ -4,6 +4,7 @@ import { DEMO_ARTIST, DEMO_ARTWORKS, DEMO_BASE, findDemoArtwork } from '@/lib/ga
 import type { Metadata } from 'next';
 import { hasPreviewAccess, PREVIEW_COOKIE, previewMetadata } from '@/lib/gallery/preview';
 import { neighbours, workVM } from '@/lib/gallery/view';
+import { appEnvironment } from '@/lib/config/environment';
 import { ArtworkView } from '@/app/(gallery)/gallery/werke/[id]/artwork-client';
 import { PreviewRibbon } from '@/components/gallery/preview-ribbon';
 
@@ -21,7 +22,7 @@ export default async function PreviewArtworkPage({ params }: { params: { id: str
   return (
     <>
       <PreviewRibbon />
-      <ArtworkView work={workVM(a, DEMO_ARTIST, DEMO_BASE)} nav={neighbours(DEMO_ARTWORKS, a.id, DEMO_BASE)} basePath={DEMO_BASE} preview />
+      <ArtworkView work={workVM(a, DEMO_ARTIST, DEMO_BASE, appEnvironment())} nav={neighbours(DEMO_ARTWORKS, a.id, DEMO_BASE)} basePath={DEMO_BASE} preview />
     </>
   );
 }

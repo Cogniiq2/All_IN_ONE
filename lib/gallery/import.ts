@@ -25,6 +25,7 @@
  * ══════════════════════════════════════════════════════════════════════════
  */
 
+import { CURATORIAL_FIELDS } from './editorial';
 import {
   AVAILABILITY,
   CONTENT_REVIEW,
@@ -295,6 +296,15 @@ export function runImport({ catalogue, rows, knownArtists, image, now }: ImportI
     for (const [col, key] of TEXT_FIELDS) {
       const de = row[`${col}_de` as Column];
       const en = row[`${col}_en` as Column];
+      // Curated narratives are edited in the catalogue through the editorial review, never by a
+      // spreadsheet: a row may not replace or clear them, even by accident (lib/gallery/editorial.ts).
+      if (a.editorial && (CURATORIAL_FIELDS as readonly string[]).includes(key) && (has(de) || has(en))) {
+        const before = a[key] as Text | null;
+        if (mergeText(before, de, en)?.de !== before?.de || mergeText(before, de, en)?.en !== before?.en) {
+          err(n, id, has(de) ? `${col}_de` : `${col}_en`, `${id} carries curated narratives (editorial ${a.editorial.status}); the import does not change ${key} — edit it in the catalogue with the editorial review, or leave the cell empty`);
+        }
+        continue;
+      }
       if (has(en) && !isClear(en) && !has(de) && !(a[key] as Text | null)?.de) err(n, id, `${col}_en`, 'an English text needs its German original');
       set(key, mergeText(a[key] as Text | null, de, en) as never);
     }
@@ -390,7 +400,9 @@ export function runImport({ catalogue, rows, knownArtists, image, now }: ImportI
     // SEO
     for (const [col, key, max] of [['seo_title', 'seoTitle', 70], ['seo_description', 'seoDescription', 170]] as const) {
       const v = row[col];
-      if (isClear(v)) set(key, null);
+      if (key === 'seoDescription' && a.editorial && (isClear(v) || (has(v) && v.trim() !== a.seoDescription))) {
+        err(n, id, col, `${id} carries curated narratives; its seo_description is written with them — edit it in the catalogue, or leave the cell empty`);
+      } else if (isClear(v)) set(key, null);
       else if (has(v)) {
         if (v.trim().length > max) err(n, id, col, `${col} is ${v.trim().length} characters; at most ${max}`);
         else set(key, v.trim());

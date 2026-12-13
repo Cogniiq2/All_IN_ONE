@@ -34,9 +34,11 @@ export interface GalleryHomeProps {
   /** '/gallery' for the exhibition, '/gallery/vorschau' for the private preview — same components. */
   basePath: string;
   preview?: boolean;
+  /** True when the exhibited works' curatorial texts may be shown here (lib/gallery/editorial.ts). */
+  stories?: boolean;
 }
 
-export function GalleryHome({ works, artist, exhibitionTitle: titleText, basePath, preview = false }: GalleryHomeProps) {
+export function GalleryHome({ works, artist, exhibitionTitle: titleText, basePath, preview = false, stories = false }: GalleryHomeProps) {
   const { tr, locale } = useG();
   const [asking, setAsking] = useState(false);
   const root = useReveals<HTMLDivElement>([locale]);
@@ -141,7 +143,8 @@ export function GalleryHome({ works, artist, exhibitionTitle: titleText, basePat
           <div className="g-grid">
             <div className="g-intro-body">
               <p className="g-lead" data-reveal>{tr(preview ? G.preview.introLead : G.intro.lead)}</p>
-              <p className="g-small" data-reveal style={{ ['--i' as string]: 1 }}>{tr(G.intro.service)}</p>
+              {stories && <p className="g-intro-stories" data-reveal style={{ ['--i' as string]: 1 }}>{tr(G.intro.stories)}</p>}
+              <p className="g-small" data-reveal style={{ ['--i' as string]: stories ? 2 : 1 }}>{tr(G.intro.service)}</p>
             </div>
           </div>
         </section>

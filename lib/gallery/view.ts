@@ -11,6 +11,7 @@
 
 import type { Artwork, ArtworkImage, Text } from '@/lib/gallery/schema';
 import { priceLine } from '@/lib/gallery/schema';
+import { artistStatementVisible, curatorialTextsVisible } from '@/lib/gallery/editorial';
 
 export interface ImageVM {
   src: string;
@@ -47,8 +48,23 @@ export interface WorkVM extends WorkCardVM {
   materials: Text | null;
   style: Text | null;
   framing: Text | null;
-  shortDescription: Text | null;
-  sections: Array<{ key: 'description' | 'process' | 'context' | 'interpretation' | 'provenance'; text: Text }>;
+  /**
+   * The curatorial texts — "Zum Werk" — or null when there are none or this
+   * environment may not show them yet (lib/gallery/editorial.ts).
+   */
+  essay: {
+    subtitle: Text | null;
+    intro: Text | null;
+    narrative: Text | null;
+    process: Text | null;
+    context: Text | null;
+    closing: Text | null;
+    /** True when the texts are Galerie 26's readings (an editorial block) — the page says so. */
+    curatorial: boolean;
+  } | null;
+  /** The artist's own words, only once he has approved them. */
+  artistStatement: { text: Text; attribution: Text } | null;
+  sections: Array<{ key: 'provenance'; text: Text }>;
   quote: { text: Text; source: string | null } | null;
   details: ImageVM[];
   archived: boolean;
@@ -98,13 +114,27 @@ export function cardVM(a: Artwork, basePath: string): WorkCardVM {
   };
 }
 
-export function workVM(a: Artwork, artist: { id: string; name: string } | undefined, basePath: string): WorkVM {
+export function workVM(
+  a: Artwork,
+  artist: { id: string; name: string } | undefined,
+  basePath: string,
+  environment: 'local' | 'preview' | 'staging' | 'production',
+): WorkVM {
   const sections: WorkVM['sections'] = [];
-  if (a.description) sections.push({ key: 'description', text: a.description });
-  if (a.process) sections.push({ key: 'process', text: a.process });
-  if (a.context) sections.push({ key: 'context', text: a.context });
-  if (a.interpretation) sections.push({ key: 'interpretation', text: a.interpretation });
   if (a.provenance) sections.push({ key: 'provenance', text: a.provenance });
+  const texts = curatorialTextsVisible(a, environment);
+  const essay: WorkVM['essay'] =
+    texts && (a.subtitle || a.shortDescription || a.description || a.process || a.context || a.interpretation)
+      ? {
+          subtitle: a.subtitle,
+          intro: a.shortDescription,
+          narrative: a.description,
+          process: a.process,
+          context: a.context,
+          closing: a.interpretation,
+          curatorial: a.editorial !== null,
+        }
+      : null;
   return {
     ...cardVM(a, basePath),
     titleTranslation: a.titleTranslation,
@@ -113,7 +143,8 @@ export function workVM(a: Artwork, artist: { id: string; name: string } | undefi
     materials: a.materials,
     style: a.style,
     framing: a.framing,
-    shortDescription: a.shortDescription,
+    essay,
+    artistStatement: artistStatementVisible(a) && a.artistStatement ? { text: a.artistStatement.text, attribution: a.artistStatement.attribution } : null,
     sections,
     quote: a.quote,
     details: a.details.map(imageVM),

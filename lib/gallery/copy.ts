@@ -31,6 +31,10 @@ export const G = {
       de: 'Galerie 26 zeigt Originale in Bayreuth. Die aktuelle Ausstellung ist der Malerei von Milan Marin gewidmet.',
       en: 'Galerie 26 shows original works in Bayreuth. The current exhibition is devoted to the paintings of Milan Marin.',
     },
+    stories: {
+      de: 'Zu jedem Werk gibt es einen eigenen Text der Galerie: eine Lesart, die das Betrachten begleiten soll, nicht ersetzen. Sie finden ihn auf der Seite des Werks, auch über den QR-Code neben dem Bild.',
+      en: 'Each work has its own text by the gallery, a reading meant to accompany looking rather than replace it. You will find it on the work’s page, also through the QR code beside the painting.',
+    },
     service: {
       de: 'Jedes Werk ist ein Unikat. Wer sich für eine Arbeit interessiert, spricht mit uns — persönlich und unverbindlich.',
       en: 'Every work is unique. If a piece speaks to you, talk to us — in person and without obligation.',
@@ -108,6 +112,11 @@ export const G = {
     techniqueSection: { de: 'Entstehung & Technik', en: 'Making & technique' },
     context: { de: 'Kontext', en: 'Context' },
     interpretation: { de: 'Deutung', en: 'Interpretation' },
+    essay: { de: 'Zum Werk', en: 'On the work' },
+    essayMore: { de: 'Weiterlesen', en: 'Read on' },
+    essayProcess: { de: 'Material und Oberfläche', en: 'Material and surface' },
+    essayCredit: { de: 'Eine kuratorische Lesart der Galerie 26', en: 'A curatorial reading by Galerie 26' },
+    artistStatement: { de: 'Der Künstler', en: 'The artist' },
     previous: { de: 'Vorheriges Werk', en: 'Previous work' },
     next: { de: 'Nächstes Werk', en: 'Next work' },
     noImage: { de: 'Die Fotografie dieses Werks folgt.', en: 'The photograph of this work will follow.' },

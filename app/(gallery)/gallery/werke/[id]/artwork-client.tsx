@@ -17,6 +17,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { NeighbourVM, WorkVM } from '@/lib/gallery/view';
+import type { Text } from '@/lib/gallery/schema';
 import { G } from '@/lib/gallery/copy';
 import { catalogueNumber, formatDimensions, formatPrice, paragraphs, referenceLabel } from '@/lib/gallery/format';
 import { GalleryHeader } from '@/components/gallery/header';
@@ -26,10 +27,6 @@ import { EnquiryPanel } from '@/components/gallery/enquiry-panel';
 import { Viewer } from '@/components/gallery/viewer';
 
 const SECTION_LABEL = {
-  description: G.artwork.description,
-  process: G.artwork.process,
-  context: G.artwork.context,
-  interpretation: G.artwork.interpretation,
   provenance: G.artwork.provenance,
 } as const;
 
@@ -47,22 +44,37 @@ export function ArtworkView({ work: w, nav, basePath, preview = false }: Artwork
   const [viewing, setViewing] = useState(false);
   const wallButton = useRef<HTMLButtonElement>(null);
   const inlineCta = useRef<HTMLDivElement>(null);
-  const [barVisible, setBarVisible] = useState(false);
+  const essaySection = useRef<HTMLElement>(null);
+  const [pastCta, setPastCta] = useState(false);
+  const [reading, setReading] = useState(false);
   const root = useReveals<HTMLDivElement>([locale, w.id]);
 
   // The mobile action bar shows once the visitor has scrolled past the label's
-  // own button — never on arrival, where it would cover the work's number and title.
+  // own button — never on arrival, where it would cover the work's number and title —
+  // and steps aside while the text about the work runs under it, so it never sits over
+  // a line being read. It returns once the text has scrolled past.
   useEffect(() => {
     const el = inlineCta.current;
     if (!el || !('IntersectionObserver' in window)) return;
-    const io = new IntersectionObserver(([e]) => setBarVisible(!e.isIntersecting && e.boundingClientRect.top < 0), { threshold: 0 });
+    const io = new IntersectionObserver(([e]) => setPastCta(!e.isIntersecting && e.boundingClientRect.top < 0), { threshold: 0 });
     io.observe(el);
     return () => io.disconnect();
   }, [w.id]);
+  useEffect(() => {
+    const el = essaySection.current;
+    if (!el || !('IntersectionObserver' in window)) return;
+    // Observed against the bottom band of the screen, where the bar would sit.
+    const io = new IntersectionObserver(([e]) => setReading(e.isIntersecting), { threshold: 0, rootMargin: '-85% 0px 0px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [w.id]);
+  const barVisible = pastCta && !reading;
 
   const forSale = w.availability === 'available' || w.availability === 'reserved';
   const cta = !forSale ? G.artwork.enquireSold : w.availability === 'reserved' ? G.artwork.enquireReserved : G.artwork.enquire;
   const priceText = w.price.kind === 'price' ? formatPrice(w.price.cents, locale, w.price.currency) : null;
+  const e = w.essay;
+  const hasEssayBody = !!e && !!(e.subtitle || e.narrative || e.context || e.process || e.closing);
 
   return (
     <>
@@ -107,6 +119,20 @@ export function ArtworkView({ work: w, nav, basePath, preview = false }: Artwork
                 {w.titleTranslation && locale === 'en' && <p className="g-small" style={{ marginTop: 6 }}>{tr(w.titleTranslation)}</p>}
                 {w.year && <p className="g-artwork-year">{w.year}</p>}
               </div>
+
+              {/* The introduction belongs to the label: on a QR arrival it is the first thing
+                  read after the title, and it says that the work has its own text below. */}
+              {w.essay?.intro && (
+                <div className="g-label-intro">
+                  <p lang={langOf(w.essay.intro, locale)}>{tr(w.essay.intro)}</p>
+                  {hasEssayBody && (
+                    <a href="#zum-werk" className="g-link g-label-more">
+                      <span className="g-label">{tr(G.artwork.essayMore)}</span>
+                      <svg viewBox="0 0 10 14" width="10" height="14" aria-hidden="true"><path d="M5 0v12M1 8.5l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.1" /></svg>
+                    </a>
+                  )}
+                </div>
+              )}
 
               {w.archived && <p className="g-small" style={{ color: 'var(--g-ink)' }}>{tr(G.artwork.archivedNote)}</p>}
 
@@ -156,22 +182,44 @@ export function ArtworkView({ work: w, nav, basePath, preview = false }: Artwork
           </div>
         </article>
 
-        {/* ── The longer texts, only those that exist ─────────────────── */}
-        {(w.shortDescription || w.sections.length > 0 || w.quote || w.details.length > 0) && (
+        {/* ── Zum Werk: the curatorial texts, set like a page of a monograph ── */}
+        {e && hasEssayBody && (
+          <section ref={essaySection} id="zum-werk" className="g-essay" aria-labelledby="g-essay-heading">
+            <h2 id="g-essay-heading" className="g-essay-head" data-reveal>
+              <span className="g-label">{tr(G.artwork.essay)}</span>
+              {e.subtitle && <span className="g-essay-subtitle" lang={langOf(e.subtitle, locale)}>{tr(e.subtitle)}</span>}
+            </h2>
+            <div className="g-essay-body" data-reveal>
+              {e.narrative && <Prose text={e.narrative} />}
+              {e.context && <Prose text={e.context} />}
+              {e.closing && (
+                <p className="g-essay-closing" lang={langOf(e.closing, locale)}>{tr(e.closing)}</p>
+              )}
+              {e.process && (
+                <section className="g-essay-process" aria-labelledby="g-essay-process">
+                  <h3 id="g-essay-process" className="g-label">{tr(G.artwork.essayProcess)}</h3>
+                  <Prose text={e.process} />
+                </section>
+              )}
+              {e.curatorial && <p className="g-essay-credit">{tr(G.artwork.essayCredit)}</p>}
+            </div>
+          </section>
+        )}
+
+        {/* ── Further texts, only those that exist ──────────────────────── */}
+        {(w.artistStatement || w.sections.length > 0 || w.quote || w.details.length > 0) && (
           <div className="g-texts">
-            {w.shortDescription && (
-              <section className="g-text-row" data-reveal>
-                {/* The visible "About the work" label heads the description when there is one. */}
-                {!w.sections.some((sec) => sec.key === 'description') && <h2 className="g-sr">{tr(G.artwork.about)}</h2>}
-                <p className="g-lead" style={{ gridColumn: '5 / span 8' }}>{tr(w.shortDescription)}</p>
-              </section>
+            {w.artistStatement && (
+              <figure className="g-text-row g-quote" data-reveal>
+                <figcaption className="g-label" style={{ gridColumn: '1 / span 3' }}>{tr(G.artwork.artistStatement)}</figcaption>
+                <blockquote className="g-title" lang={langOf(w.artistStatement.text, locale)}>„{tr(w.artistStatement.text)}“</blockquote>
+                <p className="g-small" style={{ gridColumn: '3 / span 9' }}>{tr(w.artistStatement.attribution)}</p>
+              </figure>
             )}
             {w.sections.map((sec) => (
               <section key={sec.key} className="g-text-row" data-reveal>
                 <h2 className="g-label">{tr(SECTION_LABEL[sec.key])}</h2>
-                <div className="g-prose">
-                  {paragraphs(tr(sec.text)).map((p) => <p key={p.slice(0, 24)}>{p}</p>)}
-                </div>
+                <Prose text={sec.text} />
               </section>
             ))}
             {w.quote && (
@@ -244,6 +292,20 @@ export function ArtworkView({ work: w, nav, basePath, preview = false }: Artwork
         work={{ id: w.id, order: w.order, title: w.title, artist: w.artist?.name, thumb: w.image?.src, forSale }}
       />
     </>
+  );
+}
+
+/** The language a text is actually shown in: English falls back to German where no translation exists. */
+function langOf(t: Text, locale: 'de' | 'en'): 'de' | 'en' {
+  return locale === 'en' && t.en ? 'en' : 'de';
+}
+
+function Prose({ text }: { text: Text }) {
+  const { tr, locale } = useG();
+  return (
+    <div className="g-prose" lang={langOf(text, locale)}>
+      {paragraphs(tr(text)).map((p) => <p key={p.slice(0, 32)}>{p}</p>)}
+    </div>
   );
 }
 

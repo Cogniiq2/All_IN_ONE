@@ -25,6 +25,8 @@ export const PUBLICATION = ['draft', 'published', 'archived'] as const;
 export const AVAILABILITY = ['available', 'reserved', 'sold', 'not_for_sale'] as const;
 export const PRICE_DISPLAY = ['shown', 'on_request', 'hidden'] as const;
 export const CONTENT_REVIEW = ['pending', 'approved'] as const;
+/** The owners' editorial sign-off on the curatorial texts — separate from `contentReview`, which covers the facts. */
+export const EDITORIAL_STATUS = ['draft', 'approved'] as const;
 /**
  * The currencies a work may be priced in (ISO 4217) and the default when a price is given without one.
  * The gallery sells in Bayreuth to German consumers: euro only. Add a code here only on the owners'
@@ -56,6 +58,44 @@ export const ArtworkImageSchema = z
   })
   .strict();
 
+/**
+ * The curatorial texts of a work (subtitle, introduction, narrative, material and process, closing
+ * reflection) are Galerie 26's readings of the painting — never the artist's words, never facts
+ * about his life. This block records who speaks, whether the owners have approved the wording, and
+ * — internally, never rendered — what the texts rest on. A draft is shown on staging and locally
+ * for review and withheld in production (lib/gallery/editorial.ts).
+ */
+export const EditorialSchema = z
+  .object({
+    voice: z.literal('galerie-26'),
+    status: z.enum(EDITORIAL_STATUS),
+    approvedAt: z.string().datetime({ offset: true }).nullable().default(null),
+    /** Ids of the sources in docs/galerie-26/narratives/sources.md the texts rest on. Internal. */
+    sources: z.array(z.string().regex(/^S\d{2}$/, 'source ids look like S01')).default([]),
+    /** What the artist or the owners must still confirm before the wording is final. Internal. */
+    openQuestions: z.array(z.string().trim().min(1)).default([]),
+  })
+  .strict()
+  .superRefine((e, ctx) => {
+    if (e.status === 'approved' && !e.approvedAt) ctx.addIssue({ code: 'custom', path: ['approvedAt'], message: 'approved curatorial texts need approvedAt' });
+    if (e.status === 'draft' && e.approvedAt) ctx.addIssue({ code: 'custom', path: ['approvedAt'], message: 'a draft has no approvedAt' });
+  });
+
+/**
+ * The artist's own words about a work, once he has given them and approved the wording. Never
+ * written by the gallery, never paraphrased into quotation marks; rendered only when
+ * `approvedByArtist` is true. Empty (null) until then — no placeholder is shown.
+ */
+export const ArtistStatementSchema = z
+  .object({
+    text: TextSchema,
+    /** Where and when it was said, e.g. "Milan Marin im Gespräch mit Galerie 26, Bayreuth, Januar 2027". */
+    attribution: TextSchema,
+    recordedAt: z.string().regex(/^\d{4}-\d{2}(-\d{2})?$/, 'recordedAt is YYYY-MM or YYYY-MM-DD'),
+    approvedByArtist: z.boolean(),
+  })
+  .strict();
+
 export const ArtworkSchema = z
   .object({
     id: z.string().regex(ARTWORK_ID, 'id must look like g26-001'),
@@ -69,6 +109,8 @@ export const ArtworkSchema = z
 
     title: z.string().trim().min(1).nullable().default(null),
     titleTranslation: OptText,
+    /** Editorial subtitle (3–8 words), shown with the curatorial texts — never part of the title. */
+    subtitle: OptText,
     year: z.number().int().min(1800).max(2100).nullable().default(null),
 
     heightCm: z.number().positive().max(2000).nullable().default(null),
@@ -87,6 +129,8 @@ export const ArtworkSchema = z
     interpretation: OptText,
     quote: z.object({ text: TextSchema, source: z.string().nullable().default(null) }).strict().nullable().default(null),
     provenance: OptText,
+    editorial: EditorialSchema.nullable().default(null),
+    artistStatement: ArtistStatementSchema.nullable().default(null),
 
     priceCents: z.number().int().positive().max(100_000_000).nullable().default(null),
     currency: z.enum(CURRENCIES).default(DEFAULT_CURRENCY),
@@ -121,6 +165,8 @@ export const CatalogueSchema = z
   });
 
 export type Text = z.infer<typeof TextSchema>;
+export type Editorial = z.infer<typeof EditorialSchema>;
+export type ArtistStatement = z.infer<typeof ArtistStatementSchema>;
 export type ArtworkImage = z.infer<typeof ArtworkImageSchema>;
 export type Artwork = z.infer<typeof ArtworkSchema>;
 export type Catalogue = z.infer<typeof CatalogueSchema>;

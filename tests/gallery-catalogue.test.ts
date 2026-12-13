@@ -92,7 +92,9 @@ describe('the real catalogue', () => {
     for (const [id, title] of Object.entries(PROVISIONAL)) {
       const a = CATALOGUE.artworks.find((x) => x.id === id)!;
       expect([a.publication, a.contentReview, a.title, a.artistId, a.availability]).toEqual(['published', 'approved', title, 'milan-marin', 'available']);
-      expect([a.year, a.heightCm, a.widthCm, a.depthCm, a.technique, a.priceCents, a.priceNote, a.description]).toEqual([null, null, null, null, null, null, null, null]);
+      // No fact is filled in. The curatorial texts these works now carry (13 Dec 2026) are readings,
+      // not facts; tests/gallery-editorial.test.ts checks they state no year, size or technique.
+      expect([a.year, a.heightCm, a.widthCm, a.depthCm, a.technique, a.priceCents, a.priceNote]).toEqual([null, null, null, null, null, null, null]);
       expect(priceLine(a)).toEqual({ kind: 'on_request' });
       expect(a.image).not.toBeNull();
       expect(publicationProblems(a, artists)).toEqual([]);

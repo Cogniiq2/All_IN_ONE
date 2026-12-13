@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { SITE_URL } from '@/lib/content/brand';
+import { appEnvironment } from '@/lib/config/environment';
+import { curatorialTextsVisible } from '@/lib/gallery/editorial';
 import { artworkUrl, exhibitedArtworks, findArtist, findPublicArtwork, publicArtworks } from '@/lib/gallery/catalogue';
 import { GALLERY } from '@/lib/gallery/content';
 import { galleryShare, shareImageOf } from '@/lib/gallery/seo';
@@ -32,7 +34,9 @@ export function generateMetadata({ params }: { params: { id: string } }): Metada
   const who = artist?.name ?? GALLERY.name;
   const facts = [a.year, a.technique?.de].filter(Boolean).join(', ');
   const title = a.seoTitle ?? `${a.title} — ${who}`;
-  const description = a.seoDescription ?? `${who}, „${a.title}“${facts ? ` (${facts})` : ''}. Original in der Galerie 26, Bayreuth.`;
+  // A work's own description is written with its curatorial texts and released with them.
+  const own = a.seoDescription && curatorialTextsVisible(a, appEnvironment()) ? a.seoDescription : null;
+  const description = own ?? `${who}, „${a.title}“${facts ? ` (${facts})` : ''}. Original in der Galerie 26, Bayreuth.`;
   return {
     title,
     description,
@@ -68,7 +72,7 @@ export default function ArtworkPage({ params }: { params: { id: string } }) {
 
   return (
     <>
-      <ArtworkView work={workVM(a, artist, '/gallery')} nav={nav} basePath="/gallery" />
+      <ArtworkView work={workVM(a, artist, '/gallery', appEnvironment())} nav={nav} basePath="/gallery" />
       <JsonLd data={structured} />
     </>
   );
