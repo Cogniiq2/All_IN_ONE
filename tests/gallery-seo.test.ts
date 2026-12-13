@@ -45,17 +45,25 @@ describe('gallery SEO — prepared, not activated', () => {
 
   it('omits unconfirmed facts from metadata and structured data instead of printing placeholders', () => {
     // g26-002 is published with title, artist and photograph only (owners, 12 Dec 2026).
+    // Production, where the draft curatorial texts (and their description) are withheld:
+    vi.stubEnv('APP_ENV', 'production');
     const meta = artworkRoute.generateMetadata({ params: { id: 'g26-002' } });
     expect(meta.description).toBe('Milan Marin, „Imaginary Landscape 21“. Original in der Galerie 26, Bayreuth.');
     expect(JSON.stringify(meta)).not.toMatch(/null|undefined|\(\)|, \)/);
+    // A confirmed work keeps its facts.
+    expect(artworkRoute.generateMetadata({ params: { id: 'g26-001' } }).description).toMatch(/\(2026, Fresko auf Leinwand\)/);
+    // Staging shows the work's own description, which names no year, size or technique either.
+    vi.stubEnv('APP_ENV', 'staging');
+    const draft = artworkRoute.generateMetadata({ params: { id: 'g26-002' } }).description ?? '';
+    expect(draft).toMatch(/^Imaginary Landscape 21 von Milan Marin/);
+    expect(draft).not.toMatch(/\b(19|20)\d{2}\b|\bcm\b|Fresko|null|undefined/);
+    vi.unstubAllEnvs();
     const page = ArtworkPage({ params: { id: 'g26-002' } }) as unknown as { props: { children: { props: Record<string, any> }[] } }; // eslint-disable-line @typescript-eslint/no-explicit-any
     const [view, jsonLd] = page.props.children;
     expect(Object.keys(jsonLd.props.data).sort()).toEqual(['@context', '@id', '@type', 'artform', 'creator', 'identifier', 'image', 'name', 'url']);
     expect(jsonLd.props.data.creator).toEqual({ '@type': 'Person', name: 'Milan Marin' });
     expect([view.props.nav.index + 1, view.props.nav.total]).toEqual([2, 15]);
     expect([view.props.work.year, view.props.work.technique, view.props.work.dimensions, view.props.work.price]).toEqual([null, null, null, { kind: 'on_request' }]);
-    // A confirmed work keeps its facts.
-    expect(artworkRoute.generateMetadata({ params: { id: 'g26-001' } }).description).toMatch(/\(2026, Fresko auf Leinwand\)/);
   });
 
   it('has a canonical gallery URL and factual German metadata', () => {
