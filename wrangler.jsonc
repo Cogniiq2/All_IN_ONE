@@ -36,6 +36,9 @@
         "APP_ENV": "staging",
         "BEDS24_MODE": "live",
         "DIRECT_BOOKING_ENABLED": "true",
+        // Reads bolagio_commercial_policies; prices nothing until an owner
+        // approves and activates a version (docs/booking-platform/decisions.md).
+        "COMMERCIAL_POLICY_ENABLED": "true",
         "PAYPAL_MODE": "sandbox",
         "BOOKING_TEST_TERMS": "true",
         "OPERATOR_PAID_CANCELLATION_ENABLED": "true",
@@ -49,7 +52,7 @@
       // The Worker's own address stays on for the release checks before the custom domain is
       // attached (docs/release/2026-12-12-production-launch.md); canonicals point to the apex.
       "workers_dev": true,
-      "vars": { "APP_ENV": "production", "BEDS24_MODE": "live", "DIRECT_BOOKING_ENABLED": "false" }
+      "vars": { "APP_ENV": "production", "BEDS24_MODE": "live", "DIRECT_BOOKING_ENABLED": "false", "COMMERCIAL_POLICY_ENABLED": "false" }
     }
   }
 }

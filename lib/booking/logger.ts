@@ -34,6 +34,8 @@ export type BookingLogEvent =
   | 'availability.alternatives'
   | 'beds24.availability'
   | 'beds24.offer'
+  /** Commercial policy evaluation: policy id/version, tier, reduction in cents. Never guest data. */
+  | 'pricing.policy'
   | 'beds24.hold'
   | 'beds24.hold_release'
   | 'beds24.confirm'

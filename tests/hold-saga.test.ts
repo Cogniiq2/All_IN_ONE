@@ -121,8 +121,23 @@ import { createLogger } from '@/lib/booking/logger';
 import type { BookableUnit, IntentRecord } from '@/lib/booking/repository';
 import type { BookingState } from '@/lib/booking/states';
 import type { BookingQuote } from '@/lib/booking/types';
+import { applyCommercialPolicy, type CommercialPolicy } from '@/lib/pricing/commercial-policy';
 
 const logger = createLogger();
+
+const POLICY_5: CommercialPolicy = {
+  id: '00000000-0000-4000-8000-000000000005',
+  version: 1,
+  document: {
+    schemaVersion: 1,
+    currency: 'EUR',
+    tiers: {
+      public: { reductionBps: 500, maxReductionCents: null, capMode: 'total', minNights: null, maxNights: null, unitSlugs: null, excludedPeriods: [] },
+      member: null,
+    },
+    minAccommodationCentsPerNight: null,
+  },
+};
 
 function makeIntent(overrides: Partial<IntentRecord> = {}): IntentRecord {
   return {
@@ -285,6 +300,38 @@ describe('price integrity at hold time', () => {
     expect(provider.createHold).not.toHaveBeenCalled();
     const unwound = transitions.find((t) => t.to === 'hold_failed');
     expect(unwound?.patch?.lastFailureCode).toBe('BEDS24_PRICE_CHANGED');
+  });
+
+  it('a quote with a BoLaGio commercial line: compares the OFFER, holds at the PAYABLE total', async () => {
+    const offer: BookingQuote = {
+      ...QUOTE,
+      components: [{ code: 'accommodation', label: { de: 'U', en: 'A' }, amountCents: 42_500, taxCategory: 'accommodation', mandatory: true }],
+    };
+    const priced = applyCommercialPolicy(offer, POLICY_5);
+    expect(priced.totalCents).toBe(42_500 - 2_125);
+    provider.fetchOffer.mockResolvedValue(offer);
+
+    await acquireHold(makeIntent({ quotedTotalCents: priced.totalCents }), UNIT, priced, logger);
+    const hold = provider.createHold.mock.calls[0][0];
+    // Beds24 is written the amount the guest pays, never the list price.
+    expect(hold.totalCents).toBe(40_375);
+  });
+
+  it('a quote with a commercial line still refuses when Beds24 re-priced the offer', async () => {
+    const offer: BookingQuote = {
+      ...QUOTE,
+      components: [{ code: 'accommodation', label: { de: 'U', en: 'A' }, amountCents: 42_500, taxCategory: 'accommodation', mandatory: true }],
+    };
+    const priced = applyCommercialPolicy(offer, POLICY_5);
+    // Beds24 now asks exactly the reduced amount: a coincidence that must NOT pass.
+    provider.fetchOffer.mockResolvedValue({
+      ...offer,
+      totalCents: priced.totalCents,
+      components: [{ ...offer.components[0], amountCents: priced.totalCents }],
+    });
+    const error = await acquireHold(makeIntent(), UNIT, priced, logger).catch((e) => e);
+    expect((error as HoldError).failure.kind).toBe('price_changed');
+    expect(provider.createHold).not.toHaveBeenCalled();
   });
 
   it('refuses when the fresh quote is on another offer, even at the same total', async () => {

@@ -374,6 +374,21 @@ export function refundExecutionEnabled(): boolean {
   return env('PAYMENT_REFUND_EXECUTION_ENABLED') === 'true';
 }
 
+/* ── Commercial policy ─────────────────────────────────────────────────── */
+
+/**
+ * May a BoLaGio commercial policy (direct / member advantage) price quotes?
+ *
+ * The FIRST of two switches (ADR-002). The second is data: an `active`
+ * version in `bolagio_commercial_policies` that an owner approved, inside its
+ * effective window. With this off the table is never read and every quote is
+ * the Beds24 offer exactly. Suspending the active version takes effect on the
+ * next quote, without a deploy. Fail-closed: anything but `true` is off.
+ */
+export function commercialPolicyEnabled(): boolean {
+  return env('COMMERCIAL_POLICY_ENABLED') === 'true';
+}
+
 /* ── Messaging ─────────────────────────────────────────────────────────── */
 
 /**

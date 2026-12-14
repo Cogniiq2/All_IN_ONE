@@ -201,6 +201,22 @@ do $$ begin
 end $$;
 
 \echo ''
+\echo '── 20261214 commercial policies (verified when applied) ──'
+do $$ begin
+  if to_regclass('public.bolagio_commercial_policies') is null then
+    raise notice 'info — 20261214120000_commercial_policies not applied: its assertions skipped';
+    return;
+  end if;
+  perform pg_temp.v_assert(exists (select 1 from pg_indexes where indexname = 'bolagio_commercial_policies_one_active'), '20261214 one active version per policy family');
+  perform pg_temp.v_assert(exists (select 1 from pg_trigger where tgname = 'bolagio_commercial_policy_guard'), '20261214 lifecycle guard trigger exists');
+  perform pg_temp.v_assert((select relrowsecurity from pg_class where oid = 'public.bolagio_commercial_policies'::regclass), '20261214 RLS on bolagio_commercial_policies');
+  perform pg_temp.v_assert(not has_table_privilege('anon', 'public.bolagio_commercial_policies', 'select'), '20261214 anon cannot read commercial policies');
+  perform pg_temp.v_assert(has_function_privilege('service_role', 'bolagio_activate_commercial_policy(uuid,text)', 'execute') and not has_function_privilege('anon', 'bolagio_activate_commercial_policy(uuid,text)', 'execute'), '20261214 bolagio_activate_commercial_policy: service_role, not anon');
+  perform pg_temp.v_assert(not exists (select 1 from bolagio_commercial_policies where status <> 'draft' and status <> 'retired' and approved_at is null), '20261214 every approved, active or suspended version names its approval');
+  perform pg_temp.v_assert(not exists (select 1 from bolagio_commercial_policies group by policy_key having count(*) filter (where status = 'active') > 1), '20261214 never two active versions in one family');
+end $$;
+
+\echo ''
 \echo '── Operational snapshot (informational) ────────────────────────────────'
 select * from bolagio_ops_queues order by 1,2;
 select job, ok, finished_at, error from bolagio_scheduler_status order by job;

@@ -68,6 +68,10 @@ select 'channel_turnovers (20261014120000)' as migration,
        case when to_regprocedure('bolagio_sync_channel_turnovers(integer,timestamptz)') is not null
              and exists (select 1 from information_schema.columns where table_name = 'bolagio_turnovers' and column_name = 'reservation_id')
             then 'applied' else 'not applied' end as actual;
+select 'commercial_policies (20261214120000)' as migration,
+       case when to_regclass('public.bolagio_commercial_policies') is not null
+             and to_regprocedure('bolagio_activate_commercial_policy(uuid,text)') is not null
+            then 'applied' else 'not applied' end as actual;
 
 \echo ''
 \echo '── 4. Supabase migration history (if the CLI has been used) ────────────'

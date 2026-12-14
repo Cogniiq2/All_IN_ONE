@@ -34,6 +34,8 @@ import { nearestFreeWindows, nightsOf, windowIsFree, type StayWindow } from '@/l
 import { evaluateLease } from '@/lib/booking/lease';
 import { releaseHold as releaseHoldSaga } from '@/lib/booking/release';
 import { quoteHashOf } from '@/lib/booking/quote-hash';
+import { applyCommercialPolicy, commercialBindingOf, PUBLIC_AUDIENCE } from '@/lib/pricing/commercial-policy';
+import { loadPricingPolicy } from '@/lib/pricing/policy-repository';
 import { createLogger, type BookingLogger } from '@/lib/booking/logger';
 import { bookingIdempotencyKey, newBookingReference } from '@/lib/booking/reference';
 import {
@@ -403,7 +405,31 @@ export async function getQuote(
     }
     throw error;
   }
-  return withBoLaGioTerms(quote);
+  return withBoLaGioTerms(await withCommercialPolicy(quote, logger));
+}
+
+/**
+ * Price a provider offer with the commercial policy in force (ADR-002).
+ *
+ * With the switch off, or no active approved version, the quote is the
+ * Beds24 offer exactly and `pricing.policy` is null. Otherwise one negative
+ * `commercial:*` line is added and the total reduced by it. The audience is
+ * always PUBLIC here: membership is established on the server in Milestone 5
+ * and never taken from the browser.
+ */
+async function withCommercialPolicy(quote: BookingQuote, logger: BookingLogger): Promise<BookingQuote> {
+  const policy = await loadPricingPolicy(logger);
+  const priced = applyCommercialPolicy(quote, policy, PUBLIC_AUDIENCE);
+  if (policy) {
+    logger.info('pricing.policy', {
+      unitSlug: quote.unitSlug,
+      policyId: policy.id,
+      version: policy.version,
+      tier: priced.pricing?.tier,
+      reductionCents: -(priced.pricing?.adjustmentCents ?? 0),
+    });
+  }
+  return priced;
 }
 
 /**
@@ -625,6 +651,11 @@ export async function startBooking(
     const { intent: held } = await acquireHold(quoted, unit, quote, logger);
     return { intent: toView(held), quote };
   } catch (cause) {
+    // Beds24 re-priced the stay between the quote and the hold. The fresh
+    // offer is priced with the policy in force NOW and shown to confirm.
+    if (cause instanceof HoldError && cause.failure.kind === 'price_changed') {
+      throw new BookingError('price_changed', undefined, withBoLaGioTerms(await withCommercialPolicy(cause.failure.quote, logger)));
+    }
     throw fromHoldFailure(cause);
   } finally {
     // Whatever happened, the nights changed or were found taken: the next look must be live.
@@ -653,8 +684,9 @@ function fromHoldFailure(cause: unknown): BookingError {
     case 'uncertain':
       return new BookingError('pending_verification');
     case 'price_changed':
-      // Beds24 re-priced the stay between the quote and the hold. Nothing was
-      // created; the guest sees the fresh total and confirms again.
+      // Handled in startBooking, which prices the fresh offer with the policy
+      // in force first. Reached only if a caller skips that: the bare offer
+      // is still honest, and the guest confirms whatever total is shown.
       return new BookingError('price_changed', undefined, withBoLaGioTerms(cause.failure.quote));
     case 'bedroom_setup_unavailable':
       return new BookingError('bedroom_setup_unavailable', cause.failure.meta);
@@ -866,6 +898,9 @@ export function toView(intent: IntentRecord): BookingIntentView {
  * the package price (the intent's own total is what payment uses).
  */
 function quoteFromIntent(intent: IntentRecord, bedroomPackage: BedroomPackage): BookingQuote {
+  // The commercial binding travels in the stored components (ADR-002).
+  const binding = commercialBindingOf(intent.quoteComponents);
+  const totalCents = intent.quotedTotalCents ?? 0;
   return {
     unitSlug: intent.unitSlug,
     checkIn: intent.checkIn,
@@ -876,8 +911,16 @@ function quoteFromIntent(intent: IntentRecord, bedroomPackage: BedroomPackage): 
     bedroomPackage,
     bedroomPricing: { status: 'unverified' },
     currency: intent.currency,
-    totalCents: intent.quotedTotalCents ?? 0,
+    totalCents,
     components: intent.quoteComponents,
+    pricing: binding
+      ? {
+          tier: binding.tier,
+          referenceTotalCents: totalCents + binding.reductionCents,
+          adjustmentCents: -binding.reductionCents,
+          policy: { id: binding.policyId, version: binding.version },
+        }
+      : undefined,
     expiresAt: intent.quoteExpiresAt ?? new Date(Date.now() + quoteMinutes() * 60_000).toISOString(),
   };
 }

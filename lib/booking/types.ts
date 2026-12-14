@@ -99,6 +99,26 @@ export interface QuoteComponent {
   taxCategory?: 'accommodation' | 'service' | 'city_tax' | 'deposit' | 'unknown';
   /** True when the guest must pay it to book — as opposed to payable on site. */
   mandatory: boolean;
+  /**
+   * Present only on a BoLaGio commercial line (`commercial:*`, a negative
+   * amount): the policy version it was priced with. Persisted with the intent's
+   * components, it binds the booking to that version. See lib/pricing/commercial-policy.ts.
+   */
+  commercial?: { policyId: string; version: number; tier: 'public' | 'member' };
+}
+
+/**
+ * How the payable total relates to the provider's offer.
+ *
+ * `referenceTotalCents` is the provider total before any BoLaGio policy;
+ * `adjustmentCents` (≤ 0) is the commercial line, already among `components`.
+ * `policy: null` means no commercial policy was in force for this quote.
+ */
+export interface QuotePricing {
+  tier: 'public' | 'member';
+  referenceTotalCents: number;
+  adjustmentCents: number;
+  policy: { id: string; version: number } | null;
 }
 
 /**
@@ -147,6 +167,8 @@ export interface BookingQuote {
   currency: string;
   totalCents: number;
   components: QuoteComponent[];
+  /** Set by the service once the commercial policy has been evaluated. Absent on a raw provider offer. */
+  pricing?: QuotePricing;
   /** ISO timestamp after which this quote must be refetched. */
   expiresAt: string;
   /**

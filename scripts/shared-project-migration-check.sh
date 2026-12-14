@@ -19,6 +19,7 @@
 #   8  #13 (20261012 bedroom package): preflight/verify report it, it applies,
 #   9  #14 (20261014 channel turnovers): the same cycle,
 #      rolls back and re-applies cleanly, touching nothing outside bolagio_
+#  10  #15 (20261214 commercial policies): the same cycle
 #   7  rollback_20260927 in one transaction → #1–#11 state again (preflight
 #      passes, verify refuses) → re-apply twice → verify passes → still no
 #      non-bolagio change
@@ -270,6 +271,27 @@ done
 must_pass "the verify passes after the #14 rollback and two re-applies" supabase/ops/shared_project_verify.sql
 got="$(psql "$T" -Atc "select count(*) from bolagio_reservations")"
 [ "$got" = "1" ] && pass "BoLaGio data survived #14 apply, rollback and re-apply" || fail "BoLaGio data changed across #14 ($got reservations)"
+
+echo "── 10. #15 (20261214 commercial policies): apply, verify, roll back, re-apply ──"
+SEP15=supabase/migrations/20261214120000_commercial_policies.sql
+must_pass "the preflight passes before #15" supabase/ops/shared_project_preflight.sql
+grep -q "#15 commercial policies not applied" "$WORK/out.txt" && pass "…and reports #15 not applied" || fail "it did not report #15 not applied"
+if psql "$T" -1 -v ON_ERROR_STOP=1 -q -f "$SEP15" > "$WORK/apply.txt" 2>&1; then pass "20261214 applied in one transaction"; else fail "20261214 did not apply"; cat "$WORK/apply.txt"; fi
+must_pass "the preflight passes after #15" supabase/ops/shared_project_preflight.sql
+grep -q "#15 commercial policies applied" "$WORK/out.txt" && pass "…and reports #15 applied" || fail "it did not report #15 applied"
+must_pass "shared-project verify passes after #15" supabase/ops/shared_project_verify.sql
+grep -q "#15 lifecycle guard trigger exists" "$WORK/out.txt" && pass "the #15 assertions ran" || fail "the #15 assertions did not run"
+fingerprint > "$WORK/fp_15.txt"
+diff -q "$WORK/fp_before.txt" "$WORK/fp_15.txt" >/dev/null && pass "#15 touched nothing outside bolagio_" || { fail "#15 changed a non-bolagio object"; diff "$WORK/fp_before.txt" "$WORK/fp_15.txt" | head; }
+if psql "$T" -1 -v ON_ERROR_STOP=1 -q -f supabase/ops/rollback_20261214.sql > "$WORK/rb.txt" 2>&1; then pass "rollback_20261214 ran in one transaction"; else fail "rollback_20261214 failed"; cat "$WORK/rb.txt"; fi
+must_pass "after the #15 rollback the preflight passes" supabase/ops/shared_project_preflight.sql
+grep -q "#15 commercial policies not applied" "$WORK/out.txt" && pass "…and reports #15 not applied again" || fail "rollback left #15 detectable"
+for i in 1 2; do
+  psql "$T" -1 -v ON_ERROR_STOP=1 -q -f "$SEP15" > "$WORK/apply.txt" 2>&1 && pass "re-apply $i of 20261214" || { fail "re-apply $i of 20261214 failed"; cat "$WORK/apply.txt"; }
+done
+must_pass "the verify passes after the #15 rollback and two re-applies" supabase/ops/shared_project_verify.sql
+got="$(psql "$T" -Atc "select count(*) from bolagio_reservations")"
+[ "$got" = "1" ] && pass "BoLaGio data survived #15 apply, rollback and re-apply" || fail "BoLaGio data changed across #15 ($got reservations)"
 
 rm -rf "$WORK"
 psql "$DATABASE_URL" -q -c "drop database if exists $DB;" >/dev/null 2>&1 || true

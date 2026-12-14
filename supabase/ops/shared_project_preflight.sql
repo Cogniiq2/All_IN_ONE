@@ -30,6 +30,7 @@
 --   #12  20260927120000_finance_ingestion_pipeline      ← the next one
 --   #13  20261012120000_booking_bedroom_package        ← after #12 (one column, two checks)
 --   #14  20261014120000_channel_turnovers              ← after #13 (one column, one function)
+--   #15  20261214120000_commercial_policies            ← after #14 (one new table, two functions)
 --
 -- On ALL IN ONE (checked read-only 2026-09-26/27) #1–#11 are applied and #12
 -- is not. This script REQUIRES #1–#11 and reports #12 either way: it passes
@@ -96,7 +97,7 @@ end $$;
 -- (not even a temporary object) is created.
 do $$
 declare
-  r record; missing text := ''; gap text := ''; first_missing int := null; twelve boolean := false; thirteen boolean := false; fourteen boolean := false;
+  r record; missing text := ''; gap text := ''; first_missing int := null; twelve boolean := false; thirteen boolean := false; fourteen boolean := false; fifteen boolean := false;
 begin
   for r in
     select * from (values
@@ -117,7 +118,9 @@ begin
   (13, '20261012120000_booking_bedroom_package',       exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'bolagio_booking_intents' and column_name = 'beds24_offer_id')
                                                        and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'bolagio_reservations' and column_name = 'bedroom_package')),
   (14, '20261014120000_channel_turnovers',             to_regprocedure('public.bolagio_sync_channel_turnovers(integer,timestamptz)') is not null
-                                                       and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'bolagio_turnovers' and column_name = 'reservation_id'))
+                                                       and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'bolagio_turnovers' and column_name = 'reservation_id')),
+  (15, '20261214120000_commercial_policies',           to_regclass('public.bolagio_commercial_policies') is not null
+                                                       and to_regprocedure('public.bolagio_activate_commercial_policy(uuid,text)') is not null)
 ) as c(n, migration, applied)
     order by n
   loop
@@ -129,6 +132,7 @@ begin
     if r.n = 12 then twelve := r.applied; end if;
     if r.n = 13 then thirteen := r.applied; end if;
     if r.n = 14 then fourteen := r.applied; end if;
+    if r.n = 15 then fifteen := r.applied; end if;
   end loop;
   if gap <> '' then
     raise exception 'PREFLIGHT FAILED: the chain is out of order (%). Restore from backup or finish it by hand, in order.', gap;
@@ -152,6 +156,27 @@ begin
   else
     raise notice 'info — #14 channel turnovers not applied: apply it after #13';
   end if;
+  if fifteen then
+    raise notice 'ok — #15 commercial policies applied (re-applying it is idempotent)';
+  else
+    raise notice 'info — #15 commercial policies not applied: apply it after #14';
+  end if;
+end $$;
+
+\echo ''
+\echo '── 3d. #15 names (20261214 commercial policies) ───────────────────────'
+do $$ begin
+  -- #15 creates one table and two functions and references nothing else. A
+  -- foreign object squatting one of its names must stop the run.
+  if to_regclass('public.bolagio_commercial_policies') is not null
+     and not exists (select 1 from information_schema.columns where table_schema = 'public'
+                       and table_name = 'bolagio_commercial_policies' and column_name = 'suspension_reason') then
+    raise exception 'PREFLIGHT FAILED: public.bolagio_commercial_policies exists with a shape #15 did not create. Inspect it; do not apply #15 over it.';
+  end if;
+  if exists (select 1 from pg_indexes where indexname = 'bolagio_commercial_policies_one_active' and tablename <> 'bolagio_commercial_policies') then
+    raise exception 'PREFLIGHT FAILED: a #15 index name is used on another table';
+  end if;
+  raise notice 'ok — #15 names are free or its own';
 end $$;
 
 \echo ''
@@ -341,7 +366,9 @@ declare
     'bolagio_reservations', 'bolagio_scheduler_runs', 'bolagio_turnover_events', 'bolagio_turnovers',
     'bolagio_unit_integrations', 'bolagio_unit_inventory_days', 'bolagio_units',
     -- #12
-    'bolagio_finance_ingestion_queue'];
+    'bolagio_finance_ingestion_queue',
+    -- #15
+    'bolagio_commercial_policies'];
   expected_views constant text[] := array[
     'bolagio_finance_cash_monthly', 'bolagio_finance_exception_counts', 'bolagio_finance_ledger_lines',
     'bolagio_finance_ota_payout_totals', 'bolagio_finance_pl_monthly', 'bolagio_finance_unit_monthly',
@@ -424,7 +451,9 @@ declare
     'bolagio_finance_claim_ingestion(text,integer)',
     'bolagio_finance_settle_ingestion(uuid,timestamp with time zone,boolean,text)',
     -- #14
-    'bolagio_sync_channel_turnovers(integer,timestamp with time zone)'];
+    'bolagio_sync_channel_turnovers(integer,timestamp with time zone)',
+    -- #15
+    'bolagio_activate_commercial_policy(uuid,text)', 'bolagio_commercial_policy_guard()'];
   r record; collisions text := ''; n_rel int := 0; n_type int := 0; n_fn int := 0;
 begin
   for r in

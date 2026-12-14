@@ -41,6 +41,7 @@ import type { BookingLogger } from '@/lib/booking/logger';
 import type { BookableUnit, IntentRecord } from '@/lib/booking/repository';
 import { addDays } from '@/lib/booking/stay-rules';
 import { quoteHashOf } from '@/lib/booking/quote-hash';
+import { providerQuoteOf } from '@/lib/pricing/commercial-policy';
 import type { BookingQuote } from '@/lib/booking/types';
 import { bookingProvider } from '@/lib/integrations/beds24';
 import { ProviderError, type ProviderBooking } from '@/lib/integrations/provider';
@@ -142,13 +143,17 @@ export async function acquireHold(
     throw toHoldError(cause);
   }
 
+  // The fresh OFFER is compared with the offer the quote was made from — the
+  // quote without its BoLaGio commercial line (ADR-002). The reduction was
+  // bound when the quote was made; what must be unchanged is Beds24's price.
+  const quotedOffer = providerQuoteOf(quote);
   const freshOfferId = offerIdOf(fresh);
   if (
-    fresh.totalCents !== quote.totalCents ||
-    fresh.currency !== quote.currency ||
+    fresh.totalCents !== quotedOffer.totalCents ||
+    fresh.currency !== quotedOffer.currency ||
     freshOfferId === undefined ||
-    freshOfferId !== offerIdOf(quote) ||
-    (await quoteHashOf(fresh)) !== (await quoteHashOf(quote))
+    freshOfferId !== offerIdOf(quotedOffer) ||
+    (await quoteHashOf(fresh)) !== (await quoteHashOf(quotedOffer))
   ) {
     logger.info('beds24.hold', {
       reference: intent.reference,
@@ -203,8 +208,10 @@ export async function acquireHold(
           bedroomPackage: fresh.bedroomPackage,
           providerOfferId: freshOfferId,
           guest: intent.guest!,
-          // The fresh, verified Beds24 total — equal to the persisted quote.
-          totalCents: fresh.totalCents,
+          // The PAYABLE total: the verified fresh Beds24 offer (equal to the
+          // quoted offer, checked above) plus the bound commercial line —
+          // exactly the persisted `quoted_total_cents` the guest pays.
+          totalCents: quote.totalCents,
           currency: fresh.currency,
           idempotencyKey: `${intent.reference}:hold`,
           holdExpiresAt,

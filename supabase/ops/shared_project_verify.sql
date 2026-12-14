@@ -206,6 +206,21 @@ do $$ begin
 end $$;
 
 \echo ''
+\echo '── #15: commercial policies (verified when applied) ──'
+do $$ begin
+  if to_regclass('public.bolagio_commercial_policies') is null then
+    raise notice 'info — #15 20261214120000_commercial_policies not applied: its assertions skipped';
+    return;
+  end if;
+  perform pg_temp.v_assert(exists (select 1 from pg_indexes where indexname = 'bolagio_commercial_policies_one_active'), '#15 one active version per policy');
+  perform pg_temp.v_assert(exists (select 1 from pg_trigger where tgname = 'bolagio_commercial_policy_guard' and tgrelid = 'public.bolagio_commercial_policies'::regclass), '#15 lifecycle guard trigger exists');
+  perform pg_temp.v_assert((select relrowsecurity from pg_class where oid = 'public.bolagio_commercial_policies'::regclass), '#15 RLS on bolagio_commercial_policies');
+  perform pg_temp.v_assert(not has_table_privilege('anon', 'public.bolagio_commercial_policies', 'select') and not has_table_privilege('authenticated', 'public.bolagio_commercial_policies', 'select'), '#15 no browser role reads commercial policies');
+  perform pg_temp.v_assert(has_function_privilege('service_role', 'bolagio_activate_commercial_policy(uuid,text)', 'execute') and not has_function_privilege('anon', 'bolagio_activate_commercial_policy(uuid,text)', 'execute') and not has_function_privilege('authenticated', 'bolagio_activate_commercial_policy(uuid,text)', 'execute'), '#15 bolagio_activate_commercial_policy: service_role only');
+  perform pg_temp.v_assert((select count(*) from bolagio_commercial_policies where status = 'active') <= (select count(distinct policy_key) from bolagio_commercial_policies), '#15 never two active versions in one family');
+end $$;
+
+\echo ''
 \echo '── §A–§E shared-project invariants ─────────────────────────────────────'
 do $$
 declare r record; n int; bad text;
