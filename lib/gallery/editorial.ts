@@ -69,6 +69,19 @@ export const BANNED_PHRASES: readonly RegExp[] = [
   /meisterwerk/i,
   /wo kunst auf .* trifft/i,
   /Letter 3t/,
+  // Research limits belong in the internal documents (docs/galerie-26/narratives), not in the
+  // public prose: no catalogue bookkeeping, no announcing what is undocumented.
+  /\b(der|im|dem) katalog\b/i,
+  /\b(the )?catalogue\b|\bcatalogued\b/i,
+  /nicht (dokumentiert|überliefert|festgehalten|verzeichnet|bekannt)/i,
+  /\bnot (yet )?(documented|recorded|known)\b|\bno record\b/i,
+  /dem bericht des künstlers|the artist's own account|kann nur der künstler sagen|for the artist to say/i,
+  // Interpretations stay open: no flat denials of what a painting might show, no claims that a
+  // sign was abandoned or that layers were made in a particular order.
+  /\bnichts (hier|davon|darin) (stellt|beschreibt|zeigt)\b/i,
+  /\bnothing (here|in it) (depicts|describes|shows)\b/i,
+  /\b(aufgegeben|abandoned)\b/i,
+  /\b(zuerst|zuletzt) (aufgetragen|gesetzt)|\b(first|last) (applied|laid down)\b/i,
 ];
 
 export const wordCount = (s: string): number => s.trim().split(/\s+/).filter(Boolean).length;

@@ -4,7 +4,8 @@
 |---|---|
 | `review.md` | Alle Texte der 15 Werke (DE/EN) zur redaktionellen Freigabe, mit Wortzahlen, Quellen, offenen Fragen |
 | `sources.md` | Quellenverzeichnis: was belegt ist, was nur beobachtet ist, was gefunden aber nicht verifiziert ist |
-| `interview.md` | Gesprächsbogen für den Künstler |
+| `revision-2.md` | Was sich in Revision 2 (14. Dezember 2026) gegenüber dem ersten Entwurf geändert hat |
+| `interview.md` | Gesprächsbogen für den Künstler, erzeugt aus `deliverables/Galerie-26-Artist-Conversation/source/build.py` (dort auch das PDF für das Gespräch) |
 
 ## Wo die Texte liegen
 
@@ -15,7 +16,7 @@ Einzige Quelle ist der Katalog `lib/gallery/data/artworks.json`. Pro Werk:
 | `subtitle` | Überschrift des Abschnitts „Zum Werk“ / „On the work“ | 3–8 Wörter |
 | `shortDescription` | Einleitung neben dem Bild, unter Titel und Jahr | 25–45 Wörter |
 | `description` | Der Text, Absätze durch Leerzeile getrennt | 150–230 Wörter |
-| `process` | „Material und Oberfläche“ — nur wo die Beobachtung es trägt | 60–100 Wörter |
+| `process` | „Material und Oberfläche“ — nur wo die Fotografie die Beobachtung trägt, sonst `null` (derzeit 6 von 15) | 60–100 Wörter |
 | `interpretation` | Schlusszeile (kursiv), optional | — |
 | `seoDescription` | Meta-Beschreibung (Deutsch; die Seiten werden deutsch ausgeliefert) | ≤ 170 Zeichen |
 | `editorial` | `status` (`draft`/`approved`), `approvedAt`, `sources`, `openQuestions` | — |
@@ -27,6 +28,12 @@ immer nur eine Sprache.
 `tests/gallery-editorial.test.ts` prüft bei jedem Commit: Wortzahlen, gesperrte Floskeln, höchstens ein „vielleicht“,
 eine Frage, zwei Gedankenstriche, keine Anführungszeichen (also keine Zitate), keine Jahreszahl außer der des Katalogs,
 keine Technik- oder Maßangabe, wo der Katalog keine hat, „Letter 37“ statt „Letter 3t“, Schriftabdeckung.
+Seit Revision 2 außerdem: keine Hinweise auf Katalog oder fehlende Dokumentation im öffentlichen Text, keine
+geschlossenen Behauptungen (*Nichts hier stellt … dar*, *aufgegeben*, Reihenfolge des Farbauftrags), und die 15 Texte
+dürfen keiner Schablone folgen (verschiedene Satzanfänge, Absatzzahlen und Untertitel).
+
+**Forschungsgrenzen gehören in die internen Dokumente, nicht auf die Seite.** Was unbelegt ist, steht in
+`editorial.openQuestions` (→ `review.md`) und in `sources.md`; der öffentliche Text lässt es weg, statt es anzukündigen.
 
 ## Freigabe — der Schalter
 

@@ -68,6 +68,32 @@ describe('the fifteen curatorial texts', () => {
     }
   });
 
+  it('keeps research limits and closed readings out of the public prose (revision 2, 14 Dec 2026)', () => {
+    const a = byId('g26-006');
+    const withNote = (de: string, en: string) => ({ ...a, process: { de, en } });
+    // Sentences of the first draft that the house rules now refuse.
+    const refused: Array<[string, string]> = [
+      ['Technik, Entstehungsjahr und Maße sind im Katalog noch nicht verzeichnet.', 'The catalogue does not yet record a technique.'],
+      ['Wie das Werk entstanden ist, ist nicht dokumentiert.', 'How the work was made has not been documented.'],
+      ['Einzelheiten bleiben dem Bericht des Künstlers vorbehalten.', 'The details are left for the artist\'s own account.'],
+      ['Nichts hier stellt einen Vogel dar.', 'Nothing here depicts a bird.'],
+      ['Die meisten Gesten sind auf halbem Weg aufgegeben.', 'Most gestures are abandoned halfway.'],
+    ];
+    for (const [de, en] of refused) expect(editorialProblems(withNote(de, en)).length, de).toBeGreaterThan(0);
+  });
+
+  it('reads as fifteen chapters, not one template', () => {
+    for (const lang of ['de', 'en'] as const) {
+      const narratives = EXHIBITED.map((id) => byId(id).description?.[lang] ?? '');
+      const openings = narratives.map((t) => t.split(/\s+/).slice(0, 3).join(' ').toLowerCase());
+      expect(new Set(openings).size, `${lang} openings`).toBe(15);
+      const shapes = new Set(narratives.map((t) => t.split('\n\n').length));
+      expect(shapes.size, `${lang} paragraph structures`).toBeGreaterThanOrEqual(3);
+      const subtitles = EXHIBITED.map((id) => byId(id).subtitle![lang]);
+      expect(new Set(subtitles).size).toBe(15);
+    }
+  });
+
   it('carries no artist statement until the artist has supplied and approved one', () => {
     for (const a of catalogue().artworks) expect(a.artistStatement).toBeNull();
   });

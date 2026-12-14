@@ -121,6 +121,7 @@ html:has(.g26) body { background: #f1efea; }
   max-width: 34em;
   text-wrap: pretty;
   hyphens: auto;
+  hyphenate-limit-chars: 8 4 4;
 }
 .g-prose p + p { margin-top: 1em; }
 .g-small { font-size: 13px; line-height: 1.5; color: var(--g-graphite); }
@@ -767,9 +768,13 @@ a:hover > .g-arrow .g-arrow-head, button:hover > .g-arrow .g-arrow-head, .g-work
   line-height: 1.5;
   text-wrap: pretty;
   hyphens: auto;
+  hyphenate-limit-chars: 8 4 4;
 }
-.g-label-more { justify-self: start; color: var(--g-graphite); padding-block: 4px; }
-.g-label-more:hover { color: var(--g-ink); }
+/* "Read on" must read as a link on touch screens too, where there is no hover: ink colour, a resting
+   hairline that darkens on hover, and a 44 px target without changing the typographic size. */
+.g-label-more { justify-self: start; color: var(--g-ink); min-height: 44px; padding-block: 0; }
+.g-label-more::after { bottom: 10px; background: var(--g-hairline-strong); transform: scaleX(1); }
+.g-label-more:hover::after { background: currentColor; }
 .g-label-more svg { flex: none; }
 
 .g-essay {
@@ -833,7 +838,9 @@ a:hover > .g-arrow .g-arrow-head, button:hover > .g-arrow .g-arrow-head, .g-work
   border-top: 1px solid var(--g-hairline);
 }
 .g-essay-process .g-prose { font-size: clamp(1rem, 1.08vw, 1.06rem); line-height: 1.6; color: var(--g-graphite); }
-.g-essay-credit { margin-top: clamp(36px, 3.6vw, 52px); font-size: 12px; line-height: 1.5; letter-spacing: 0.04em; color: var(--g-graphite); }
+/* The credit sits like a footnote: a short hairline, small type, out of the reading line. */
+.g-essay-credit { margin-top: clamp(40px, 4vw, 60px); padding-top: 14px; font-size: 12px; line-height: 1.5; letter-spacing: 0.04em; color: var(--g-graphite); position: relative; }
+.g-essay-credit::before { content: ''; position: absolute; top: 0; left: 0; width: 32px; height: 1px; background: var(--g-hairline-strong); }
 @media (max-width: 860px) {
   .g-essay { margin-top: 72px; padding-top: 14px; }
   .g-essay-head > .g-label, .g-essay-subtitle, .g-essay-body { grid-column: 1 / -1; }
