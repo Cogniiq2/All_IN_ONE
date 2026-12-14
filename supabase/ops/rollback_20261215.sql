@@ -3,21 +3,30 @@
 --
 --   psql "$DATABASE_URL" -1 -v ON_ERROR_STOP=1 -f supabase/ops/rollback_20261215.sql
 --
--- Restores the PayPal-only finance checks and refund views, drops the payment
--- attempts table, its functions and triggers.
+-- Restores the PayPal-only finance checks and refund views and removes the
+-- payment-attempt BEHAVIOUR (the open/bind/close functions and the capture
+-- trigger). It does NOT drop `bolagio_payment_attempts`.
+--
+-- ── Payment-attempt history is kept ───────────────────────────────────────
+-- Every attempt row — PayPal included — is a record of a payment order that
+-- existed. The table, its rows, its RLS, its grants and its guard trigger
+-- (no delete, fixed facts) all stay. Code from before #16 never reads it, so
+-- it is inert; re-applying #16 reconciles the retained rows with whatever
+-- happened while it was rolled back (closing, never re-opening or deleting).
+-- Removing the table is a separate, explicitly authorised data deletion, and
+-- only after it has been exported — never part of a rollback.
 --
 -- ── It REFUSES when Stripe money has been recorded ────────────────────────
--- A rollback must never lose a payment. If any intent, payment event,
--- external operation, attempt or finance row names Stripe, the first block
--- raises and nothing is changed. Resolve those records first (they are real
--- money), or do not roll back.
+-- If any intent, payment event, external operation, attempt or finance row
+-- names Stripe, the first block raises and nothing is changed. Resolve those
+-- records first (they are real money), or do not roll back.
 --
--- ── What stays ────────────────────────────────────────────────────────────
+-- ── What else stays ───────────────────────────────────────────────────────
 -- The enum value `stripe` on `bolagio_external_provider`. PostgreSQL cannot
 -- remove an enum value; with no row using it (checked below) it is inert.
 --
--- Before running it: deploy an application version without Stripe (or with
--- STRIPE_MODE unset), because the code that opens attempts needs the table.
+-- Before running it: deploy an application version from before #16, because
+-- the #16 code calls the functions this script removes.
 -- ════════════════════════════════════════════════════════════════════════════
 \set ON_ERROR_STOP on
 
@@ -118,12 +127,11 @@ alter table bolagio_finance_payments drop constraint if exists bolagio_finance_p
 alter table bolagio_finance_payments add constraint bolagio_finance_payments_source_check
   check (source in ('paypal','booking_com_payout','bank','cash','manual','other'));
 
--- Attempts.
+-- Attempts: behaviour goes, history stays (see the header).
 drop trigger if exists bolagio_booking_intents_attempt_capture on bolagio_booking_intents;
 drop function if exists bolagio_payment_attempt_on_capture();
 drop function if exists bolagio_open_payment_attempt(uuid, bolagio_payment_provider, text);
 drop function if exists bolagio_bind_payment_attempt(uuid, text);
 drop function if exists bolagio_close_payment_attempt(uuid, text, text);
--- Dropping the table drops its guard trigger with it.
-drop table if exists bolagio_payment_attempts;
-drop function if exists bolagio_payment_attempt_guard();
+comment on table bolagio_payment_attempts is
+  'Payment-attempt history retained by rollback_20261215 (#16 rolled back). Records; never delete. Re-applying #16 reconciles it.';

@@ -21,7 +21,8 @@
 #      rolls back and re-applies cleanly, touching nothing outside bolagio_
 #  10  #15 (20261214 commercial policies): the same cycle
 #  11  #16 (20261215 payment provider neutrality): the same cycle, plus the
-#      rollback's refusal once a Stripe payment is recorded
+#      rollback's refusal once a Stripe payment is recorded, and PayPal attempt
+#      history kept byte-for-byte by the rollback and reconciled on re-apply
 #   7  rollback_20260927 in one transaction → #1–#11 state again (preflight
 #      passes, verify refuses) → re-apply twice → verify passes → still no
 #      non-bolagio change
@@ -306,13 +307,43 @@ must_pass "shared-project verify passes after #16" supabase/ops/shared_project_v
 grep -q "#16 one open payment attempt per booking" "$WORK/out.txt" && pass "the #16 assertions ran" || fail "the #16 assertions did not run"
 fingerprint > "$WORK/fp_16.txt"
 diff -q "$WORK/fp_before.txt" "$WORK/fp_16.txt" >/dev/null && pass "#16 touched nothing outside bolagio_" || { fail "#16 changed a non-bolagio object"; diff "$WORK/fp_before.txt" "$WORK/fp_16.txt" | head; }
+# PayPal attempt history: one superseded attempt and one still open, on a
+# quoted booking. The rollback must keep both rows exactly.
+psql "$T" -q -v ON_ERROR_STOP=1 <<'SQL' >/dev/null
+do $$
+declare i uuid; a bolagio_payment_attempts;
+begin
+  insert into bolagio_booking_intents (reference, unit_id, check_in, check_out, adults, idempotency_key, currency)
+  select 'BLG-RB0016', id, current_date + 40, current_date + 42, 2, 'key-BLG-RB0016', 'EUR' from bolagio_units where slug = 'schulstrasse-i'
+  returning id into i;
+  perform bolagio_booking_transition(i, 'draft'::bolagio_booking_status, 'quoted'::bolagio_booking_status, 'migration-check',
+    jsonb_build_object('quoted_total_cents', 42500, 'currency', 'EUR', 'quote_expires_at', (now() + interval '20 min')::text));
+  a := bolagio_open_payment_attempt(i, 'paypal', 'hash-rb-1');
+  perform bolagio_bind_payment_attempt(a.id, 'ORDER-RB-1');
+  perform bolagio_close_payment_attempt(a.id, 'superseded', 'guest changed dates');
+  a := bolagio_open_payment_attempt(i, 'paypal', 'hash-rb-1');
+  perform bolagio_bind_payment_attempt(a.id, 'ORDER-RB-2');
+end $$;
+SQL
+ATTEMPT_FACTS="select string_agg(id || ':' || intent_id || ':' || provider || ':' || coalesce(provider_object_id,'-') || ':' || quote_hash || ':' || amount_cents || ':' || currency || ':' || opened_at, ',' order by id) from bolagio_payment_attempts"
+ATTEMPT_ROWS="select md5(string_agg(t::text, ',' order by t.id)) from bolagio_payment_attempts t"
+facts_before="$(psql "$T" -Atc "$ATTEMPT_FACTS")"; rows_before="$(psql "$T" -Atc "$ATTEMPT_ROWS")"
+[ "$(psql "$T" -Atc "select count(*) from bolagio_payment_attempts where provider = 'paypal'")" = "2" ] && pass "PayPal attempt history recorded (2 rows)" || fail "the PayPal attempt fixture did not apply"
 if psql "$T" -1 -v ON_ERROR_STOP=1 -q -f supabase/ops/rollback_20261215.sql > "$WORK/rb.txt" 2>&1; then pass "rollback_20261215 ran in one transaction"; else fail "rollback_20261215 failed"; cat "$WORK/rb.txt"; fi
+[ "$(psql "$T" -Atc "$ATTEMPT_ROWS")" = "$rows_before" ] && pass "the rollback kept every payment attempt row byte-for-byte" || fail "the rollback changed or lost payment attempt history"
+[ "$(psql "$T" -Atc "select exists (select 1 from pg_trigger where tgname = 'bolagio_payment_attempt_guard') and (select relrowsecurity from pg_class where oid = 'public.bolagio_payment_attempts'::regclass) and not has_table_privilege('anon','public.bolagio_payment_attempts','select')")" = "t" ] \
+  && pass "…and the retained table keeps its guard, RLS and grants" || fail "the retained attempt table lost a protection"
+if psql "$T" -q -v ON_ERROR_STOP=1 -c "delete from bolagio_payment_attempts" >/dev/null 2>&1; then fail "retained attempt history could be deleted"; else pass "…and retained history still cannot be deleted"; fi
 must_pass "after the #16 rollback the preflight passes" supabase/ops/shared_project_preflight.sql
 grep -q "#16 payment provider neutrality not applied" "$WORK/out.txt" && pass "…and reports #16 not applied again" || fail "rollback left #16 detectable"
+must_pass "the verify passes in the rolled-back state" supabase/ops/shared_project_verify.sql
 for i in 1 2; do
   psql "$T" -1 -v ON_ERROR_STOP=1 -q -f "$SEP16" > "$WORK/apply.txt" 2>&1 && pass "re-apply $i of 20261215" || { fail "re-apply $i of 20261215 failed"; cat "$WORK/apply.txt"; }
 done
 must_pass "the verify passes after the #16 rollback and two re-applies" supabase/ops/shared_project_verify.sql
+[ "$(psql "$T" -Atc "$ATTEMPT_FACTS")" = "$facts_before" ] && pass "re-apply kept every retained attempt and its fixed facts" || fail "re-apply lost or altered retained attempt facts"
+[ "$(psql "$T" -Atc "select string_agg(provider_object_id || '=' || state || '/' || coalesce(close_reason,''), ',' order by provider_object_id) from bolagio_payment_attempts")" = "ORDER-RB-1=superseded/guest changed dates,ORDER-RB-2=superseded/reconciled_after_rollback" ] \
+  && pass "re-apply reconciled the stale open attempt (closed, not deleted)" || fail "re-apply did not reconcile the retained open attempt"
 # A recorded Stripe fact makes the rollback refuse. The probe row and the
 # refused rollback share ONE transaction, so the refusal also removes the probe.
 if psql "$T" -1 -v ON_ERROR_STOP=1 -q \

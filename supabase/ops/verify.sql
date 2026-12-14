@@ -219,7 +219,7 @@ end $$;
 \echo ''
 \echo '── 20261215 payment provider neutrality (verified when applied) ──'
 do $$ begin
-  if to_regclass('public.bolagio_payment_attempts') is null then
+  if to_regprocedure('public.bolagio_open_payment_attempt(uuid,bolagio_payment_provider,text)') is null then
     raise notice 'info — 20261215120000_payment_provider_neutrality not applied: its assertions skipped';
     return;
   end if;

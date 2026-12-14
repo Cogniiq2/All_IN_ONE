@@ -31,7 +31,9 @@
 -- 'stripe'; the views compare `provider::text`.
 --
 -- Rollback: supabase/ops/rollback_20261215.sql (refuses once Stripe money has
--- been recorded — a rollback must never orphan a payment).
+-- been recorded — a rollback must never orphan a payment). The rollback KEEPS
+-- bolagio_payment_attempts and every row in it; re-applying this file
+-- reconciles the retained rows (see the block before the backfill).
 -- ════════════════════════════════════════════════════════════════════════════
 
 -- ── 1. Provider enum ──────────────────────────────────────────────────────
@@ -70,6 +72,8 @@ create index if not exists bolagio_payment_attempts_intent
   on bolagio_payment_attempts (intent_id, opened_at desc);
 
 alter table bolagio_payment_attempts enable row level security;
+comment on table bolagio_payment_attempts is
+  'One row per payment order a booking opened (#16). Records: closed, never deleted.';
 revoke all on bolagio_payment_attempts from anon, authenticated;
 
 -- Immutable facts stay immutable: the booking, the provider, the amount, the
@@ -226,6 +230,39 @@ drop trigger if exists bolagio_booking_intents_attempt_capture on bolagio_bookin
 create trigger bolagio_booking_intents_attempt_capture
   after update of payment_capture_id on bolagio_booking_intents
   for each row execute function bolagio_payment_attempt_on_capture();
+
+-- Reconcile attempt rows RETAINED by a rollback (rollback_20261215.sql keeps
+-- the table and its history). On a first apply the table is empty and these
+-- three statements change nothing. Each only CLOSES an attempt — never
+-- re-opens, never deletes, never touches an intent — so history stays whole:
+--   a) an order captured while #16 was rolled back closes as 'captured';
+--   b) an open attempt that is no longer the intent's current order is
+--      'superseded' (the old code replaced the order during the rollback);
+--   c) an open attempt on an intent that can no longer pay is 'expired'.
+update bolagio_payment_attempts a
+   set state = 'captured', close_reason = 'payment_captured', closed_at = coalesce(a.closed_at, now())
+  from bolagio_booking_intents i
+ where i.id = a.intent_id
+   and a.state <> 'captured'
+   and i.payment_capture_id is not null
+   and i.payment_provider = a.provider
+   and i.payment_order_id = a.provider_object_id;
+
+update bolagio_payment_attempts a
+   set state = 'superseded', close_reason = 'reconciled_after_rollback', closed_at = now()
+  from bolagio_booking_intents i
+ where i.id = a.intent_id
+   and a.state = 'open'
+   and (i.payment_order_id is null
+        or i.payment_provider is distinct from a.provider
+        or a.provider_object_id is distinct from i.payment_order_id);
+
+update bolagio_payment_attempts a
+   set state = 'expired', close_reason = 'reconciled_after_rollback', closed_at = now()
+  from bolagio_booking_intents i
+ where i.id = a.intent_id
+   and a.state = 'open'
+   and i.status::text not in ('payment_session_created','awaiting_payment','payment_pending','payment_failed');
 
 -- Backfill: one attempt row per order that already exists on an intent, so
 -- the "one open attempt" rule holds for bookings created before this
