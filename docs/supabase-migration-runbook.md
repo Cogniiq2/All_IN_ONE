@@ -20,7 +20,13 @@ procedure, the SQL to run before and after, and what each answer means.
 | 11 | `20260926120000_booking_com_finance_statement.sql` | Booking.com settlements and payouts. Rollback: `rollback_20260926.sql` |
 | 12 | `20260927120000_finance_ingestion_pipeline.sql` | finance ingestion queue, two enqueue triggers, pipeline status view; queues the backfill as its last statement. Additive; writes no booking row. Rollback: `rollback_20260927.sql` (**first**, before any older rollback) — `docs/finance/live-data-pipeline.md` |
 
+| 13 | `20261012120000_booking_bedroom_package.sql` | bedroom package and Beds24 offer id on intents and reservations. Rollback: `rollback_20261012.sql` |
+| 14 | `20261014120000_channel_turnovers.sql` | turnovers derived from imported channel reservations. Rollback: `rollback_20261014.sql` |
+| 15 | `20261214120000_commercial_policies.sql` | versioned direct / member advantage (`docs/booking-platform/adr-002-commercial-pricing.md`): one new table, a lifecycle guard trigger, an activation function. Touches no existing table. Rollback: `rollback_20261214.sql` |
+
 On the shared project (2026-09-26, checked read-only) #1–#11 are applied; #12 is not.
+Checked read-only again on 2026-12-14: #12, #13 and #14 are applied; **#15 is not** — apply it with
+`shared_project_preflight.sql` → the migration in one transaction (`psql -1`) → `shared_project_verify.sql`.
 
 Not BoLaGio, do not run for the website: `20260612*` (archived admin app) and
 `20260815120000_lockdown_revoke_anon_access.sql` (one-shot, precondition-guarded,

@@ -50,6 +50,8 @@ export const NAV_GROUPS: NavGroup[] = [
       // Direct booking is switched off (DIRECT_BOOKING_ENABLED=false): its pages stay reachable, out of the way.
       { href: '/admin/bookings', label: 'Direct bookings', icon: 'bookings', match: startsWith('/admin/bookings') },
       { href: '/admin/payments', label: 'Payments', icon: 'payments', match: startsWith('/admin/payments') },
+      // Versioned direct / member advantage (docs/booking-platform/adr-002-commercial-pricing.md).
+      { href: '/admin/commercial', label: 'Direct rates', icon: 'payments', match: startsWith('/admin/commercial') },
       { href: '/admin/automations', label: 'Automations', icon: 'automations', match: startsWith('/admin/automations') },
       { href: '/admin/system', label: 'System', icon: 'system', match: startsWith('/admin/system') },
     ],

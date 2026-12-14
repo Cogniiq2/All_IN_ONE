@@ -16,7 +16,7 @@ booking engine, payment ledger, guest database or admin system.
 | | Scope | State |
 |---|---|---|
 | M0 | Audit, capability matrix, decision register, ADRs | done (this folder) |
-| M1 | Commercial policy engine, quote integration, admin preview | in progress |
+| M1 | Commercial policy engine, quote integration, admin *Direct rates* screen | done on the branch; inactive everywhere |
 | M2 | Four-stage booking journey | planned |
 | M3 | Stripe + PayPal, provider-neutral payments, webhooks, refunds | planned (ADR-001) |
 | M4 | Guest portal, Microsoft Graph email through n8n, bilingual templates | planned |
@@ -35,3 +35,32 @@ booking engine, payment ledger, guest database or admin system.
   platform is ready branches from `3287322`, not from the development branch.
 - Migrations are additive and ship with a rollback script; none is applied to a production
   database before D-01 is decided.
+
+## Direct rates — how a version reaches guests (Milestone 1)
+
+Code: `lib/pricing/` (engine, form parsing, simulator, repository, server actions), the quote path in
+`lib/booking/service.ts`, the hold comparison in `lib/booking/hold.ts`, the screen at `/admin/commercial`
+(*Behind the scenes → Direct rates*). Database: `supabase/migrations/20261214120000_commercial_policies.sql`
+(rollback `supabase/ops/rollback_20261214.sql`).
+
+Two switches, both needed:
+
+1. **Deployment flag** `COMMERCIAL_POLICY_ENABLED` — `true` on staging, `false` on production (`wrangler.jsonc`).
+2. **An active version** in `bolagio_commercial_policies`, inside its effective window, whose document validates.
+
+Owner steps on an environment (staging first):
+
+1. Apply the migration with the usual runbook (`docs/supabase-migration-runbook.md`; preflight → apply →
+   verify). Until it is applied, quotes are the plain Beds24 offer and the log says `pricing.policy table_missing`.
+2. In *Direct rates*, open **New draft** — it starts from the proposal D-05 – D-09 — adjust it and save.
+3. Check it with **Live preview** (one read-only Beds24 offer, guest and member price) and the **Margin simulator**.
+4. An `admin` **approves** the draft (typing its version number; the document is then frozen) and **puts it in force**.
+5. **Suspend now** (operators and admins) takes it out of force for the next quote, without a deploy. Quotes,
+   holds, payments and bookings already made keep the price they were made with.
+
+Roles: `viewer` reads; `operator` drafts and suspends; `admin` also approves, activates and retires.
+Every command writes `bolagio_admin_audit_log`.
+
+What is deliberately *not* there yet: member pricing for real guests (every guest is priced `public` until the
+server can establish membership in Milestone 5), and any change to what a guest sees beyond the one
+"Ihr Direktbuchungsvorteil" line in the existing checkout summary (the four-stage journey is Milestone 2).

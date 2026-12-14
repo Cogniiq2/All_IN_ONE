@@ -129,7 +129,11 @@ export async function loadPricingPolicy(
     .eq('status', 'active')
     .maybeSingle();
   if (error) {
-    logger?.error('pricing.policy', error, { outcome: 'read_failed' });
+    // A database the migration has not reached yet is a known state, not an
+    // incident: say so once per quote at warning level.
+    const code = (error as { code?: string }).code;
+    if (code === '42P01' || code === 'PGRST205') logger?.warn('pricing.policy', { outcome: 'table_missing' });
+    else logger?.error('pricing.policy', error, { outcome: 'read_failed' });
     return null;
   }
   if (!data) return null;

@@ -25,6 +25,7 @@ Exit 1 on any `refuse` finding. Findings name variables, never values.
 | `BEDS24_MODE` | `mock` | `mock` | `live` (real account, reads) | `live` |
 | `PAYPAL_MODE` | unset or `sandbox` | unset | `sandbox` | `live` |
 | `DIRECT_BOOKING_ENABLED` | may be `true` for dev | **refused** | `true` for the sandbox E2E; live Beds24 writes only from an administrator-unlocked browser (`lib/booking/tester.ts`, `docs/staging-live-test.md`) | `true` only after `docs/production-readiness.md` |
+| `COMMERCIAL_POLICY_ENABLED` | optional | off | `true` — reads the policy table; prices nothing until an owner puts a version in force | `false` until the owners approve (D-20) |
 | Admin data | fixtures (`ADMIN_DEV_FIXTURES`) or Supabase | preview demo (`ADMIN_PREVIEW_DEMO`) | Supabase | Supabase |
 | Guest messages | none | none | none (outbox only) | via n8n |
 
@@ -81,6 +82,7 @@ Nothing below may be `NEXT_PUBLIC_`.
 | `ADMIN_SESSION_SECRET` | secret | ✓ | — | ≥ 32 chars |
 | `ADMIN_PREVIEW_*` | secret | preview only | — | |
 | `DIRECT_BOOKING_ENABLED` | var | ✓ | — | |
+| `COMMERCIAL_POLICY_ENABLED` | var | optional | — | default off; the first of two switches for the direct / member advantage (the second is an active, owner-approved version) — docs/booking-platform/adr-002-commercial-pricing.md |
 | `BOOKING_*_MINUTES/SECONDS` | var | optional | — | clamped defaults |
 | `OPERATOR_PAID_CANCELLATION_ENABLED` | var | optional | — | default off; `admin` role may then authorise the cancellation of a paid booking (warned on every environment) |
 | `PAYMENT_REFUND_EXECUTION_ENABLED` | var | optional | — | default off; **refused on production** until the sandbox refund validation is recorded |

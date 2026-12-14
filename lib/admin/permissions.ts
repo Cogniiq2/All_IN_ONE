@@ -48,14 +48,25 @@ export type Capability =
   /** Generate exports and management reports. */
   | 'finance.export'
   /** Change finance policy (filing frequency, Hebesatz rows, reserve policy, counterparty rules). */
-  | 'finance.configure';
+  | 'finance.configure'
+  /* ── Direct rates (docs/booking-platform/adr-002-commercial-pricing.md) ── */
+  /** Read commercial policy versions and use the preview and simulator. */
+  | 'commercial.view'
+  /** Create, edit and delete DRAFT versions. A draft prices nothing. */
+  | 'commercial.edit'
+  /** Take the active version out of force at once — the emergency brake, so an operator has it too. */
+  | 'commercial.suspend'
+  /** Approve a draft, put a version in force, retire one. The owner's decision. */
+  | 'commercial.approve';
 
 const GRANTS: Readonly<Record<OperatorRole, readonly Capability[]>> = {
-  viewer: ['view', 'finance.view'],
+  viewer: ['view', 'finance.view', 'commercial.view'],
   operator: ['view', 'reconcile_booking', 'run_reconciliation_pass', 'cancel_unpaid_booking', 'manage_cleaning', 'requeue_automation',
-    'finance.view', 'finance.edit', 'finance.review', 'finance.export'],
+    'finance.view', 'finance.edit', 'finance.review', 'finance.export',
+    'commercial.view', 'commercial.edit', 'commercial.suspend'],
   admin: ['view', 'reconcile_booking', 'run_reconciliation_pass', 'cancel_unpaid_booking', 'cancel_paid_booking', 'manage_cleaning', 'requeue_automation', 'manage_operators',
-    'finance.view', 'finance.edit', 'finance.review', 'finance.tax_review', 'finance.export', 'finance.configure'],
+    'finance.view', 'finance.edit', 'finance.review', 'finance.tax_review', 'finance.export', 'finance.configure',
+    'commercial.view', 'commercial.edit', 'commercial.suspend', 'commercial.approve'],
 };
 
 export function isOperatorRole(value: unknown): value is OperatorRole {

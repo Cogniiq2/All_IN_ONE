@@ -49,11 +49,20 @@ is simply set to 0 % and the policy carries only the member advantage. Both path
 6. **Margin floor.** An optional minimum accommodation proceeds per night: the reduction is reduced until the
    floor holds; never below zero, never a negative total.
 7. **Versioned and binding at intent creation.** Every quote names the policy id and version it was priced
-   with. The intent stores them with the reference amount and the adjustment lines. A policy change between
-   quote and booking changes the payable total, which the booking core already answers with `price_changed`:
-   the guest sees the new total and confirms again. A confirmed booking, its payment and its invoice are never
-   re-priced.
-8. **Two independent switches.** The deployment flag `COMMERCIAL_POLICY_ENABLED` (off on production) and an
+   with. The binding travels **inside the negative `commercial:*` line** of the quote's components
+   (`{ policyId, version, tier }`), which the existing `quoted` transition persists in the intent's
+   `quote_components` together with `quoted_total_cents` — atomically, covered by the quote hash, and without
+   any change to `bolagio_booking_transition` or the state machine. The reference amount is the payable total
+   plus that line. A policy change between quote and booking changes the payable total, which the booking core
+   already answers with `price_changed`: the guest sees the new total and confirms again. A confirmed booking,
+   its payment and its invoice are never re-priced.
+   *(Implementation note, 14 Dec: dedicated intent columns were planned first; persisting the binding in the
+   components was chosen so the critical transition function did not have to be redefined.)*
+8. **The hold compares offers, not totals.** Immediately before the Beds24 hold, the fresh offer is compared
+   with the quote *without* its commercial line (`providerQuoteOf`). If Beds24's price is unchanged, the hold
+   is written with the **payable** total; if it changed, nothing is created and the guest is shown the fresh
+   offer priced with the policy in force at that moment.
+9. **Two independent switches.** The deployment flag `COMMERCIAL_POLICY_ENABLED` (off on production) and an
    *active* policy row in the database. Suspension is immediate and needs no deploy. Existing quotes, holds,
    payments and bookings are unaffected by a suspension — they keep the version they were priced with.
 
