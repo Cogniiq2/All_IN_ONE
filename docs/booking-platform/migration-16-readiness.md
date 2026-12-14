@@ -18,7 +18,7 @@ true before approval is requested again, and the exact owner-side procedure to g
 | G3 | Backup verified complete and readable | Owner | `scripts/verify-backup.sh` → "backup verified" |
 | G4 | BoLaGio data proven recoverable, **and** #16 apply → rollback → re-apply rehearsed on that restored copy | Owner | `scripts/rehearse-migration-16.sh` → "all checks passed" |
 | G5 | Storage objects exported (they are not in a database dump) | Owner | §4 |
-| G6 | Dashboard-only configuration recorded (§5) | Owner | notes / password manager |
+| G6 | Dashboard-only configuration recorded (§5) | Owner | `recovery-config.md` in the encrypted volume (template: `recovery-config-template.md`) |
 | G7 | Fresh read-only check immediately before applying: nothing in flight | Claude | §6 queries |
 | G8 | Owner confirms G2–G6 in writing and approves #16 | Owner | — |
 
@@ -188,23 +188,46 @@ find "$OUT/storage" -type f | wc -l          # expect 36
 
 ## 5. Configuration that a dump does not contain
 
-Record each of these in your password manager or a private note inside the encrypted volume:
+**Status 2026-12-14 (owner):** G2–G5 done — backup `/Volumes/bolagio-backup/20261214T143228Z`,
+integrity verified, all 58 BoLaGio tables restored, #16 apply → rollback → re-apply ×2 passed with
+records and finance views unchanged, storage export 36 files. **G6 open.**
 
-* **Vault (7 secrets).** The dump holds their ciphertext. It can only be decrypted inside this
-  project, because Supabase manages the root key. A restore into a different project needs all 7
-  values re-entered. The BoLaGio schedulers read their Worker secrets from the vault.
-* **pg_cron jobs (6)** are in the dump: `bolagio-reconcile`, `bolagio-inventory-sync`,
-  `bolagio-reservation-sync` and three Cogniiq jobs. **Disable them before any restore into
-  another live project**, or they will start calling the Workers.
-* **Auth:** provider settings, SMTP, redirect URLs, the JWT secret and API keys. These are
-  dashboard settings, not data. The 5 user rows themselves are in the dump.
-* **Edge Functions and their secrets.** The archived `paypal-webhook` function is not BoLaGio's
-  and is never touched.
-* **Cloudflare Worker secrets** (`bolagio-staging`, `bolagio`) live in Cloudflare, not in the
-  database.
-* **Upgrade recommendation.** A paid Supabase plan with daily backups and point-in-time recovery
-  replaces most of this procedure for future migrations. Until then, a manual backup like the one
-  above precedes every schema change on the shared project.
+The read-only inventory of what a dump does not carry is in `recovery-config-template.md`
+(names only). Owner procedure, about 20 minutes:
+
+```bash
+V=/Volumes/bolagio-backup/20261214T143228Z
+cp docs/booking-platform/recovery-config-template.md "$V/recovery-config.md"
+
+# Edge Function secret NAMES (the CLI prints names and SHA-256 digests, never values)
+npx supabase@2 secrets list --project-ref lqgtmoulqzmrhglabrms > "$V/edge-function-secret-names.txt"
+
+# Edge Function source — 9 of the 12 were deployed outside Git
+mkdir -p "$V/edge-functions" && cd "$V/edge-functions"
+for f in admin-provision-client client-onboarding-invite customer-document-download \
+         customer-document-upload swift-function send-offer-document-email vienna-media \
+         process-accepted-offer storage-purge-worker receptionist-tools receptionist-postcall \
+         receptionist-admin; do
+  npx supabase@2 functions download "$f" --project-ref lqgtmoulqzmrhglabrms
+done
+cd ~
+```
+
+Then fill every `☐` in `$V/recovery-config.md` from the dashboard pages it names (§A–§E), and
+confirm "G6 done". Values go to the password manager; the record holds entry names only.
+
+Why each part matters:
+
+* **Vault (7).** The dump holds ciphertext decryptable only inside this project. A restore elsewhere
+  needs every value re-entered — the record says where each one comes from. One secret
+  (64-hex name) is referenced by nothing; identify it, do not delete it now.
+* **pg_cron (6)** is in the dump; four jobs call live Workers. Unschedule before any restore into
+  another project.
+* **Auth and API keys** are dashboard settings. The 5 user rows are in the dump.
+* **Edge Functions (12, none BoLaGio's)** and their secrets are not in the dump; 9 have no Git source.
+* **Cloudflare Worker secrets** (`bolagio-staging`, `bolagio`) live in Cloudflare, not here.
+* **Upgrade recommendation.** A paid plan with daily backups and PITR replaces most of this for
+  future migrations.
 
 ## 6. Live state — read-only audit, 2026-12-14 ≈ 13:40 UTC
 
