@@ -173,6 +173,10 @@ window (staging's `BEDS24_MODE=live` writes real holds). Cases, each observed in
 dashboard: authorise + capture + finalise; decline; 3-D Secure challenge; abandon after authorise (the
 authorisation is cancelled when the hold lapses); switch card → PayPal (the PaymentIntent is cancelled).
 
+The guest-side card step (M3.3) appears only when §2 is complete; until then card stays "on request".
+Card data is entered only into Stripe's Elements. Use Stripe's test cards (e.g. 4242 4242 4242 4242;
+decline and 3-D Secure cards from Stripe's testing page).
+
 ## 8. Apple Pay and Google Pay
 
 Both are card wallets and need no extra API permission. Apple Pay additionally requires the domain to be

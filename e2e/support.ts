@@ -17,6 +17,8 @@ interface State {
   app: string;
   paypal: string;
   beds24: string;
+  stripe: string;
+  stripeWebhookSecret: string;
   syncSecret: string;
   n8nSecret: string;
   adminSecret: string;
@@ -76,6 +78,7 @@ export async function waitForIntent(reference: string, predicate: (row: IntentRo
 export const sims = {
   get paypal() { return simControl(state().paypal); },
   get beds24() { return simControl(state().beds24); },
+  get stripe() { return simControl(state().stripe); },
 };
 
 export async function resetAll(): Promise<void> {
@@ -89,6 +92,8 @@ export async function resetAll(): Promise<void> {
   execFileSync('psql', [state().databaseUrl, '-q', '-v', 'ON_ERROR_STOP=1', '-f', path.join(__dirname, '..', 'tests', 'sql', 'finance-reset.sql')], { encoding: 'utf8' });
   await sims.paypal.reset();
   await sims.paypal.config({ webhookTarget: `${state().app}/api/webhooks/paypal`, webhookId: 'WH-SIM-ID', autoWebhook: 'immediate' });
+  await sims.stripe.reset();
+  await sims.stripe.config({ webhookTarget: `${state().app}/api/webhooks/stripe`, webhookSecret: state().stripeWebhookSecret, autoWebhook: 'immediate' });
   await sims.beds24.reset();
   await sync();
 }
@@ -160,6 +165,67 @@ export async function installFakePayPal(page: Page, variant: 'ok' | 'unavailable
           var busy = false;
           b.onclick = function () { if (busy) return; busy = true; opts.createOrder().then(function (id) { window.__paypal = { orderId: id, opts: opts }; b.setAttribute('data-order', id); }).catch(function (e) { if (opts.onError) opts.onError(e); }).then(function () { busy = false; }); };
           el.appendChild(b); return Promise.resolve(); }, close: function () {} }; } };`,
+    });
+  });
+}
+
+/**
+ * Replace Stripe.js (js.stripe.com) with a stand-in exposing the slice the
+ * payment step uses: elements(), create('expressCheckout' | 'payment'),
+ * mount, on, submit and confirmPayment.
+ *
+ * The card "form" is one text field. Typing `decline` makes the confirmation
+ * fail as a card decline; anything else authorises. Confirmation goes to the
+ * Stripe simulator from the TEST process (exposed function), as Stripe.js
+ * would confirm with Stripe — the app's server never sees card data either
+ * way. No wallet is reported available, so no Express Checkout button shows.
+ */
+export async function installFakeStripe(page: Page, variant: 'ok' | 'unavailable' = 'ok'): Promise<void> {
+  // Registered once per page; a second install only swaps the script variant.
+  await page.exposeFunction('__simStripeConfirm', async (paymentIntentId: string, outcome: 'authorised' | 'declined') => {
+    const r = await fetch(`${state().stripe}/__sim/confirm`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ paymentIntentId, outcome }) });
+    return { status: r.status, body: await r.json() };
+  }).catch(() => undefined);
+  await page.route('https://js.stripe.com/**', async (route) => {
+    if (variant === 'unavailable') return route.abort('failed');
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/javascript',
+      body: `window.Stripe = function (key, opts) {
+        window.__stripe = { key: key, locale: opts && opts.locale, confirms: 0 };
+        return {
+          elements: function (o) {
+            window.__stripe.clientSecret = o.clientSecret;
+            return {
+              submit: function () { return Promise.resolve({}); },
+              create: function (type) {
+                var handlers = {};
+                return {
+                  on: function (ev, fn) { handlers[ev] = fn; },
+                  mount: function (el) {
+                    if (type === 'payment') {
+                      var i = document.createElement('input'); i.setAttribute('aria-label', 'Simulierte Karte'); i.setAttribute('data-sim', 'stripe-card');
+                      el.appendChild(i);
+                    }
+                    setTimeout(function () { if (handlers.ready) handlers.ready({ availablePaymentMethods: undefined }); }, 0);
+                  },
+                  destroy: function () {}
+                };
+              }
+            };
+          },
+          confirmPayment: function (o) {
+            window.__stripe.confirms += 1;
+            var field = document.querySelector('[data-sim="stripe-card"]');
+            var outcome = field && field.value === 'decline' ? 'declined' : 'authorised';
+            var pi = String(o.clientSecret).split('_secret_')[0];
+            return window.__simStripeConfirm(pi, outcome).then(function (r) {
+              if (outcome === 'declined') return { error: { type: 'card_error', code: 'card_declined', message: 'Ihre Karte wurde abgelehnt.' } };
+              return { paymentIntent: r.body.paymentIntent };
+            });
+          }
+        };
+      };`,
     });
   });
 }
@@ -249,6 +315,28 @@ export async function driveToPayment(page: Page, opts: { stay?: { arrival: strin
   await expect(page.locator('[data-sim="paypal"]')).toBeVisible();
   const reference = latestReference();
   expect(intent(reference)?.status).toBe('hold_created');
+  return reference;
+}
+
+/**
+ * Drive the dialog to the payment step with CARD chosen and submit: the intent
+ * is created, the nights are held, and the (fake) Stripe card field is on screen.
+ */
+export async function driveToCardPayment(page: Page, opts: { stay?: { arrival: string; departure: string }; slug?: string } = {}): Promise<string> {
+  const stay = opts.stay ?? futureStay();
+  await openBooking(page, opts.slug);
+  await next(page);
+  await pickDates(page, stay);
+  await expect(page.getByText('Gesamtpreis')).toBeVisible();
+  await next(page);
+  await fillContact(page);
+  await next(page);
+  await expect(page.getByRole('heading', { name: 'Wie möchten Sie zahlen?' })).toBeVisible();
+  await page.getByRole('button', { name: /^Karte/ }).click();
+  await page.getByRole('button', { name: 'Zahlungspflichtig buchen' }).click();
+  await expect(page.locator('[data-sim="stripe-card"]')).toBeVisible();
+  const reference = latestReference();
+  expect(intent(reference)?.status).toBe('payment_session_created');
   return reference;
 }
 

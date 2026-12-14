@@ -20,7 +20,7 @@ booking engine, payment ledger, guest database or admin system.
 | M0 | Audit, capability matrix, decision register, ADRs | done (this folder) |
 | M1 | Commercial policy engine, quote integration, admin *Direct rates* screen | done on the branch; inactive everywhere |
 | M2 | Four-stage booking journey | planned |
-| M3 | Stripe + PayPal, provider-neutral payments, webhooks, refunds | M3.1 provider-neutral core and M3.2 Stripe adapter, webhook and pre-capture revalidation done on the branch (simulator-verified only; migration #16 not applied; Stripe not configured anywhere); M3.3 guest payment step next |
+| M3 | Stripe + PayPal, provider-neutral payments, webhooks, refunds | M3.1 provider-neutral core, M3.2 Stripe adapter/webhook/pre-capture revalidation and M3.3 guest card step (Payment + Express Checkout Elements, 3-minute authorisation rule) done on the branch — simulator-verified only; migration #16 not applied; Stripe not configured anywhere; privacy policy must name Stripe first (D-25) |
 | M4 | Guest portal, Microsoft Graph email through n8n, bilingual templates | planned |
 | M5 | BoLaGio Residence Privileges (stay-qualified membership) | planned |
 | M6 | Administration, finance, analytics, permissions | planned |

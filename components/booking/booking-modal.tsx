@@ -42,11 +42,13 @@ import { clampGuestsFor, maxGuestsFor, MIN_GUESTS } from '@/lib/booking/occupanc
 import { BEDROOM_PACKAGE_GUEST_LIMIT, bedroomPackageFits } from '@/lib/booking/stay-rules';
 import { formatDateOrDash } from '@/lib/booking/date-format';
 import { PayPalButton } from '@/components/booking/paypal-button';
+import { StripePayment } from '@/components/booking/stripe-payment';
 import {
   BookingRequestError,
   createBookingIntent,
   fetchAlternatives,
   fetchAvailability,
+  fetchPaymentConfig,
   fetchQuote,
   formatMoney,
   type StayAlternativeView,
@@ -90,25 +92,41 @@ type Status = 'idle' | 'sending' | 'paying' | 'success' | 'error';
 /**
  * The payment providers.
  *
- * `handoff` marks the ones that can actually be EXECUTED against a live
- * inventory hold. Today that is PayPal alone, implemented server-side in this
- * repository — see lib/payments/paypal.
+ * `handoff` names the provider that EXECUTES the method against a live
+ * inventory hold (lib/payments). A method is offered in bookable mode only
+ * when the server lists its provider in /api/booking/payment/config — the
+ * deployment, not this file, decides. Without Stripe configured, card is
+ * offered only in enquiry mode as a stated preference, exactly as before.
  *
- * Card is deliberately not `paypal` in disguise. It will be Stripe, through
- * the same `PaymentProviderAdapter` seam, and until that adapter exists it is
- * offered only in enquiry mode as a stated preference. Showing a card button
- * that opens a PayPal page would be a small lie at the most trust-sensitive
- * moment of the journey.
+ * Card is deliberately not `paypal` in disguise: it is Stripe's own Payment
+ * Element. Showing a card button that opens a PayPal page would be a small lie
+ * at the most trust-sensitive moment of the journey.
  *
  * Bank transfer is enquiry-only for a different reason: a fifteen-minute
  * inventory hold and a two-day transfer contradict each other.
  */
 const METHODS = [
   { id: 'paypal', handoff: 'paypal', icon: Wallet, de: 'PayPal', en: 'PayPal', note: { de: 'sicher über PayPal', en: 'securely via PayPal' } },
-  { id: 'card', handoff: null, icon: CreditCard, de: 'Kreditkarte', en: 'Card', note: { de: 'auf Anfrage', en: 'on request' } },
+  { id: 'card', handoff: 'stripe', icon: CreditCard, de: 'Karte', en: 'Card', note: { de: 'Kredit- oder Debitkarte, sicher über Stripe', en: 'Credit or debit card, securely via Stripe' }, enquiryNote: { de: 'auf Anfrage', en: 'on request' } },
   { id: 'transfer', handoff: null, icon: Banknote, de: 'Überweisung', en: 'Bank transfer', note: { de: 'auf Rechnung', en: 'on invoice' } },
 ] as const;
 type MethodId = (typeof METHODS)[number]['id'];
+type ProviderId = 'paypal' | 'stripe';
+
+/** The methods a guest may pick: executable ones when bookable, every stated preference otherwise. */
+function offeredMethods(bookable: boolean, providers: readonly ProviderId[]) {
+  return bookable ? METHODS.filter((m) => m.handoff !== null && providers.includes(m.handoff)) : METHODS;
+}
+
+/**
+ * The accepted means of payment, in words — § 312j Abs. 1 BGB wants them
+ * stated at the START of the ordering process, so this reads the same list
+ * the payment step offers.
+ */
+function paymentMeans(providers: readonly ProviderId[], de: boolean): string {
+  const names = providers.map((p) => (p === 'paypal' ? 'PayPal' : de ? 'Karte' : 'card'));
+  return names.join(de ? ' oder ' : ' or ');
+}
 
 const LAST_STEP = 4;
 
@@ -169,6 +187,19 @@ export function BookingModal() {
   const [confirmed, setConfirmed] = useState<ConfirmedStay | null>(null);
   const [reference, setReference] = useState<string | null>(null);
 
+  /**
+   * The providers this deployment executes — the server's list, read when the
+   * dialog opens in bookable mode. PayPal alone until it answers, which is
+   * what every deployment without Stripe offers anyway.
+   */
+  const [providers, setProviders] = useState<readonly ProviderId[]>(['paypal']);
+  /** The provider of the payment in progress. Fixed for the hold; changed only through "another method". */
+  const [payingWith, setPayingWith] = useState<ProviderId | null>(null);
+  /** When the held nights are released if unpaid — shown as a clock time, not a countdown. */
+  const [holdUntil, setHoldUntil] = useState<string | null>(null);
+  /** A confirmation or capture is in flight — switching method now could strand a payment. */
+  const [paymentBusy, setPaymentBusy] = useState(false);
+
 
   /**
    * One id per opening of the dialog.
@@ -202,11 +233,23 @@ export function BookingModal() {
   // payment route would be a booking nobody pays for.
   useEffect(() => {
     if (!bookable) return;
-    if (!METHODS.find((m) => m.id === method)?.handoff) {
-      const first = METHODS.find((m) => m.handoff);
-      if (first) setMethod(first.id);
-    }
-  }, [bookable, method]);
+    const offered = offeredMethods(true, providers);
+    if (!offered.some((m) => m.id === method) && offered[0]) setMethod(offered[0].id);
+  }, [bookable, method, providers]);
+
+  // Which providers exist here. Read once per opening in bookable mode; a
+  // failure keeps PayPal alone, the behaviour of every deployment before card.
+  useEffect(() => {
+    if (!open || !bookable) return;
+    const controller = new AbortController();
+    fetchPaymentConfig(controller.signal)
+      .then((config) => {
+        const known = config.providers.filter((p): p is ProviderId => p === 'paypal' || p === 'stripe');
+        if (known.length > 0) setProviders(known);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [open, bookable]);
 
   // Adopt whatever the hero bar and detail view already know, on each open —
   // and ONLY on open. `book()` and `requestBooking()` write the chosen stay
@@ -229,6 +272,9 @@ export function BookingModal() {
     setTouched(false);
     setConfirmed(null);
     setReference(null);
+    setPayingWith(null);
+    setHoldUntil(null);
+    setPaymentBusy(false);
     setQuote(null);
     setNotice(null);
     setUnavailable(null);
@@ -430,6 +476,21 @@ export function BookingModal() {
    * conflict and the guest is returned to the calendar with everything they
    * typed still in place.
    */
+  /**
+   * The SERVER's answer to a capture, from either provider. The confirmation
+   * screen reads the status: only a server-reported `confirmed` fills the
+   * confirmed stay; `paid` and the rest stay honest. Both pages read the
+   * booking back from the backend by reference rather than trusting this.
+   */
+  const settled = (ref: string, result: { status: string }) => {
+    saveReceipt('booking', { firstName: firstNameOf(contact.name), reference: ref });
+    finishAt(
+      result.status === 'confirmed'
+        ? `/booking/confirmed?ref=${encodeURIComponent(ref)}`
+        : `/booking/payment-received?ref=${encodeURIComponent(ref)}`
+    );
+  };
+
   const book = async () => {
     // Fail closed: no approved terms on screen, no booking. The button is
     // already withheld; this is the second line, not the first.
@@ -471,6 +532,7 @@ export function BookingModal() {
       });
 
       setReference(intent.reference);
+      setHoldUntil(intent.holdExpiresAt ?? null);
 
       /*
        * The server priced the stay again, live, before holding it. If that
@@ -503,8 +565,9 @@ export function BookingModal() {
       }
 
       track('payment_started', { unitSlug: unit.slug, paymentProvider: chosen.handoff });
-      // The nights are held. The PayPal button renders in place of the submit
-      // button; the guest stays on this page.
+      // The nights are held. The chosen provider's own control renders in
+      // place of the submit button; the guest stays on this page.
+      setPayingWith(chosen.handoff);
       setStatus('paying');
     } catch (cause) {
       setNotice(toNotice(cause));
@@ -612,8 +675,8 @@ export function BookingModal() {
           : bookable
           // § 312j Abs. 1 BGB: the accepted means of payment, stated at the
           // start of the ordering process rather than discovered at the end.
-          ? de ? 'Vier Schritte. Bezahlung sicher per PayPal.'
-              : 'Four steps. Payment securely via PayPal.'
+          ? de ? `Vier Schritte. Bezahlung sicher per ${paymentMeans(providers, true)}.`
+              : `Four steps. Payment securely via ${paymentMeans(providers, false)}.`
           : de ? 'Vier Schritte. Alles außer Ihren Kontaktdaten wählen Sie aus.'
               : 'Four steps. Everything but your contact details is a choice.'
       }
@@ -712,13 +775,42 @@ export function BookingModal() {
                   quote={quote}
                   quoteLoading={quoteLoading}
                   bookable={bookable}
+                  providers={providers}
+                  locked={status === 'paying' || status === 'sending'}
                 />
+              )}
+
+              {step === LAST_STEP && status === 'paying' && reference && payingWith === 'stripe' && (
+                <div className="mt-6">
+                  <StripePayment
+                    reference={reference}
+                    onSettled={(result) => settled(reference, result)}
+                    onBusy={setPaymentBusy}
+                    onError={(cause) => {
+                      setNotice(toNotice(cause));
+                      setStatus('idle');
+                      setPayingWith(null);
+                    }}
+                  />
+                </div>
+              )}
+
+              {step === LAST_STEP && status === 'paying' && reference && (
+                <PayingNote holdUntil={holdUntil} busy={paymentBusy} onOtherMethod={() => {
+                  // The hold stands and nothing was charged. Choosing again and
+                  // pressing the order button replays the SAME booking; the
+                  // server retires the open order before it opens another.
+                  setStatus('idle');
+                  setPayingWith(null);
+                  setNotice(null);
+                }} />
               )}
 
               {notice && !(unavailable && notice.code === 'availability_conflict') && (
                 <div className="mt-5"><BookingNotice code={notice.code} meta={notice.meta} locale={locale} /></div>
               )}
 
+              {!(step === LAST_STEP && status === 'paying' && payingWith === 'stripe') && (
               <StepActions>
                 <div className="flex items-center gap-3 [&>*:last-child]:min-w-0 [&>*:last-child]:flex-1">
                   {step > 1 && (
@@ -731,7 +823,7 @@ export function BookingModal() {
                       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                     </button>
                   )}
-                  {step === LAST_STEP && status === 'paying' && reference ? (
+                  {step === LAST_STEP && status === 'paying' && reference && payingWith === 'paypal' ? (
                     /*
                      * The nights are held and the guest is paying. The submit
                      * button is gone — pressing it again is the double-charge
@@ -740,22 +832,8 @@ export function BookingModal() {
                      */
                     <PayPalButton
                       reference={reference}
-                      onSettled={(result) => {
-                        // What the SERVER says, not what PayPal told the
-                        // browser. The confirmation screen reads the status:
-                        // only a server-reported `confirmed` fills the
-                        // confirmed stay; `paid` and the rest stay honest.
-                        //
-                        // Both outcomes have their own page, and both pages
-                        // read the booking back from the backend by reference
-                        // rather than trusting this callback.
-                        saveReceipt('booking', { firstName: firstNameOf(contact.name), reference });
-                        finishAt(
-                          result.status === 'confirmed'
-                            ? `/booking/confirmed?ref=${encodeURIComponent(reference)}`
-                            : `/booking/payment-received?ref=${encodeURIComponent(reference)}`
-                        );
-                      }}
+                      onSettled={(result) => settled(reference, result)}
+                      onBusy={setPaymentBusy}
                       onCancel={() => {
                         // The hold stands. The lease check verifies there is no
                         // payment before anything is released, so an abandoned
@@ -766,6 +844,7 @@ export function BookingModal() {
                       onError={(cause) => {
                         setNotice(toNotice(cause));
                         setStatus('idle');
+                        setPayingWith(null);
                       }}
                     />
                   ) : step < LAST_STEP ? (
@@ -795,14 +874,15 @@ export function BookingModal() {
                   )}
                 </div>
               </StepActions>
+              )}
 
               {step === LAST_STEP && (
                 <p className="mt-4 text-center text-[12px] leading-relaxed"
                    style={{ color: 'hsl(var(--muted-foreground))' }}>
                   {bookable
                     ? de
-                      ? 'Nach „Zahlungspflichtig buchen“ reservieren wir Ihren Zeitraum, und Sie bezahlen den Gesamtpreis sicher über PayPal.'
-                      : 'After “Book and pay” we hold your dates and you pay the total price securely via PayPal.'
+                      ? `Nach „Zahlungspflichtig buchen“ reservieren wir Ihren Zeitraum, und Sie bezahlen den Gesamtpreis sicher ${method === 'card' ? 'per Karte über Stripe' : 'über PayPal'}.`
+                      : `After “Book and pay” we hold your dates and you pay the total price securely ${method === 'card' ? 'by card via Stripe' : 'via PayPal'}.`
                     : de
                     ? 'Mit dem Absenden entsteht noch kein Vertrag und es wird nichts abgebucht. Wir prüfen Ihren Zeitraum und schicken Ihnen Bestätigung und Zahlungsweg.'
                     : 'Submitting creates no contract and charges nothing. We check your dates and send you confirmation and the payment details.'}
@@ -836,7 +916,7 @@ function toNotice(cause: unknown): { code: BookingErrorCode; meta?: Record<strin
   // The PayPal SDK itself could not be loaded or rendered: the hold stands,
   // nothing was charged, and the copy for a payment page that would not open
   // says exactly that.
-  if (cause instanceof Error && /^paypal_sdk_/.test(cause.message)) return { code: 'payment_handoff_failed' };
+  if (cause instanceof Error && /^(paypal_sdk_|stripe_js_)/.test(cause.message)) return { code: 'payment_handoff_failed' };
   return { code: 'unexpected' };
 }
 
@@ -1245,8 +1325,36 @@ function StepContact({
   );
 }
 
+/**
+ * Under the payment control while the nights are held: until when, as a clock
+ * time — calm, not a ticking countdown — and the way back to the method choice.
+ */
+function PayingNote({ holdUntil, busy, onOtherMethod }: { holdUntil: string | null; busy: boolean; onOtherMethod: () => void }) {
+  const { locale } = useI18n();
+  const de = locale === 'de';
+  const at = holdUntil ? new Date(holdUntil) : null;
+  const time = at && !Number.isNaN(at.getTime())
+    ? new Intl.DateTimeFormat(de ? 'de-DE' : 'en-GB', { hour: '2-digit', minute: '2-digit' }).format(at)
+    : null;
+  return (
+    <div className="mt-4 flex flex-col items-center gap-2 text-center text-[12px]" style={{ color: 'hsl(var(--muted-foreground))' }}>
+      {time && (
+        <p data-hold-until>
+          {de ? `Ihr Zeitraum ist bis ${time} Uhr für Sie reserviert.` : `Your dates are held for you until ${time}.`}
+        </p>
+      )}
+      {!busy && (
+        <button type="button" onClick={onOtherMethod} className="underline-offset-4 hover:underline">
+          {de ? 'Andere Zahlungsart wählen' : 'Choose another payment method'}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function StepPayment({
   method, setMethod, unitName, arrival, departure, nights, guests, bedroomPackage, quote, quoteLoading, bookable,
+  providers, locked,
 }: {
   method: MethodId; setMethod: (m: MethodId) => void;
   unitName: string; arrival?: string; departure?: string; nights?: number; guests: number;
@@ -1254,6 +1362,9 @@ function StepPayment({
   quote: BookingQuote | null;
   quoteLoading: boolean;
   bookable: boolean;
+  providers: readonly ProviderId[];
+  /** While the nights are being held or paid for, the method is fixed; "another method" unlocks it. */
+  locked: boolean;
 }) {
   const { locale } = useI18n();
   const de = locale === 'de';
@@ -1262,7 +1373,7 @@ function StepPayment({
 
   // Only the providers that can actually be executed are offered against a
   // live inventory hold. See the note on METHODS.
-  const methods = bookable ? METHODS.filter((m) => m.handoff) : METHODS;
+  const methods = offeredMethods(bookable, providers);
 
   return (
     <div>
@@ -1291,7 +1402,8 @@ function StepPayment({
               key={m.id}
               type="button"
               onClick={() => setMethod(m.id)}
-              className="flex min-h-[56px] items-center gap-3.5 px-4 py-3 text-left transition-colors"
+              disabled={locked && !active}
+              className="flex min-h-[56px] disabled:opacity-50 items-center gap-3.5 px-4 py-3 text-left transition-colors"
               style={{
                 borderRadius: 'var(--radius-md)',
                 border: `1px solid ${active ? 'hsl(var(--champagne-dark))' : 'hsl(var(--border))'}`,
@@ -1303,7 +1415,7 @@ function StepPayment({
               <span className="flex-1">
                 <span className="block text-[14px] font-semibold">{de ? m.de : m.en}</span>
                 <span className="block text-[12px]" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                  {m.note[locale]}
+                  {!bookable && 'enquiryNote' in m ? m.enquiryNote[locale] : m.note[locale]}
                 </span>
               </span>
               <span

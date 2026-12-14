@@ -32,7 +32,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Check, Clock, CircleAlert, Loader as Loader2 } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import { brand, contact } from '@/lib/content/brand';
-import { fetchBookingStatus, formatMoney } from '@/lib/booking/client';
+import { capturePayment, fetchBookingStatus, formatMoney } from '@/lib/booking/client';
 import { isBookingReference } from '@/lib/booking/reference';
 import { formatDateOrDash } from '@/lib/booking/date-format';
 import { isConfirmedStatus, type BookingIntentView } from '@/lib/booking/types';
@@ -67,6 +67,16 @@ export default function BookingReturnClient() {
 
   const reference = params?.get('ref') ?? '';
   const cancelled = params?.get('cancelled') === '1';
+  /*
+   * Stripe sends a guest here only if a confirmation needed a full redirect
+   * (rare for cards; 3-D Secure normally completes in place). The
+   * authorisation is then waiting for OUR capture, which the payment step
+   * would have asked for. Asking here is safe for the same reason it is safe
+   * there: the server reads the PaymentIntent from Stripe and the hold from
+   * Beds24 itself, and captures only what it verified. `redirect_status` is a
+   * prompt to ask, never evidence of payment.
+   */
+  const stripeReturn = params?.get('provider') === 'stripe' && params?.get('redirect_status') === 'succeeded';
   const valid = isBookingReference(reference);
 
   const [booking, setBooking] = useState<BookingIntentView | null>(null);
@@ -105,12 +115,17 @@ export default function BookingReturnClient() {
       }
     };
 
-    read();
+    if (stripeReturn) {
+      // The capture's own answer is not shown: the status read that follows is.
+      capturePayment(reference).catch(() => undefined).finally(() => active && read());
+    } else {
+      read();
+    }
     return () => {
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [reference, valid, router]);
+  }, [reference, valid, router, stripeReturn]);
 
   const state = useMemo(() => {
     if (!valid || failed) return 'unknown' as const;

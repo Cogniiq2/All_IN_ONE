@@ -159,38 +159,56 @@ export function createBookingIntent(
 /* ── Payment ───────────────────────────────────────────────────────────── */
 
 export interface PaymentConfig {
-  provider: 'paypal';
-  clientId: string;
+  /** The methods this deployment can execute, in the server's order. */
+  providers: ('paypal' | 'stripe')[];
   currency: string;
-  mode: 'sandbox' | 'live';
+  paypal?: { clientId: string; mode: 'sandbox' | 'live' };
+  stripe?: { publishableKey: string; mode: 'test' | 'live' };
+  /** PayPal, flat — present exactly when `paypal` is. */
+  provider?: 'paypal';
+  clientId?: string;
+  mode?: 'sandbox' | 'live';
 }
 
 /**
- * What the PayPal SDK needs to load.
+ * What the payment step needs: which methods exist here, and the public half
+ * of each provider's configuration.
  *
  * Fetched rather than baked into the bundle as a NEXT_PUBLIC_ variable, so a
- * deployment with the launch gate off serves no client id at all and no
- * payment UI can appear — even on a stale page someone left open.
+ * deployment with the launch gate off serves no client id or publishable key
+ * at all and no payment UI can appear — even on a stale page someone left open.
  */
 export function fetchPaymentConfig(signal?: AbortSignal): Promise<PaymentConfig> {
   return call<PaymentConfig>('/api/booking/payment/config', { method: 'GET', signal });
 }
 
+export interface PaymentOrderView {
+  provider: 'paypal' | 'stripe';
+  orderId: string;
+  approveUrl?: string;
+  /** Stripe only: confirms THIS PaymentIntent in the Payment Element; it can neither capture nor refund. */
+  clientSecret?: string;
+  amountCents: number;
+  currency: string;
+}
+
 /**
- * Create the provider order.
+ * Create the provider order for the method the guest chose.
  *
  * Note what is NOT sent: no amount, no currency. The server reads both from
- * the booking intent it wrote from a live Beds24 offer. The amount that comes
- * BACK is for rendering only — it travels to PayPal inside the order the
- * server created, never through this browser.
+ * the booking intent it wrote from a live Beds24 offer, and refuses a
+ * provider it does not offer. The amount that comes BACK is for rendering
+ * only — it travels to the provider inside the order the server created,
+ * never through this browser.
  */
 export function createPaymentOrder(
   reference: string,
+  provider: 'paypal' | 'stripe' = 'paypal',
   signal?: AbortSignal
-): Promise<{ orderId: string; approveUrl?: string; amountCents: number; currency: string }> {
+): Promise<PaymentOrderView> {
   return call('/api/booking/payment/order', {
     method: 'POST',
-    body: JSON.stringify({ reference }),
+    body: JSON.stringify({ reference, provider }),
     signal,
   });
 }

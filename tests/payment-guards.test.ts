@@ -198,6 +198,27 @@ describe('createPaymentOrder', () => {
     expect(h.adapterCalls).toEqual([]);
   });
 
+  it('starts no NEW authorisation in the last three minutes of the hold, and leaves an open order untouched', async () => {
+    const soon = new Date(Date.now() + 2 * 60_000).toISOString();
+    h.intent = intent({ holdExpiresAt: soon, paymentOrderId: null, paymentStatus: 'not_created' });
+    await expect(createPaymentOrder('BLG-AAAAAA', 'stripe', logger)).rejects.toMatchObject({ code: 'hold_expired' });
+    expect(h.adapterCalls).toEqual([]);
+    expect(h.attempts).toEqual([]);
+
+    // A switch of provider would be a new authorisation too: refused before
+    // the open PayPal order is retired, so the guest keeps it.
+    h.intent = intent({ holdExpiresAt: soon, paymentStatus: 'order_created' });
+    openAttemptFor(h.intent as IntentRecord);
+    h.getOrderResult = { orderId: 'ORDER-1', state: 'order_created' };
+    await expect(createPaymentOrder('BLG-AAAAAA', 'stripe', logger)).rejects.toMatchObject({ code: 'hold_expired' });
+    expect(h.log).toEqual([]);
+    expect(h.attempts).toMatchObject([{ provider: 'paypal', state: 'open' }]);
+
+    // Reusing the order the guest already has is not a new authorisation.
+    const order = await createPaymentOrder('BLG-AAAAAA', 'paypal', logger);
+    expect(order.orderId).toBe('ORDER-1');
+  });
+
   it('refuses from every non-payable state', async () => {
     for (const status of ['expired', 'releasing', 'release_failed', 'released', 'manual_review', 'locking', 'quoted', 'cancelled'] as BookingState[]) {
       h.intent = intent({ status });

@@ -62,12 +62,15 @@ let sdkPromise: Promise<PayPalSdk> | null = null;
 
 function loadSdk(config: PaymentConfig): Promise<PayPalSdk> {
   if (window.paypal) return Promise.resolve(window.paypal);
+  // A deployment that offers card but not PayPal serves no PayPal client id.
+  if (!config.paypal) return Promise.reject(new Error('paypal_sdk_unconfigured'));
+  const clientId = config.paypal.clientId;
   if (sdkPromise) return sdkPromise;
 
   sdkPromise = new Promise<PayPalSdk>((resolve, reject) => {
     const script = document.createElement('script');
     const params = new URLSearchParams({
-      'client-id': config.clientId,
+      'client-id': clientId,
       currency: config.currency,
       // PayPal only — what the checkout promises ("sicher über PayPal") and the
       // only method whose capture this flow settles synchronously. Card, Pay
@@ -98,9 +101,11 @@ export interface PayPalButtonProps {
   onSettled: (result: { status: string; paymentStatus: string }) => void;
   onCancel: () => void;
   onError: (cause: unknown) => void;
+  /** True while the capture is in flight: the parent must not offer to switch method then. */
+  onBusy?: (busy: boolean) => void;
 }
 
-export function PayPalButton({ reference, onSettled, onCancel, onError }: PayPalButtonProps) {
+export function PayPalButton({ reference, onSettled, onCancel, onError, onBusy }: PayPalButtonProps) {
   const { locale } = useI18n();
   const de = locale === 'de';
   const container = useRef<HTMLDivElement | null>(null);
@@ -111,8 +116,12 @@ export function PayPalButton({ reference, onSettled, onCancel, onError }: PayPal
    * alone. Without this, a parent re-render would produce new callback
    * identities, tear the PayPal button down and rebuild it mid-payment.
    */
-  const handlers = useRef({ onSettled, onCancel, onError });
-  handlers.current = { onSettled, onCancel, onError };
+  const handlers = useRef({ onSettled, onCancel, onError, onBusy });
+  handlers.current = { onSettled, onCancel, onError, onBusy };
+
+  useEffect(() => {
+    handlers.current.onBusy?.(state === 'working');
+  }, [state]);
 
   useEffect(() => {
     let active = true;
@@ -132,7 +141,7 @@ export function PayPalButton({ reference, onSettled, onCancel, onError }: PayPal
           // The server creates the order and reads the amount from the booking
           // intent. This browser never sends one and never could.
           createOrder: async () => {
-            const order = await createPaymentOrder(reference);
+            const order = await createPaymentOrder(reference, 'paypal');
             return order.orderId;
           },
 

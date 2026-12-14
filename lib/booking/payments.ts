@@ -96,6 +96,20 @@ export interface OrderHandle {
  * carries a request id derived from that attempt, so the provider makes one
  * order. Neither defence is a disabled button.
  */
+/**
+ * The least hold time a NEW authorisation may start with (ADR-001,
+ * Consequences). Reusing an order the guest already has is not a new
+ * authorisation and is not limited by it.
+ */
+export const MIN_AUTHORISATION_WINDOW_MS = 3 * 60_000;
+
+/** Milliseconds of lease left; Infinity when the intent carries no lease. */
+function holdRemainingMs(holdExpiresAt: string | null | undefined, now = Date.now()): number {
+  if (!holdExpiresAt) return Number.POSITIVE_INFINITY;
+  const at = Date.parse(holdExpiresAt);
+  return Number.isFinite(at) ? at - now : 0;
+}
+
 export async function createPaymentOrder(
   reference: string,
   provider: PaymentProvider,
@@ -135,16 +149,32 @@ export async function createPaymentOrder(
   /* ── Reuse, or retire, what is open ───────────────────────────────────── */
 
   const open = await findOpenAttempt(intent.id);
-  if (open) {
-    const sameOffer =
+  const sameOffer = Boolean(
+    open &&
       open.provider === provider &&
       open.quoteHash === quoteHash &&
       open.amountCents === intent.quotedTotalCents &&
-      open.currency === intent.currency.toUpperCase();
-    if (sameOffer && open.providerObjectId && open.providerObjectId === intent.paymentOrderId) {
-      const reused = await reuseOrder(intent, open.providerObjectId, logger);
-      if (reused) return reused;
-    }
+      open.currency === intent.currency.toUpperCase()
+  );
+  if (open && sameOffer && open.providerObjectId && open.providerObjectId === intent.paymentOrderId) {
+    const reused = await reuseOrder(intent, open.providerObjectId, logger);
+    if (reused) return reused;
+  }
+
+  /*
+   * From here on a NEW authorisation may start. The lease has to cover the
+   * authorisation (3-D Secure can take minutes) AND the capture, so a new one
+   * is not started in the last minutes of the hold: the guest would type a
+   * card for nights that lapse before the capture, and the authorisation would
+   * only be withdrawn again. Checked BEFORE anything open is retired, so a
+   * refusal leaves the guest's existing order exactly as it was.
+   */
+  if (holdRemainingMs(intent.holdExpiresAt) < MIN_AUTHORISATION_WINDOW_MS) {
+    logger.info('payment.order', { reference, outcome: 'hold_too_short_for_authorisation' });
+    throw new BookingError('hold_expired');
+  }
+
+  if (open) {
     // An unbound attempt for the same offer is a create that failed or whose
     // outcome is unknown: it is re-used below and the operation ledger decides
     // whether the create may run again. Everything else is retired first.

@@ -1,9 +1,17 @@
 /**
  * GET /api/booking/payment/config
  *
- *   → { provider: "paypal", clientId, currency, mode }
+ *   → { providers: ["paypal", "stripe"?], currency,
+ *       paypal?: { clientId, mode }, stripe?: { publishableKey, mode },
+ *       provider: "paypal", clientId, mode }        ← PayPal, flat, for pages
+ *                                                     loaded before this shape
  *
- * What the PayPal JS SDK needs to load, and nothing else.
+ * What the payment step needs to offer the methods this deployment can
+ * actually execute, and to load each provider's own script. Nothing else.
+ *
+ * `providers` is the server's list (`enabledPaymentProviders()`), filtered to
+ * the ones whose browser half is present. The guest's browser offers exactly
+ * these; the order route refuses anything else independently.
  *
  * ── Why a route rather than a NEXT_PUBLIC_ variable ──────────────────────
  * Three reasons, and the third is the important one.
@@ -16,14 +24,18 @@
  *     someone left open. A NEXT_PUBLIC_ variable is baked into every bundle
  *     and cannot be withdrawn.
  *
- * The client id itself is genuinely public: it identifies the merchant and
- * authorises nothing. The SECRET is never read by this route or any route.
+ * The PayPal client id and the Stripe publishable key are genuinely public:
+ * they identify the merchant and authorise nothing. No secret is read by this
+ * route — `stripePublishableKey()` returns the key only when the WHOLE Stripe
+ * configuration (secret, webhook secret, mode, prefixes) is consistent.
  */
 
 import type { NextRequest } from 'next/server';
 import { createLogger } from '@/lib/booking/logger';
 import { bookingErrorResponse, bookingJson, clientKey, rateLimit } from '@/lib/booking/http';
-import { paypalConfig } from '@/lib/booking/config';
+import { paypalConfig, stripeMode, stripePublishableKey } from '@/lib/booking/config';
+import { enabledPaymentProviders } from '@/lib/payments';
+import type { PaymentProvider } from '@/lib/booking/types';
 import { directBookingFor } from '@/lib/booking/tester';
 import { BookingError } from '@/lib/booking/service';
 
@@ -38,11 +50,26 @@ export async function GET(request: NextRequest) {
     if (!(await directBookingFor(request))) throw new BookingError('booking_disabled');
 
     const { mode, clientId } = paypalConfig();
-    // Fail closed. An unset or unrecognised PAYPAL_MODE means no payment UI,
-    // rather than a default that might be the wrong one.
-    if (!mode || !clientId) throw new BookingError('payment_handoff_failed');
+    const paypal = mode && clientId ? { clientId, mode } : undefined;
+    const publishableKey = stripePublishableKey();
+    const stripe = publishableKey ? { publishableKey, mode: stripeMode()! } : undefined;
 
-    return bookingJson({ provider: 'paypal' as const, clientId, currency: 'EUR', mode }, logger);
+    const providers = enabledPaymentProviders().filter(
+      (p: PaymentProvider) => (p === 'paypal' && paypal) || (p === 'stripe' && stripe)
+    );
+    // Fail closed. No executable provider means no payment UI, rather than a
+    // default that might be the wrong one.
+    if (providers.length === 0) throw new BookingError('payment_handoff_failed');
+
+    return bookingJson(
+      {
+        providers,
+        currency: 'EUR',
+        ...(paypal ? { paypal, provider: 'paypal' as const, clientId: paypal.clientId, mode: paypal.mode } : {}),
+        ...(stripe ? { stripe } : {}),
+      },
+      logger
+    );
   } catch (cause) {
     return bookingErrorResponse(cause, logger);
   }

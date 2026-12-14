@@ -134,10 +134,29 @@ with the real SDK against `tests/simulators/stripe-sim.mjs` (`tests/integration/
 **Not verified:** Stripe's real API, 3-D Secure, real declines, Apple Pay / Google Pay, dashboard webhook
 delivery — none of these has been exercised. Owner configuration: `stripe-configuration.md`.
 
-Not yet: the guest payment step (M3.3) and the "refuse a new authorisation with < ~3 minutes of hold left"
-rule from *Consequences*, which is a design statement and is **not implemented**. Migration #16 is not
-applied on any environment and must be before this code reaches staging
+Migration #16 is not applied on any environment and must be before this code reaches staging
 (`migration-16-readiness.md`).
+
+## Implementation — M3.3 (guest payment step)
+
+| Rule | Where |
+|---|---|
+| The methods offered are the server's list: `/api/booking/payment/config` returns `providers` and the Stripe publishable key only when the whole Stripe configuration is valid; card stays "on request" otherwise | `app/api/booking/payment/config/route.ts`, `offeredMethods` in `booking-modal.tsx` |
+| § 312j BGB: the accepted means are named at the start of the dialog from the same list ("PayPal oder Karte") | `paymentMeans` |
+| Stripe.js is loaded only when the guest pays by card, from js.stripe.com, through `@stripe/stripe-js@10.5.0/pure` (pinned; a lazy chunk, in no page bundle) | `components/booking/stripe-payment.tsx` |
+| Stripe's own Payment Element (card) and Express Checkout Element (Apple Pay / Google Pay only where the device and domain support them; Link, PayPal, Klarna, Amazon Pay off) — no imitation buttons, no card data on BoLaGio's pages | same |
+| Confirm with `redirect: 'if_required'`; then OUR server captures after `revalidateBeforeCapture`. A decline shows Stripe's message and retries the SAME PaymentIntent | same |
+| A redirect return (rare for cards) asks the server to capture once, then reads the status; `redirect_status` is never evidence | `app/(site)/booking/return/return-client.tsx` |
+| No NEW authorisation with less than 3 minutes of hold left; reusing the guest's open order is not limited; checked before any open order is retired | `MIN_AUTHORISATION_WINDOW_MS` in `lib/booking/payments.ts` |
+| The hold's end is shown as a clock time while paying; the method is fixed during payment and changed only through "Andere Zahlungsart wählen", which is hidden while a confirmation or capture is in flight | `PayingNote`, `onBusy` |
+
+Verified: unit tests (config route, 3-minute rule) and Playwright G20–G23 against the Stripe simulator
+with a Stripe.js stand-in (authorise → capture → confirmed; decline → retry on the same PaymentIntent;
+card → PayPal cancels the PaymentIntent; Stripe.js unavailable → nothing charged, hold intact).
+**Not verified:** the real Stripe.js, real Elements rendering, 3-D Secure, wallets.
+
+**Legal, open (D-25):** the privacy policy names PayPal but not Stripe. It must name Stripe before card
+payments are offered to the public; the draft is in `decisions.md` D-25.
 
 ## Rejected
 

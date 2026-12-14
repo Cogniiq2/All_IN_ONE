@@ -16,11 +16,16 @@ const ROOT = path.resolve(__dirname, '..');
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 const PAYPAL_PORT = 56441;
 const BEDS24_PORT = 56442;
+const STRIPE_PORT = 56443;
+// Assembled so no key-shaped literal exists in the source.
+const STRIPE_WEBHOOK_SECRET = ['whsec', 'e2e', 'simulator'].join('_');
 
 export const E2E = {
   app: `http://127.0.0.1:${PORT}`,
   paypal: `http://127.0.0.1:${PAYPAL_PORT}`,
   beds24: `http://127.0.0.1:${BEDS24_PORT}`,
+  stripe: `http://127.0.0.1:${STRIPE_PORT}`,
+  stripeWebhookSecret: STRIPE_WEBHOOK_SECRET,
   syncSecret: 'e2e-sync-secret-0123456789abcdef',
   n8nSecret: 'e2e-n8n-secret-0123456789abcdef0123',
   adminSecret: 'e2e-admin-session-secret-0123456789abcdef',
@@ -60,13 +65,15 @@ let child: ChildProcess | null = null;
 export default async function globalSetup(): Promise<void> {
   const stack = loadStackEnv();
 
-  const [{ startPayPalSim }, { startBeds24Sim }] = await Promise.all([
+  const [{ startPayPalSim }, { startBeds24Sim }, { startStripeSim }] = await Promise.all([
     import('../tests/simulators/paypal-sim.mjs'),
     import('../tests/simulators/beds24-sim.mjs'),
+    import('../tests/simulators/stripe-sim.mjs'),
   ]);
   const paypal = await startPayPalSim(PAYPAL_PORT);
   const beds24 = await startBeds24Sim(BEDS24_PORT);
-  servers.push(paypal, beds24);
+  const stripe = await startStripeSim(STRIPE_PORT);
+  servers.push(paypal, beds24, stripe);
 
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -85,6 +92,12 @@ export default async function globalSetup(): Promise<void> {
     PAYPAL_CLIENT_ID: 'sim-client-id',
     PAYPAL_CLIENT_SECRET: 'sim-client-secret',
     PAYPAL_WEBHOOK_ID: 'WH-SIM-ID',
+    // Card payments through the Stripe simulator (permitted on APP_ENV=local only).
+    STRIPE_MODE: 'test',
+    STRIPE_SIMULATOR_URL: E2E.stripe,
+    STRIPE_SECRET_KEY: ['rk', 'test', 'e2e', 'simulator'].join('_'),
+    STRIPE_PUBLISHABLE_KEY: ['pk', 'test', 'e2e', 'simulator'].join('_'),
+    STRIPE_WEBHOOK_SECRET,
     DIRECT_BOOKING_ENABLED: 'true',
     // The commercial policy engine is ON here, as on staging: with no version in
     // force (resetAll empties the table) every quote is still the plain offer.
@@ -124,6 +137,7 @@ export default async function globalSetup(): Promise<void> {
     throw new Error(`${String(cause)}\n${log.join('')}`);
   }
 
+  await fetch(`${E2E.stripe}/__sim/config`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ webhookTarget: `${E2E.app}/api/webhooks/stripe`, webhookSecret: STRIPE_WEBHOOK_SECRET, autoWebhook: 'immediate' }) });
   await fetch(`${E2E.paypal}/__sim/config`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ webhookTarget: `${E2E.app}/api/webhooks/paypal`, webhookId: 'WH-SIM-ID', autoWebhook: 'immediate' }) });
 
   // Workers are separate processes: hand them what they need through a file.
