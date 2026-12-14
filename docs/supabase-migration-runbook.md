@@ -25,8 +25,15 @@ procedure, the SQL to run before and after, and what each answer means.
 | 15 | `20261214120000_commercial_policies.sql` | versioned direct / member advantage (`docs/booking-platform/adr-002-commercial-pricing.md`): one new table, a lifecycle guard trigger, an activation function. Touches no existing table. Rollback: `rollback_20261214.sql` |
 
 On the shared project (2026-09-26, checked read-only) #1–#11 are applied; #12 is not.
-Checked read-only again on 2026-12-14: #12, #13 and #14 are applied; **#15 is not** — apply it with
-`shared_project_preflight.sql` → the migration in one transaction (`psql -1`) → `shared_project_verify.sql`.
+Checked read-only again on 2026-12-14: #12, #13 and #14 are applied. **#15 was applied on 2026-12-14**
+(owner-approved; preflight → the file from commit `43b5026` in one transaction → verify; before/after
+inventory identical outside the new objects): `docs/booking-platform/change-2026-12-14-migration-15.md`.
+#1–#15 are now applied on the shared project.
+
+The BoLaGio migrations are **not** recorded in `supabase_migrations.schema_migrations` on the shared
+project (that history belongs to Cogniiq's own migrations). Apply them as plain SQL — `psql -1 -f`, or the
+SQL editor / an `execute_sql` call carrying the file verbatim — never with `supabase db push` or the
+`apply_migration` tool, which would add one BoLaGio row to Cogniiq's history.
 
 Not BoLaGio, do not run for the website: `20260612*` (archived admin app) and
 `20260815120000_lockdown_revoke_anon_access.sql` (one-shot, precondition-guarded,

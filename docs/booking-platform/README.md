@@ -52,6 +52,7 @@ Owner steps on an environment (staging first):
 
 1. Apply the migration with the usual runbook (`docs/supabase-migration-runbook.md`; preflight → apply →
    verify). Until it is applied, quotes are the plain Beds24 offer and the log says `pricing.policy table_missing`.
+   **Staging: done 2026-12-14** (`change-2026-12-14-migration-15.md`); no version exists there yet.
 2. In *Direct rates*, open **New draft** — it starts from the proposal D-05 – D-09 — adjust it and save.
 3. Check it with **Live preview** (one read-only Beds24 offer, guest and member price) and the **Margin simulator**.
 4. An `admin` **approves** the draft (typing its version number; the document is then frozen) and **puts it in force**.

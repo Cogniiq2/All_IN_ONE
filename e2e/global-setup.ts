@@ -86,6 +86,9 @@ export default async function globalSetup(): Promise<void> {
     PAYPAL_CLIENT_SECRET: 'sim-client-secret',
     PAYPAL_WEBHOOK_ID: 'WH-SIM-ID',
     DIRECT_BOOKING_ENABLED: 'true',
+    // The commercial policy engine is ON here, as on staging: with no version in
+    // force (resetAll empties the table) every quote is still the plain offer.
+    COMMERCIAL_POLICY_ENABLED: 'true',
     BOOKING_SYNC_SECRET: E2E.syncSecret,
     N8N_INTERNAL_SECRET: E2E.n8nSecret,
     ADMIN_SESSION_SECRET: E2E.adminSecret,
