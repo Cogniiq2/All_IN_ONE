@@ -296,7 +296,7 @@ export async function queueReconciliation(
 /* ── Payment event inbox ───────────────────────────────────────────────── */
 
 export interface RecordEventInput {
-  provider: 'paypal';
+  provider: 'paypal' | 'stripe';
   providerEventId: string;
   eventType: string;
   verification: 'verified' | 'failed' | 'unverified' | 'skipped';
@@ -342,7 +342,7 @@ export async function recordPaymentEvent(
 
 export interface PaymentEventRow {
   id: string;
-  provider: 'paypal';
+  provider: 'paypal' | 'stripe';
   provider_event_id: string;
   event_type: string;
   order_id: string | null;
@@ -816,7 +816,7 @@ export async function assignTurnover(turnoverId: string, assignee: string | null
 
 /* ── Integration health ────────────────────────────────────────────────── */
 
-export type IntegrationProvider = 'beds24' | 'paypal' | 'n8n';
+export type IntegrationProvider = 'beds24' | 'paypal' | 'stripe' | 'n8n';
 
 /**
  * Leave a timestamp: "we last heard this from that provider". Never throws

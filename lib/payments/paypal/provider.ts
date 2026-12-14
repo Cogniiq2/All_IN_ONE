@@ -208,4 +208,34 @@ export const paypalAdapter: PaymentProviderAdapter = {
     if (body.verification_status !== 'SUCCESS') return null;
     return mapWebhookEvent(event);
   },
+
+  /**
+   * A decline (`INSTRUMENT_DECLINED`, `PAYER_CANNOT_PAY`, …) is a fact about
+   * the payment. Anything else on a 4xx — an order that was never approved, a
+   * malformed request — is a fact about the call, and recording it as a
+   * payment failure would tell the guest their card was refused when it was
+   * never asked. A 422 with no recognisable issue name is read as a decline:
+   * the safer of the two directions, because a `payment_failed` hold is still
+   * held and still leaseable.
+   */
+  isPaymentDecline(error: PaymentProviderError): boolean {
+    if (error.code !== 'rejected') return false;
+    if (!error.issue) return true;
+    return !PAYPAL_NOT_A_DECLINE.has(error.issue);
+  },
+
+  mapStoredEvent(payload: unknown): VerifiedPaymentEvent | null {
+    if (!payload || typeof payload !== 'object') return null;
+    return mapWebhookEvent(payload as PayPalWebhookEvent);
+  },
 };
+
+const PAYPAL_NOT_A_DECLINE = new Set([
+  'ORDER_NOT_APPROVED',
+  'ORDER_ALREADY_CAPTURED',
+  'INVALID_RESOURCE_ID',
+  'PERMISSION_DENIED',
+  'MALFORMED_REQUEST_JSON',
+  'INVALID_REQUEST',
+  'AUTHENTICATION_FAILURE',
+]);

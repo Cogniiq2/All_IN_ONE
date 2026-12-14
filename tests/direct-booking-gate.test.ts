@@ -32,6 +32,9 @@ vi.mock('@/lib/payments', () => ({
     throw new Error('the payment provider must not be reached while the gate is shut');
   },
   PaymentProviderError: class extends Error {},
+  // A pure check of the provider NAME against the server's list. It reaches
+  // nothing, so it is not counted; the gate still answers before any adapter.
+  isEnabledPaymentProvider: (value: unknown) => value === 'paypal',
 }));
 
 import { startBooking } from '@/lib/booking/service';

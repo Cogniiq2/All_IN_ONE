@@ -79,6 +79,7 @@ MIGRATIONS=(
   supabase/migrations/20261012120000_booking_bedroom_package.sql
   supabase/migrations/20261014120000_channel_turnovers.sql
   supabase/migrations/20261214120000_commercial_policies.sql
+  supabase/migrations/20261215120000_payment_provider_neutrality.sql
 )
 
 admin_url() { echo "postgres://postgres@/postgres?host=$(realpath "$SOCK")&port=$PG_PORT"; }

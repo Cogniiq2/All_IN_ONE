@@ -74,6 +74,30 @@ PaymentIntents map one-to-one onto the existing provider interface.
   the authorisation validity window for online card payments. The design does not depend on it — capture
   happens within minutes, never days.
 
+## Implementation — M3.1 provider-neutral core (done on the branch)
+
+What exists now, and what each rule is enforced by:
+
+| Rule | Where |
+|---|---|
+| One open attempt per booking | `bolagio_payment_attempts_one_open` (partial unique index) and `bolagio_open_payment_attempt`, which copies amount and currency from the locked intent row (migration `20261215120000`) |
+| Attempt facts are immutable; never deleted; a closed attempt never re-opens (except to record money that arrived) | `bolagio_payment_attempt_guard` trigger |
+| A capture closes its own attempt, in the capture's transaction | `bolagio_booking_intents_attempt_capture` trigger; `bolagio_record_payment_capture` itself is **unchanged** |
+| Switching method retires the open attempt first: read at the provider, cancelled where the provider can cancel (Stripe), refused while a capture is unknown, pending or already landed | `retireAttempt` in `lib/booking/payments.ts` |
+| Only the open attempt's order is captured | `capturePaymentOrder` checks the attempt state before calling the provider |
+| An event about a retired order never moves the booking; money on it still reaches the capture validation (→ manual review); an authorisation on it is withdrawn | `processPaymentEvent` |
+| An authorisation that arrives after the hold is withdrawn, not applied | `processPaymentEvent`, `approved` branch |
+| An approval that lapses is released at the provider before the hold is given back; the open attempt closes when the lease expires | `resolveStaleHold` in `lib/booking/reconciliation.ts` and `expireStaleHolds` in `lib/booking/service.ts`, both via `closeAttemptForReleasedHold` (`lib/booking/payment-attempts.ts`) |
+| The provider is chosen by the guest but validated against a server-side list; unknown names are refused, never mapped | `isEnabledPaymentProvider` (`lib/payments/index.ts`), `/api/booking/payment/order` |
+| Stored events are re-read by the adapter of the provider that delivered them (row column, not payload) | `drainPaymentInbox` |
+| Operation keys: `<provider>:create_order:<attempt id>`, `<provider>:capture|cancel:<order id>`, `<provider>:refund:<capture id>`; PayPal capture/refund keys unchanged | `lib/ops/external-operations.ts` |
+| Finance: payment source by provider (`paypal` / `stripe` / `other`); Stripe refunds count only once `succeeded`; `charge.dispute.funds_withdrawn` is a reversal | `lib/finance/ingestion-rules.ts`, `bolagio_finance_refund_events` |
+
+Not yet: the Stripe adapter, `/api/webhooks/stripe`, Stripe configuration and the guest payment step
+(M3.2, M3.3). `enabledPaymentProviders()` returns `['paypal']` until then. Migration #16 is not applied
+on any environment; it must be applied before this code is deployed to staging
+(`docs/supabase-migration-runbook.md`).
+
 ## Rejected
 
 - *Automatic capture with a refund on lease expiry*: moves money for nights we do not hold and turns every

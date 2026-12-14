@@ -67,7 +67,8 @@ for f in supabase/migrations/20260916120000_booking_foundation.sql \
          supabase/migrations/20260927120000_finance_ingestion_pipeline.sql \
          supabase/migrations/20261012120000_booking_bedroom_package.sql \
          supabase/migrations/20261014120000_channel_turnovers.sql \
-         supabase/migrations/20261214120000_commercial_policies.sql; do
+         supabase/migrations/20261214120000_commercial_policies.sql \
+         supabase/migrations/20261215120000_payment_provider_neutrality.sql; do
   echo "   $f"
   psql "$TEST" -v ON_ERROR_STOP=1 -q -f "$f" 2>&1 | grep -vE "NOTICE|^$" || true
 done
@@ -98,6 +99,10 @@ psql "$TEST" -v ON_ERROR_STOP=1 -f tests/sql/channel-turnovers.sql 2>&1 \
 
 echo "── running the commercial policy tests ──"
 psql "$TEST" -v ON_ERROR_STOP=1 -f tests/sql/commercial-policies.sql 2>&1 \
+  | sed -n 's/^.*NOTICE:  //p; /════/p; s/^.*ERROR:/ERROR:/p'
+
+echo "── running the payment attempt tests ──"
+psql "$TEST" -v ON_ERROR_STOP=1 -f tests/sql/payment-attempts.sql 2>&1 \
   | sed -n 's/^.*NOTICE:  //p; /════/p; s/^.*ERROR:/ERROR:/p'
 
 echo "── running the concurrent race ──"

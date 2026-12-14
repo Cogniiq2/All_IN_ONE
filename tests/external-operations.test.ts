@@ -198,31 +198,43 @@ describe('a call the provider did NOT answer', () => {
 describe('operation keys', () => {
   it('are deterministic, so a retry finds the same row', () => {
     expect(operationKey.beds24Hold('intent-1')).toBe(operationKey.beds24Hold('intent-1'));
-    expect(operationKey.paypalCapture('ORDER-1')).toBe(operationKey.paypalCapture('ORDER-1'));
+    expect(operationKey.paymentCapture('paypal', 'ORDER-1')).toBe(operationKey.paymentCapture('paypal', 'ORDER-1'));
+    expect(operationKey.paymentOrder('stripe', 'attempt-1')).toBe(operationKey.paymentOrder('stripe', 'attempt-1'));
   });
 
-  it('are distinct per operation and per subject', () => {
+  it('are distinct per operation, per provider and per subject', () => {
     const keys = [
       operationKey.beds24Hold('intent-1'),
       operationKey.beds24Hold('intent-2'),
       operationKey.beds24Finalize('9001'),
       operationKey.beds24Release('9001'),
-      operationKey.paypalOrder('intent-1', 'hash-a'),
-      operationKey.paypalCapture('ORDER-1'),
-      operationKey.paypalRefund('CAP-1'),
+      operationKey.paymentOrder('paypal', 'attempt-1'),
+      operationKey.paymentOrder('stripe', 'attempt-1'),
+      operationKey.paymentCapture('paypal', 'ORDER-1'),
+      operationKey.paymentCapture('stripe', 'ORDER-1'),
+      operationKey.paymentCancel('stripe', 'ORDER-1'),
+      operationKey.paymentRefund('paypal', 'CAP-1'),
+      operationKey.paymentRefund('stripe', 'CAP-1'),
+      operationKey.legacyPaypalOrder('intent-1', 'hash-a'),
     ];
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('gives a re-quoted booking a NEW payment order key', () => {
+  it('keeps the PayPal capture and refund keys of rows written before Stripe existed', () => {
+    // Reconciliation finds an uncertain capture by its key. A key format that
+    // changed under an unresolved row would make that row unfindable.
+    expect(operationKey.paymentCapture('paypal', 'ORDER-1')).toBe('paypal:capture:ORDER-1');
+    expect(operationKey.paymentRefund('paypal', 'CAP-1')).toBe('paypal:refund:CAP-1');
+    expect(operationKey.legacyPaypalOrder('intent-1', 'hash-a')).toBe('paypal:create_order:intent-1:hash-a');
+  });
+
+  it('gives every payment ATTEMPT its own order key', () => {
     /*
-     * Otherwise a booking re-quoted to a different total would reuse the
-     * PayPal order priced at the old one — charging the guest an amount
-     * nobody currently agrees with.
+     * An attempt is one provider, one amount, one quote. A re-quoted booking
+     * or a switch from card to PayPal opens a new attempt — so it can never
+     * reuse an order priced at an amount nobody currently agrees with.
      */
-    expect(operationKey.paypalOrder('intent-1', 'hash-a')).not.toBe(
-      operationKey.paypalOrder('intent-1', 'hash-b')
-    );
+    expect(operationKey.paymentOrder('paypal', 'attempt-1')).not.toBe(operationKey.paymentOrder('paypal', 'attempt-2'));
   });
 
   it('keys finalization and release on the BOOKING, not on the attempt', () => {

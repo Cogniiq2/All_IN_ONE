@@ -67,15 +67,19 @@ export async function executeRefund(
     return { outcome: 'refused', code: begun.code, intent };
   }
 
-  const adapter = paymentAdapter(intent.paymentProvider ?? 'paypal');
-  const key = operationKey.paypalRefund(begun.captureId);
+  // A capture recorded before Stripe existed has no provider column only if
+  // it is PayPal's: the provider column has been written with every capture
+  // since the first migration, so the fallback names the only possibility.
+  const provider = intent.paymentProvider ?? 'paypal';
+  const adapter = paymentAdapter(provider);
+  const key = operationKey.paymentRefund(provider, begun.captureId);
 
   let refund: ProviderRefund;
   try {
     refund = await trackedCall<ProviderRefund>(
       {
         key,
-        provider: 'paypal',
+        provider,
         type: 'refund',
         intentId: intent.id,
         request: { captureId: begun.captureId, amountCents: begun.amountCents, currency: begun.currency, reference: intent.reference },

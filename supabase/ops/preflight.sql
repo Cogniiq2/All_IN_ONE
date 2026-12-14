@@ -72,6 +72,10 @@ select 'commercial_policies (20261214120000)' as migration,
        case when to_regclass('public.bolagio_commercial_policies') is not null
              and to_regprocedure('bolagio_activate_commercial_policy(uuid,text)') is not null
             then 'applied' else 'not applied' end as actual;
+select 'payment_provider_neutrality (20261215120000)' as migration,
+       case when to_regclass('public.bolagio_payment_attempts') is not null
+             and to_regprocedure('bolagio_open_payment_attempt(uuid,bolagio_payment_provider,text)') is not null
+            then 'applied' else 'not applied' end as actual;
 
 \echo ''
 \echo '── 4. Supabase migration history (if the CLI has been used) ────────────'

@@ -42,6 +42,13 @@ export interface CreateOrderRequest extends PaymentMoney {
   description: string;
   returnUrl?: string;
   cancelUrl?: string;
+  /**
+   * The `bolagio_payment_attempts` row this order belongs to. Providers that
+   * carry metadata (Stripe) record it; it is an opaque uuid, not guest data.
+   */
+  attemptId?: string;
+  /** The quote this order charges. Opaque hash; recorded where metadata exists. */
+  quoteHash?: string;
 }
 
 export interface ProviderOrder {
@@ -50,6 +57,14 @@ export interface ProviderOrder {
   state: PaymentState;
   /** Where the guest goes, when the provider uses a redirect rather than an SDK. */
   approveUrl?: string;
+  /**
+   * For providers whose browser SDK confirms the payment itself (Stripe's
+   * PaymentIntent client secret). Handed to THIS booking's browser only;
+   * never logged, never persisted. It authorises confirming, not capturing.
+   */
+  clientSecret?: string;
+  /** The amount the provider holds this order for, as it reports it. */
+  amount?: PaymentMoney;
   /** Present once the order has been captured. */
   captureId?: string;
   captured?: PaymentMoney;
@@ -73,6 +88,13 @@ export interface ProviderRefundSummary {
 export interface CaptureRequest {
   orderId: string;
   requestId: string;
+}
+
+export interface CancelRequest {
+  orderId: string;
+  requestId: string;
+  /** Recorded by the provider where it keeps one; a fixed, non-personal code. */
+  reason?: 'abandoned' | 'duplicate' | 'requested_by_customer';
 }
 
 export interface RefundRequest extends PaymentMoney {
@@ -150,6 +172,27 @@ export interface PaymentProviderAdapter {
   getOrder(orderId: string): Promise<ProviderOrder>;
   captureOrder(request: CaptureRequest): Promise<ProviderOrder>;
   refund(request: RefundRequest): Promise<ProviderRefund>;
+
+  /**
+   * Withdraw an uncaptured order so it can never become money — Stripe:
+   * cancel the PaymentIntent, which also releases an authorisation. Absent
+   * for providers where an uncaptured order is inert without our capture
+   * (PayPal intent CAPTURE): there, "never capture it" is the withdrawal.
+   */
+  cancelOrder?(request: CancelRequest): Promise<ProviderOrder>;
+
+  /**
+   * Did the provider refuse the MONEY, as opposed to the request? A decline
+   * is recorded as `payment_failed`; a refused call (an order never
+   * approved, a malformed request) changes nothing about the payment.
+   */
+  isPaymentDecline(error: PaymentProviderError): boolean;
+
+  /**
+   * Re-read a stored, already verified webhook body into our vocabulary.
+   * The inbox drain calls this; verification happened at ingress.
+   */
+  mapStoredEvent(payload: unknown): VerifiedPaymentEvent | null;
 
   /**
    * Verify an inbound webhook AGAINST THE PROVIDER and reduce it to a

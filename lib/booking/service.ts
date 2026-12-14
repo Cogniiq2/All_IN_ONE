@@ -33,6 +33,7 @@ import { acquireHold, HoldError } from '@/lib/booking/hold';
 import { nearestFreeWindows, nightsOf, windowIsFree, type StayWindow } from '@/lib/booking/alternatives';
 import { evaluateLease } from '@/lib/booking/lease';
 import { releaseHold as releaseHoldSaga } from '@/lib/booking/release';
+import { closeAttemptForReleasedHold } from '@/lib/booking/payment-attempts';
 import { quoteHashOf } from '@/lib/booking/quote-hash';
 import { applyCommercialPolicy, commercialBindingOf, PUBLIC_AUDIENCE } from '@/lib/pricing/commercial-policy';
 import { loadPricingPolicy } from '@/lib/pricing/policy-repository';
@@ -753,6 +754,17 @@ export async function expireStaleHolds(
       logger
     );
     if (!expired) continue;
+    // Close the open payment attempt (withdrawing an uncaptured order) so a
+    // released hold never leaves a capturable order behind. Best-effort: the
+    // reconciliation sweep repeats it, and a capture of a closed attempt
+    // lands in manual review rather than being silently accepted.
+    await closeAttemptForReleasedHold(expired, logger).catch((cause) =>
+      logger.warn('payment.order', {
+        reference: expired.reference,
+        outcome: 'attempt_close_failed',
+        errorCode: cause instanceof Error ? cause.name : 'unknown',
+      })
+    );
     const result = await releaseHoldSaga(expired, 'lease_expired', logger);
     if (result.outcome === 'released' || result.outcome === 'nothing_to_release') released += 1;
   }

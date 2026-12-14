@@ -23,12 +23,16 @@ procedure, the SQL to run before and after, and what each answer means.
 | 13 | `20261012120000_booking_bedroom_package.sql` | bedroom package and Beds24 offer id on intents and reservations. Rollback: `rollback_20261012.sql` |
 | 14 | `20261014120000_channel_turnovers.sql` | turnovers derived from imported channel reservations. Rollback: `rollback_20261014.sql` |
 | 15 | `20261214120000_commercial_policies.sql` | versioned direct / member advantage (`docs/booking-platform/adr-002-commercial-pricing.md`): one new table, a lifecycle guard trigger, an activation function. Touches no existing table. Rollback: `rollback_20261214.sql` |
+| 16 | `20261215120000_payment_provider_neutrality.sql` | Stripe next to PayPal (`docs/booking-platform/adr-001-payments.md`): `stripe` added to `bolagio_external_provider`; `bolagio_payment_attempts` (at most ONE open attempt per booking, by partial unique index) with open/bind/close functions and a guard trigger; a trigger closing the attempt a capture lands on; finance accepts source/kind `stripe`; the refund-evidence view and its trigger learn Stripe refund and dispute events. Backfill INSERTS one attempt per existing order; no existing row is changed. Rollback: `rollback_20261215.sql` (refuses once any Stripe record exists) |
 
 On the shared project (2026-09-26, checked read-only) #1–#11 are applied; #12 is not.
 Checked read-only again on 2026-12-14: #12, #13 and #14 are applied. **#15 was applied on 2026-12-14**
 (owner-approved; preflight → the file from commit `43b5026` in one transaction → verify; before/after
 inventory identical outside the new objects): `docs/booking-platform/change-2026-12-14-migration-15.md`.
 #1–#15 are now applied on the shared project.
+**#16 is not applied anywhere yet.** It must be applied (same procedure, owner approval) BEFORE a build
+containing the provider-neutral payment code is deployed to staging: that code opens a payment attempt
+for every order and refuses to capture an order without an open attempt.
 
 The BoLaGio migrations are **not** recorded in `supabase_migrations.schema_migrations` on the shared
 project (that history belongs to Cogniiq's own migrations). Apply them as plain SQL — `psql -1 -f`, or the

@@ -218,14 +218,14 @@ export function assessOperation(op: ExternalOperationDto, now: Date): AttentionI
     unitSlug: null,
     unitName: null,
     href: op.reference ? bookingHref(op.reference) : null,
-    moneyInvolved: (op.provider === 'paypal' ? true : 'unknown') as boolean | 'unknown',
+    moneyInvolved: (op.provider === 'paypal' || op.provider === 'stripe' ? true : 'unknown') as boolean | 'unknown',
     inventoryHeld: (op.provider === 'beds24' ? 'unknown' : false) as boolean | 'unknown',
   };
-  const providerName = op.provider === 'paypal' ? 'PayPal' : op.provider === 'beds24' ? 'the channel manager' : op.provider;
+  const providerName = op.provider === 'paypal' ? 'PayPal' : op.provider === 'stripe' ? 'Stripe' : op.provider === 'beds24' ? 'the channel manager' : op.provider;
   const verb = op.operationType.replace(/_/g, ' ');
   const title = (rest: string) => `${verb.charAt(0).toUpperCase()}${verb.slice(1)} at ${providerName}: ${rest}`;
   const unknownCode =
-    op.provider === 'paypal'
+    op.provider === 'paypal' || op.provider === 'stripe'
       ? 'PAYMENT_PROVIDER_UNCERTAIN'
       : op.operationType === 'release'
         ? 'BEDS24_RELEASE_FAILED'

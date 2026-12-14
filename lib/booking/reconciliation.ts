@@ -47,6 +47,12 @@ import {
 import { finalizeBooking } from '@/lib/booking/finalization';
 import type { BookingLogger } from '@/lib/booking/logger';
 import { applyCapture, processPaymentEvent } from '@/lib/booking/payments';
+import {
+  closeAttemptForReleasedHold,
+  findAttemptByObject,
+  findOpenAttempt,
+  withdrawOrder,
+} from '@/lib/booking/payment-attempts';
 import { releaseHold } from '@/lib/booking/release';
 import {
   findIntentByReference,
@@ -62,10 +68,10 @@ import {
   completeOperation,
   findOperation,
   operationKey,
+  UncertainOperationError,
 } from '@/lib/ops/external-operations';
 import { supabaseAdmin } from '@/lib/supabase/server';
-import { mapWebhookEvent } from '@/lib/payments/paypal/mapper';
-import type { PayPalWebhookEvent } from '@/lib/payments/paypal/types';
+import type { PaymentProviderAdapter } from '@/lib/payments';
 
 export interface ReconciliationReport {
   scanned: number;
@@ -143,6 +149,20 @@ export async function runReconciliation(
 /* ══ Phase 1 — the payment inbox ═══════════════════════════════════════ */
 
 /**
+ * The adapter that reads a stored event. A provider that is not configured
+ * here (Stripe events on a deployment without Stripe keys) yields null: the
+ * row is settled as unreadable and stays in the table for an operator.
+ */
+function adapterForStoredEvent(provider: string): PaymentProviderAdapter | null {
+  if (provider !== 'paypal' && provider !== 'stripe') return null;
+  try {
+    return paymentAdapter(provider);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Process verified payment events that the webhook stored and nothing has
  * acted on yet.
  *
@@ -156,8 +176,11 @@ async function drainPaymentInbox(logger: BookingLogger, limit: number): Promise<
 
   for (const row of events) {
     try {
-      const mapped = mapWebhookEvent(row.payload as PayPalWebhookEvent);
-      if (!mapped) {
+      // Re-read by the adapter of the provider that DELIVERED it — the row's
+      // provider column, written at verified ingress, never the payload's say.
+      const adapter = adapterForStoredEvent(row.provider);
+      const mapped = adapter?.mapStoredEvent(row.payload) ?? null;
+      if (!mapped || mapped.provider !== row.provider) {
         // Stored but unreadable. Settled so it stops being claimed; it remains
         // in the table for an operator to look at.
         await settlePaymentEvent(row.id, true);
@@ -509,7 +532,8 @@ async function resolveUncertainRefund(intent: IntentRecord, logger: BookingLogge
   if (intent.refundState !== 'unknown') return 'resolved';
   if (!intent.paymentOrderId || !intent.paymentCaptureId) return 'escalated';
 
-  const order = await paymentAdapter(intent.paymentProvider ?? 'paypal')
+  const provider = intent.paymentProvider ?? 'paypal';
+  const order = await paymentAdapter(provider)
     .getOrder(intent.paymentOrderId)
     .catch(() => null);
   if (!order) return 'retry';
@@ -520,7 +544,7 @@ async function resolveUncertainRefund(intent: IntentRecord, logger: BookingLogge
     return 'retry';
   }
 
-  await completeOperation(operationKey.paypalRefund(intent.paymentCaptureId), 'reconciled', completed.refundId).catch(() => undefined);
+  await completeOperation(operationKey.paymentRefund(provider, intent.paymentCaptureId), 'reconciled', completed.refundId).catch(() => undefined);
   const recorded = await recordRefundOutcome(
     intent.id,
     { outcome: 'completed', refundId: completed.refundId, amountCents: completed.amountCents ?? intent.refundRequiredCents ?? 0, source: 'readback' },
@@ -538,23 +562,37 @@ async function resolveUncertainRefund(intent: IntentRecord, logger: BookingLogge
  * confirming.
  */
 async function resolveUncertainPayment(intent: IntentRecord, logger: BookingLogger): Promise<Outcome> {
+  // A create whose outcome was lost belongs to the OPEN attempt, which has no
+  // order id yet. Reading the intent's order column then would read a retired
+  // order (the one the guest switched away from) and record its state as the
+  // booking's. Without an id there is nothing to read: a person matches it up.
+  const open = await findOpenAttempt(intent.id).catch(() => null);
+  if (open && !open.providerObjectId) {
+    const createOp = await findOperation(operationKey.paymentOrder(open.provider, open.id));
+    if (createOp && (createOp.outcome === 'outcome_unknown' || createOp.outcome === 'in_flight')) {
+      logger.warn('payment.order', { reference: intent.reference, paymentProvider: open.provider, outcome: 'create_unknown_unbound' });
+      return 'escalated';
+    }
+  }
+
   if (!intent.paymentOrderId) {
     // Nothing to read. An order may exist that we have no id for; only a human
     // with the PayPal dashboard can match it up.
     return 'escalated';
   }
 
-  const order = await paymentAdapter(intent.paymentProvider ?? 'paypal')
+  const provider = intent.paymentProvider ?? 'paypal';
+  const order = await paymentAdapter(provider)
     .getOrder(intent.paymentOrderId)
     .catch(() => null);
   if (!order) return 'retry';
 
   if (order.state === 'paid' && order.captureId && order.captured) {
-    await completeOperation(operationKey.paypalCapture(intent.paymentOrderId), 'reconciled', order.captureId);
+    await completeOperation(operationKey.paymentCapture(provider, intent.paymentOrderId), 'reconciled', order.captureId);
     const outcome = await applyCapture(
       {
         reference: intent.reference,
-        provider: intent.paymentProvider ?? 'paypal',
+        provider,
         orderId: order.orderId,
         captureId: order.captureId,
         amountCents: order.captured.amountCents,
@@ -570,15 +608,23 @@ async function resolveUncertainPayment(intent: IntentRecord, logger: BookingLogg
   // holds the room hostage. The uncertain capture, if there was one, is
   // resolved as `failed` so that a later capture attempt is no longer refused
   // as a blind retry: PayPal has been READ and says no money moved.
-  const captureKey = operationKey.paypalCapture(intent.paymentOrderId);
+  const captureKey = operationKey.paymentCapture(provider, intent.paymentOrderId);
   const captureOp = await findOperation(captureKey);
   if (captureOp && (captureOp.outcome === 'outcome_unknown' || captureOp.outcome === 'in_flight')) {
     await completeOperation(captureKey, 'failed', undefined, `provider read: order is ${order.state}`);
   }
-  const orderKey = operationKey.paypalOrder(intent.id, intent.quoteHash ?? 'nohash');
-  const orderOp = await findOperation(orderKey);
-  if (orderOp && (orderOp.outcome === 'outcome_unknown' || orderOp.outcome === 'in_flight')) {
-    await completeOperation(orderKey, 'reconciled', order.orderId);
+  // The create that produced this order: keyed by its attempt since #16, by
+  // intent and quote hash before it.
+  const attempt = await findAttemptByObject(provider, intent.paymentOrderId).catch(() => null);
+  const orderKeys = [
+    ...(attempt ? [operationKey.paymentOrder(provider, attempt.id)] : []),
+    ...(provider === 'paypal' ? [operationKey.legacyPaypalOrder(intent.id, intent.quoteHash ?? 'nohash')] : []),
+  ];
+  for (const orderKey of orderKeys) {
+    const orderOp = await findOperation(orderKey);
+    if (orderOp && (orderOp.outcome === 'outcome_unknown' || orderOp.outcome === 'in_flight')) {
+      await completeOperation(orderKey, 'reconciled', order.orderId);
+    }
   }
   await transitionIntent(
     intent.id,
@@ -648,16 +694,27 @@ async function resolveStaleHold(intent: IntentRecord, logger: BookingLogger): Pr
      * the approval is recorded as withdrawn and the lease check runs again.
      * A capture that did land is applied through the validated path instead.
      */
-    const order = await paymentAdapter(intent.paymentProvider ?? 'paypal').getOrder(intent.paymentOrderId).catch(() => null);
+    const provider = intent.paymentProvider ?? 'paypal';
+    const order = await paymentAdapter(provider).getOrder(intent.paymentOrderId).catch(() => null);
     if (!order) return 'retry';
     if (order.state === 'paid' && order.captureId && order.captured) {
       const applied = await applyCapture(
-        { reference: intent.reference, provider: intent.paymentProvider ?? 'paypal', orderId: order.orderId, captureId: order.captureId, amountCents: order.captured.amountCents, currency: order.captured.currency },
+        { reference: intent.reference, provider, orderId: order.orderId, captureId: order.captureId, amountCents: order.captured.amountCents, currency: order.captured.currency },
         logger
       );
       return applied.outcome === 'applied' || applied.outcome === 'duplicate' ? 'resolved' : 'escalated';
     }
     if (order.state === 'capture_pending' || order.state === 'unknown') return 'escalated';
+    // An AUTHORISATION (Stripe holds the guest's funds until it is captured or
+    // cancelled) is released before the approval is called withdrawn. PayPal
+    // has nothing to release: an approved order only this server can capture.
+    try {
+      await withdrawOrder(intent, provider, order.orderId, logger);
+    } catch (cause) {
+      // Unanswered: the job stays with a person. Refused: most likely it was
+      // captured a moment ago — the next pass reads it again.
+      return cause instanceof UncertainOperationError ? 'escalated' : 'retry';
+    }
     const withdrawn = await transitionIntent(
       intent.id,
       { expected: intent.status, to: intent.status, reason: 'approval_lapsed', patch: { paymentStatus: 'cancelled' } },
@@ -684,6 +741,12 @@ async function resolveStaleHold(intent: IntentRecord, logger: BookingLogger): Pr
     logger
   );
   if (!expired) return 'retry';
+
+  // No payment evidence was found (that is what let the lease expire), so the
+  // open attempt can close; a Stripe intent is cancelled with it.
+  await closeAttemptForReleasedHold(expired, logger).catch((cause) =>
+    logger.warn('payment.order', { reference: expired.reference, outcome: 'attempt_close_failed', errorCode: cause instanceof Error ? cause.name : 'unknown' })
+  );
 
   const released = await releaseHold(expired, 'lease_expired', logger);
   return released.outcome === 'released' || released.outcome === 'nothing_to_release'

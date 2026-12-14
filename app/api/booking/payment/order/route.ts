@@ -36,6 +36,7 @@ import {
 import { createPaymentOrder } from '@/lib/booking/payments';
 import { BookingError } from '@/lib/booking/service';
 import { isBookingReference } from '@/lib/booking/reference';
+import { isEnabledPaymentProvider } from '@/lib/payments';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -50,15 +51,23 @@ export async function POST(request: NextRequest) {
     const reference = body.reference;
     if (!isBookingReference(reference)) throw new BookingError('invalid_input');
 
-    // PayPal only, deliberately. A provider chosen by the browser would be a
-    // way to steer a guest at an adapter; when Stripe exists it will be chosen
-    // here, server-side, from the booking and the unit.
-    const order = await createPaymentOrder(reference, 'paypal', logger);
+    // The guest CHOOSES a method; the server decides whether that method
+    // exists here. An absent provider is PayPal (the only one older pages
+    // know); anything not on the server's own enabled list is refused, never
+    // quietly mapped to another adapter.
+    const requested = body.provider ?? 'paypal';
+    if (!isEnabledPaymentProvider(requested)) throw new BookingError('invalid_input');
+
+    const order = await createPaymentOrder(reference, requested, logger);
 
     return bookingJson(
       {
+        provider: order.provider,
         orderId: order.orderId,
         approveUrl: order.approveUrl,
+        // Stripe only: lets THIS browser confirm the PaymentIntent in the
+        // Payment Element. It cannot capture, refund or read other bookings.
+        ...(order.clientSecret ? { clientSecret: order.clientSecret } : {}),
         amountCents: order.amountCents,
         currency: order.currency,
       },

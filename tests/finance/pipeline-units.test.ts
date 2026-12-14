@@ -97,6 +97,29 @@ describe('refund events → cash facts', () => {
     const { refundEventCashFact } = await import('@/lib/finance/ingestion-rules');
     expect(refundEventCashFact({ event_type: 'PAYMENT.CAPTURE.REFUNDED', provider_reference: 'REF-1', amount_cents: 0, currency: 'EUR', occurred_at: '2026-09-20T10:00:00Z' }, booking)).toBeNull();
   });
+
+  it('a Stripe refund is Stripe cash, keyed by the Refund id — never filed under PayPal', async () => {
+    const { refundEventCashFact } = await import('@/lib/finance/ingestion-rules');
+    expect(refundEventCashFact({ event_type: 'refund.updated', provider: 'stripe', is_reversal: false, provider_reference: 're_1', amount_cents: 5000, currency: 'EUR', occurred_at: '2026-12-20T10:00:00Z' }, booking)).toMatchObject({
+      direction: 'out', source: 'stripe', provider_reference: 're_1', kind: 'refund', reference_text: 'refund BLG-ABCDEF',
+    });
+  });
+
+  it('a Stripe dispute’s withdrawn funds are a reversal, as the view flags it', async () => {
+    const { refundEventCashFact } = await import('@/lib/finance/ingestion-rules');
+    expect(refundEventCashFact({ event_type: 'charge.dispute.funds_withdrawn', provider: 'stripe', is_reversal: true, provider_reference: 'reversal:ch_1', amount_cents: 42500, currency: 'EUR', occurred_at: '2026-12-20T10:00:00Z' }, booking)).toMatchObject({
+      source: 'stripe', provider_reference: 'reversal:ch_1', reference_text: 'reversal BLG-ABCDEF',
+    });
+  });
+});
+
+describe('payment source by provider', () => {
+  it('maps each provider to its own finance source; anything else is other', async () => {
+    const { paymentSourceOf, capturePayment } = await import('@/lib/finance/ingestion-rules');
+    expect([paymentSourceOf('paypal'), paymentSourceOf('stripe'), paymentSourceOf(null), paymentSourceOf('bank')]).toEqual(['paypal', 'stripe', 'other', 'other']);
+    const fact = capturePayment({ paymentProvider: 'stripe', paymentCaptureId: 'ch_9', paidAmountCents: 42500, paymentStatus: 'paid', paidCurrency: 'EUR', currency: 'EUR', reference: 'BLG-ABCDEF', intentId: 'i-1', paidAt: '2026-12-20T10:00:00Z', confirmedAt: null } as never);
+    expect(fact).toMatchObject({ direction: 'in', source: 'stripe', provider_reference: 'ch_9', amount_cents: 42500 });
+  });
 });
 
 describe('the Finance Inbox', () => {

@@ -17,6 +17,19 @@ import type { PaymentProviderAdapter } from '@/lib/payments/provider';
 import type { PaymentProvider } from '@/lib/booking/types';
 import { PaymentProviderError } from '@/lib/payments/provider';
 
+/**
+ * The providers a guest may choose on THIS deployment, decided on the server.
+ * A provider name from a browser is checked against this list and nothing
+ * else; an unknown or disabled name is refused, never mapped to a default.
+ */
+export function enabledPaymentProviders(): readonly PaymentProvider[] {
+  return ['paypal'];
+}
+
+export function isEnabledPaymentProvider(value: unknown): value is PaymentProvider {
+  return typeof value === 'string' && (enabledPaymentProviders() as readonly string[]).includes(value);
+}
+
 export function paymentAdapter(provider: PaymentProvider = 'paypal'): PaymentProviderAdapter {
   if (provider === 'paypal') return paypalAdapter;
   // Stripe is a planned second implementation of `PaymentProviderAdapter`.

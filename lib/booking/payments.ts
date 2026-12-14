@@ -23,6 +23,7 @@ import 'server-only';
  */
 
 import { recordCapture, recordRefundOutcome, transitionIntent, type CaptureOutcome } from '@/lib/booking/commands';
+
 import { requireDirectBooking, BookingError, requireIntent } from '@/lib/booking/service';
 import { finalizeBooking } from '@/lib/booking/finalization';
 import type { BookingLogger } from '@/lib/booking/logger';
@@ -32,16 +33,39 @@ import { isPayable, mayInvolveMoney } from '@/lib/booking/states';
 import type { PaymentProvider } from '@/lib/booking/types';
 import { paymentAdapter, PaymentProviderError } from '@/lib/payments';
 import type { ProviderOrder, VerifiedPaymentEvent } from '@/lib/payments/provider';
-import { operationKey, trackedCall, UncertainOperationError } from '@/lib/ops/external-operations';
+import {
+  findOperation,
+  operationKey,
+  trackedCall,
+  UncertainOperationError,
+} from '@/lib/ops/external-operations';
+import {
+  AttemptClosedError,
+  bindAttempt,
+  withdrawOrder,
+  closeAttempt,
+  findAttemptByObject,
+  findOpenAttempt,
+  openAttempt,
+  OpenAttemptConflictError,
+  type AttemptClosingState,
+  type PaymentAttempt,
+} from '@/lib/booking/payment-attempts';
 import { queueReconciliation } from '@/lib/booking/commands';
 import { paymentReturnOrigin } from '@/lib/booking/config';
 
 /* ── Order creation ────────────────────────────────────────────────────── */
 
 export interface OrderHandle {
+  provider: PaymentProvider;
   orderId: string;
   /** For the redirect flow. The SDK flow uses `orderId` alone. */
   approveUrl?: string;
+  /**
+   * Stripe: the PaymentIntent client secret, for THIS guest's Payment Element.
+   * It lets the browser confirm the intent, never capture it. Not logged.
+   */
+  clientSecret?: string;
   amountCents: number;
   currency: string;
   reference: string;
@@ -56,13 +80,19 @@ export interface OrderHandle {
  *   the quote has not expired      no charging a price we withdrew
  *   there is an authoritative total no charging an amount nobody computed
  *
+ * ── One payable order per booking ────────────────────────────────────────
+ * Every order is a `bolagio_payment_attempts` row and the database allows one
+ * OPEN attempt per booking. The same provider and quote reuse the open one;
+ * anything else (the guest switched from card to PayPal, the booking was
+ * re-quoted) RETIRES it first — read at the provider, cancelled where the
+ * provider can cancel, closed in the database — and only then opens a new
+ * one. Money that may already be moving on the old order stops the switch.
+ *
  * ── Double-click ─────────────────────────────────────────────────────────
- * Two defences, and neither of them is a disabled button. If the row already
- * carries an order id, that order is READ from the provider and reused unless
- * it is in a state that cannot be paid. And the create call itself carries a
- * deterministic `PayPal-Request-Id` derived from the intent and the quote
- * hash, so even a genuinely concurrent pair of creates yields one order at
- * PayPal.
+ * Two concurrent presses open the SAME attempt (the database function is
+ * idempotent per provider and quote, under a row lock), and the create call
+ * carries a request id derived from that attempt, so the provider makes one
+ * order. Neither defence is a disabled button.
  */
 export async function createPaymentOrder(
   reference: string,
@@ -70,7 +100,7 @@ export async function createPaymentOrder(
   logger: BookingLogger
 ): Promise<OrderHandle> {
   requireDirectBooking();
-  const intent = await requireIntent(reference);
+  let intent = await requireIntent(reference);
 
   if (!isPayable(intent.status)) {
     // Not a state a guest may pay from: nothing is held, the hold is being
@@ -98,26 +128,54 @@ export async function createPaymentOrder(
   }
 
   const adapter = paymentAdapter(provider);
+  const quoteHash = intent.quoteHash ?? 'nohash';
 
-  /* ── Reuse before create ──────────────────────────────────────────────── */
+  /* ── Reuse, or retire, what is open ───────────────────────────────────── */
 
-  if (intent.paymentOrderId) {
-    const reused = await reuseOrder(intent, adapter.name, logger);
-    if (reused) return reused;
+  const open = await findOpenAttempt(intent.id);
+  if (open) {
+    const sameOffer =
+      open.provider === provider &&
+      open.quoteHash === quoteHash &&
+      open.amountCents === intent.quotedTotalCents &&
+      open.currency === intent.currency.toUpperCase();
+    if (sameOffer && open.providerObjectId && open.providerObjectId === intent.paymentOrderId) {
+      const reused = await reuseOrder(intent, open.providerObjectId, logger);
+      if (reused) return reused;
+    }
+    // An unbound attempt for the same offer is a create that failed or whose
+    // outcome is unknown: it is re-used below and the operation ledger decides
+    // whether the create may run again. Everything else is retired first.
+    if (!(sameOffer && !open.providerObjectId)) {
+      intent = await retireAttempt(intent, open, 'superseded', logger);
+    }
   }
 
-  const quoteHash = intent.quoteHash ?? 'nohash';
-  const key = operationKey.paypalOrder(intent.id, quoteHash);
+  let attempt: PaymentAttempt;
+  try {
+    attempt = await openAttempt(intent.id, provider, quoteHash);
+  } catch (cause) {
+    if (cause instanceof OpenAttemptConflictError) {
+      // A concurrent request opened a different attempt between our read and
+      // our open (a guest pressing card and PayPal at once). Nothing was
+      // created by THIS request; the guest presses again and gets that one.
+      logger.warn('payment.order', { reference, outcome: 'attempt_conflict' });
+      throw new BookingError('payment_handoff_failed');
+    }
+    throw cause;
+  }
+
+  const key = operationKey.paymentOrder(provider, attempt.id);
 
   let order: ProviderOrder;
   try {
     order = await trackedCall<ProviderOrder>(
       {
         key,
-        provider: 'paypal',
+        provider,
         type: 'create_order',
         intentId: intent.id,
-        request: { reference, amountCents: intent.quotedTotalCents, currency: intent.currency },
+        request: { reference, attemptId: attempt.id, amountCents: attempt.amountCents, currency: attempt.currency },
         logger,
         // Only an answered provider refusal is definite. A timeout or a 5xx
         // may have created the order.
@@ -129,11 +187,15 @@ export async function createPaymentOrder(
       () =>
         adapter.createOrder({
           reference,
-          // Deterministic, and tied to the quote: a re-quoted booking gets a
-          // new order rather than reusing one priced at the old total.
-          requestId: `${intent.reference}:${quoteHash}`.slice(0, 108),
-          amountCents: intent.quotedTotalCents!,
-          currency: intent.currency,
+          // Deterministic per attempt: the attempt is one provider, one amount,
+          // one quote, so a retried create returns the provider's FIRST order.
+          requestId: `${intent.reference}:${attempt.id}`.slice(0, 108),
+          // The ATTEMPT's amount: copied from the locked intent row by the
+          // database when the attempt opened. Never a parameter from outside.
+          amountCents: attempt.amountCents,
+          currency: attempt.currency,
+          attemptId: attempt.id,
+          quoteHash,
           // Shown on the provider's page. Unit and dates; no guest name.
           description: `BoLaGio ${intent.unitSlug} ${intent.checkIn} → ${intent.checkOut}`,
           // The environment's own origin: production is always the canonical
@@ -145,11 +207,11 @@ export async function createPaymentOrder(
   } catch (cause) {
     if (cause instanceof UncertainOperationError) {
       /*
-       * An order may exist at PayPal that we have no id for. Retrying the
-       * create would be safe at PayPal — the deterministic request id makes it
-       * idempotent there — but we cannot be sure PayPal honoured it, so the
-       * booking is flagged and the guest is told to wait rather than press
-       * Pay again.
+       * An order may exist at the provider that we have no id for. Retrying
+       * the create would be safe at the provider — the attempt-derived
+       * request id makes it idempotent there — but we cannot be sure it was
+       * honoured, so the booking is flagged and the guest is told to wait
+       * rather than press Pay again. The attempt stays open and unbound.
        */
       await transitionIntent(
         intent.id,
@@ -166,11 +228,24 @@ export async function createPaymentOrder(
         },
         logger
       ).catch(() => undefined);
-      await queueReconciliation(intent.id, 'PAYMENT_PROVIDER_UNCERTAIN', 1, { operationKey: key });
+      await queueReconciliation(intent.id, 'PAYMENT_PROVIDER_UNCERTAIN', 1, { operationKey: key, attemptId: attempt.id });
       throw new BookingError('pending_verification');
     }
-    logger.warn('payment.order', { reference, outcome: 'create_failed' });
+    logger.warn('payment.order', { reference, paymentProvider: provider, outcome: 'create_failed' });
     throw new BookingError('payment_handoff_failed');
+  }
+
+  try {
+    await bindAttempt(attempt.id, order.orderId);
+  } catch (cause) {
+    if (cause instanceof AttemptClosedError) {
+      // Retired by a concurrent switch while we were creating. The order we
+      // hold is NOT the booking's; withdraw it where the provider can.
+      await withdrawOrder(intent, provider, order.orderId, logger).catch(() => undefined);
+      logger.warn('payment.order', { reference, paymentProvider: provider, outcome: 'attempt_closed_during_create' });
+      throw new BookingError('payment_handoff_failed');
+    }
+    throw cause;
   }
 
   const next = await transitionIntent(
@@ -186,7 +261,7 @@ export async function createPaymentOrder(
       },
       outbox: {
         type: 'payment.order_created',
-        payload: { reference, amountCents: intent.quotedTotalCents, currency: intent.currency },
+        payload: { reference, amountCents: attempt.amountCents, currency: attempt.currency, provider },
       },
     },
     logger
@@ -195,25 +270,27 @@ export async function createPaymentOrder(
   logger.info('payment.order', {
     reference,
     orderId: order.orderId,
-    amountCents: intent.quotedTotalCents,
-    currency: intent.currency,
+    amountCents: attempt.amountCents,
+    currency: attempt.currency,
     paymentProvider: provider,
     mode: adapter.mode,
     outcome: next ? 'created' : 'created_unrecorded',
   });
 
   if (!next) {
-    // The order exists at PayPal and our row did not record it. Recoverable
-    // through `bolagio_external_operations`, which holds the order id.
-    await queueReconciliation(intent.id, 'PAYMENT_PROVIDER_UNCERTAIN', 1, { orderId: order.orderId });
+    // The order exists at the provider and our row did not record it.
+    // Recoverable: the attempt row holds the order id.
+    await queueReconciliation(intent.id, 'PAYMENT_PROVIDER_UNCERTAIN', 1, { orderId: order.orderId, attemptId: attempt.id });
     throw new BookingError('pending_verification');
   }
 
   return {
+    provider,
     orderId: order.orderId,
     approveUrl: order.approveUrl,
-    amountCents: intent.quotedTotalCents,
-    currency: intent.currency,
+    clientSecret: order.clientSecret,
+    amountCents: attempt.amountCents,
+    currency: attempt.currency,
     reference,
   };
 }
@@ -223,28 +300,39 @@ export async function createPaymentOrder(
  *
  * Read from the PROVIDER, not from our column: the column says an order was
  * created, the provider says whether it is still payable. A read failure
- * returns null and a new order is created, which the deterministic request id
- * makes safe.
+ * returns null and the attempt is retired and replaced, which the
+ * attempt-derived request id and the one-open-attempt rule make safe.
  */
 async function reuseOrder(
   intent: IntentRecord,
-  provider: PaymentProvider,
+  orderId: string,
   logger: BookingLogger
 ): Promise<OrderHandle | null> {
+  const provider = intent.paymentProvider!;
   try {
-    const existing = await paymentAdapter(provider).getOrder(intent.paymentOrderId!);
+    const existing = await paymentAdapter(provider).getOrder(orderId);
+    if (existing.amount && (existing.amount.amountCents !== intent.quotedTotalCents ||
+        existing.amount.currency.toUpperCase() !== intent.currency.toUpperCase())) {
+      // The provider holds this order for a different amount than we quoted.
+      // Never hand it back; retire it and open a fresh one.
+      logger.warn('payment.order', { reference: intent.reference, orderId, outcome: 'reuse_amount_mismatch' });
+      return null;
+    }
     // `denied` is reusable on purpose: PayPal's restart flow re-approves the
-    // SAME order after a declined instrument, and a fresh order here would
-    // only be the same order again under the deterministic request id.
+    // SAME order after a declined instrument, and Stripe lets the guest try
+    // another card on the same PaymentIntent.
     if (existing.state === 'order_created' || existing.state === 'approved' || existing.state === 'denied') {
       logger.info('payment.order', {
         reference: intent.reference,
         orderId: existing.orderId,
+        paymentProvider: provider,
         outcome: 'reused',
       });
       return {
+        provider,
         orderId: existing.orderId,
         approveUrl: existing.approveUrl,
+        clientSecret: existing.clientSecret,
         amountCents: intent.quotedTotalCents!,
         currency: intent.currency,
         reference: intent.reference,
@@ -271,6 +359,90 @@ async function reuseOrder(
     logger.warn('payment.order', { reference: intent.reference, outcome: 'reuse_read_failed' });
   }
   return null;
+}
+
+/**
+ * Close an open attempt so that a different one may open — WITHOUT ever
+ * abandoning money.
+ *
+ *   capture in flight or unknown         → refuse (pending_verification)
+ *   the provider says it was captured    → apply the capture, refuse the new order
+ *   the provider says pending / unknown  → refuse (pending_verification)
+ *   the provider can cancel (Stripe)     → cancel first; an unanswered cancel refuses
+ *   otherwise (PayPal)                   → close: only this server captures, and it
+ *                                          captures only the intent's current order
+ *
+ * Returns the intent as it now stands.
+ */
+async function retireAttempt(
+  intent: IntentRecord,
+  attempt: PaymentAttempt,
+  closeAs: AttemptClosingState,
+  logger: BookingLogger
+): Promise<IntentRecord> {
+  if (!attempt.providerObjectId) {
+    const createOp = await findOperation(operationKey.paymentOrder(attempt.provider, attempt.id));
+    if (createOp && (createOp.outcome === 'outcome_unknown' || createOp.outcome === 'in_flight')) {
+      throw new BookingError('pending_verification');
+    }
+    await closeAttempt(attempt.id, 'failed', 'no provider object was created');
+    return intent;
+  }
+
+  const objectId = attempt.providerObjectId;
+  const adapter = paymentAdapter(attempt.provider);
+  const captureOp = await findOperation(operationKey.paymentCapture(attempt.provider, objectId));
+  if (captureOp && (captureOp.outcome === 'outcome_unknown' || captureOp.outcome === 'in_flight')) {
+    throw new BookingError('pending_verification');
+  }
+
+  const order = await adapter.getOrder(objectId).catch(() => null);
+  if (order?.state === 'paid' && order.captureId && order.captured) {
+    await applyCapture(
+      {
+        reference: intent.reference,
+        provider: attempt.provider,
+        orderId: objectId,
+        captureId: order.captureId,
+        amountCents: order.captured.amountCents,
+        currency: order.captured.currency,
+      },
+      logger
+    );
+    throw new BookingError('invalid_input');
+  }
+  if (order?.state === 'capture_pending' || order?.state === 'unknown' || order?.state === 'paid') {
+    throw new BookingError('pending_verification');
+  }
+
+  if (adapter.cancelOrder && order?.state !== 'cancelled') {
+    try {
+      await withdrawOrder(intent, attempt.provider, objectId, logger);
+    } catch (cause) {
+      if (cause instanceof UncertainOperationError) throw new BookingError('pending_verification');
+      logger.warn('payment.order', { reference: intent.reference, orderId: objectId, outcome: 'retire_cancel_refused' });
+      await queueReconciliation(intent.id, 'PAYMENT_PROVIDER_UNCERTAIN', 2, { orderId: objectId, attemptId: attempt.id });
+      throw new BookingError('payment_handoff_failed');
+    }
+  } else if (!order && adapter.cancelOrder) {
+    throw new BookingError('pending_verification');
+  }
+
+  await closeAttempt(attempt.id, closeAs, `retired for a new attempt (${order?.state ?? 'unread'})`);
+
+  // An authorisation we just released is no longer an approval. Recording it
+  // keeps the payment state machine honest: `approved → order_created` is not
+  // an edge, `approved → cancelled → order_created` is.
+  if (intent.paymentOrderId === objectId && intent.paymentStatus === 'approved') {
+    const next = await transitionIntent(
+      intent.id,
+      { expected: intent.status, to: intent.status, reason: 'attempt_retired', patch: { paymentStatus: 'cancelled' } },
+      logger
+    );
+    if (next) return next;
+    return requireIntent(intent.reference);
+  }
+  return intent;
 }
 
 /* ── Capture ───────────────────────────────────────────────────────────── */
@@ -312,15 +484,25 @@ export async function capturePaymentOrder(
     throw new BookingError('hold_expired');
   }
 
-  const adapter = paymentAdapter(intent.paymentProvider);
-  const key = operationKey.paypalCapture(intent.paymentOrderId);
+  // Only the booking's OPEN attempt is ever captured. The intent's order id is
+  // always that attempt's object by construction; this is the check that
+  // keeps it so if anything ever writes the column another way.
+  const attempt = await findAttemptByObject(intent.paymentProvider, intent.paymentOrderId);
+  if (!attempt || attempt.state !== 'open') {
+    logger.warn('payment.capture', { reference, orderId: intent.paymentOrderId, outcome: 'attempt_not_open' });
+    throw new BookingError('invalid_input');
+  }
+
+  const provider = intent.paymentProvider;
+  const adapter = paymentAdapter(provider);
+  const key = operationKey.paymentCapture(provider, intent.paymentOrderId);
 
   let captured: ProviderOrder;
   try {
     captured = await trackedCall<ProviderOrder>(
       {
         key,
-        provider: 'paypal',
+        provider,
         type: 'capture',
         intentId: intent.id,
         request: { orderId: intent.paymentOrderId, reference },
@@ -372,9 +554,9 @@ export async function capturePaymentOrder(
       // reached the provider with this order, so the hold simply stands.
       throw new BookingError('invalid_input');
     }
-    if (cause instanceof PaymentProviderError && !isPaymentDecline(cause)) {
+    if (cause instanceof PaymentProviderError && !adapter.isPaymentDecline(cause)) {
       /*
-       * PayPal answered, but not with a decline — the order was never
+       * The provider answered, but not with a decline — the order was never
        * approved (a capture asked for out of turn, or a forged call), or the
        * request itself was malformed. The guest has not been refused; nothing
        * about the booking's payment state has changed, so nothing is written.
@@ -418,33 +600,6 @@ export async function capturePaymentOrder(
   const after = await requireIntent(reference);
   return { status: after.status, paymentStatus: after.paymentStatus };
 }
-
-/**
- * Did PayPal refuse the MONEY, as opposed to the request?
- *
- * A decline (`INSTRUMENT_DECLINED`, `PAYER_CANNOT_PAY`, …) is a fact about
- * the payment and is recorded as `payment_failed`. Anything else on a 4xx —
- * an order that was never approved, a malformed request — is a fact about
- * the call, and recording it as a payment failure would tell the guest their
- * card was refused when it was never asked. A 422 with no recognisable issue
- * name is read as a decline: the safer of the two directions, because a
- * `payment_failed` hold is still held and still leaseable.
- */
-function isPaymentDecline(error: PaymentProviderError): boolean {
-  if (error.code !== 'rejected') return false;
-  if (!error.issue) return true;
-  return !NOT_A_DECLINE.has(error.issue);
-}
-
-const NOT_A_DECLINE = new Set([
-  'ORDER_NOT_APPROVED',
-  'ORDER_ALREADY_CAPTURED',
-  'INVALID_RESOURCE_ID',
-  'PERMISSION_DENIED',
-  'MALFORMED_REQUEST_JSON',
-  'INVALID_REQUEST',
-  'AUTHENTICATION_FAILURE',
-]);
 
 function isPaidSideStatus(status: IntentRecord['status']): boolean {
   return status === 'paid' || status === 'finalizing' || status === 'confirmed' ||
@@ -533,6 +688,26 @@ export async function processPaymentEvent(
   const intent = await requireIntent(reference).catch(() => null);
   if (!intent) return 'escalated';
 
+  /*
+   * An event about an order that is NOT the booking's current one — a
+   * PayPal order the guest abandoned for a card, a PaymentIntent retired by a
+   * switch. Money on it (paid, refunded, disputed) is still processed: a
+   * capture goes through `recordCapture`, which refuses the foreign order and
+   * routes the booking to manual review. Anything else about a retired order
+   * says nothing about this booking's payment, and must not move its state.
+   */
+  const foreignOrder = Boolean(event.orderId && intent.paymentOrderId && event.orderId !== intent.paymentOrderId);
+  if (foreignOrder && (event.state === 'approved' || event.state === 'capture_pending' ||
+      event.state === 'denied' || event.state === 'cancelled' || event.state === 'order_created')) {
+    if (event.state === 'approved') {
+      // A retired order was authorised anyway (a second tab, a slow wallet).
+      // Withdraw it where the provider can, so the authorisation is released.
+      await withdrawOrder(intent, event.provider, event.orderId!, logger).catch(() => undefined);
+    }
+    logger.info('payment.event', { reference, eventType: event.eventType, orderId: event.orderId, outcome: 'ignored_retired_order' });
+    return 'ignored';
+  }
+
   switch (event.state) {
     case 'paid': {
       if (!event.captureId || event.amountCents === undefined || !event.currency) {
@@ -546,7 +721,7 @@ export async function processPaymentEvent(
       const outcome = await applyCapture(
         {
           reference,
-          provider: 'paypal',
+          provider: event.provider,
           orderId: event.orderId ?? intent.paymentOrderId ?? '',
           captureId: event.captureId,
           amountCents: event.amountCents,
@@ -570,7 +745,18 @@ export async function processPaymentEvent(
       );
       return 'applied';
 
-    case 'approved':
+    case 'approved': {
+      if (!isPayable(intent.status) || isHoldExpired(intent.status, intent.holdExpiresAt)) {
+        /*
+         * Authorised after the nights stopped being held for this guest. Only
+         * this server captures, and it will not capture here — so the
+         * authorisation is withdrawn where the provider can (Stripe releases
+         * the held amount on cancel), and the booking is not touched.
+         */
+        await withdrawOrder(intent, event.provider, event.orderId ?? intent.paymentOrderId ?? '', logger).catch(() => undefined);
+        logger.info('payment.event', { reference, eventType: event.eventType, outcome: 'approval_after_hold' });
+        return 'applied';
+      }
       await transitionIntent(
         intent.id,
         {
@@ -582,6 +768,25 @@ export async function processPaymentEvent(
         logger
       );
       return 'applied';
+    }
+
+    case 'cancelled': {
+      // The provider withdrew the CURRENT order (Stripe cancels a
+      // PaymentIntent on our request or by its own expiry). No money moved;
+      // the attempt closes so the next press of Pay opens a fresh one.
+      const attempt = intent.paymentOrderId && intent.paymentProvider
+        ? await findAttemptByObject(intent.paymentProvider, intent.paymentOrderId)
+        : null;
+      if (attempt?.state === 'open') await closeAttempt(attempt.id, 'cancelled', `provider event ${event.eventType}`);
+      if (intent.paymentStatus === 'order_created' || intent.paymentStatus === 'approved' || intent.paymentStatus === 'denied') {
+        await transitionIntent(
+          intent.id,
+          { expected: intent.status, to: intent.status, reason: 'order_cancelled', patch: { paymentStatus: 'cancelled' } },
+          logger
+        ).catch(() => undefined);
+      }
+      return 'applied';
+    }
 
     case 'denied':
       // The hold is NOT released here. The release saga decides that, and it
@@ -591,6 +796,13 @@ export async function processPaymentEvent(
 
     case 'refunded':
     case 'partially_refunded': {
+      // A provider that reports each refund on its own (Stripe's Refund
+      // object) cannot say whether it was the whole payment; the amount can.
+      const refundState =
+        event.state === 'refunded' && event.amountCents !== undefined && intent.paidAmountCents !== null &&
+        event.amountCents < intent.paidAmountCents
+          ? 'partially_refunded'
+          : event.state;
       /*
        * Our own refund, arriving as evidence. If the ledger says a refund is
        * pending, its outcome was lost, or one was DECIDED and not yet executed
@@ -601,7 +813,8 @@ export async function processPaymentEvent(
        * somebody's dashboard refund: see below.
        */
       if ((intent.refundState === 'pending' || intent.refundState === 'unknown' || intent.refundState === 'completed' || intent.refundState === 'required') && event.captureId && event.amountCents) {
-        // On PAYMENT.CAPTURE.REFUNDED the resource IS the refund; its id is the refund id.
+        // The event's capture id IS the refund id: PayPal's PAYMENT.CAPTURE.REFUNDED
+        // resource is the refund, and the Stripe mapper puts the Refund's id there.
         const settled = await recordRefundOutcome(
           intent.id,
           { outcome: 'completed', refundId: event.captureId, amountCents: event.amountCents, source: 'webhook' },
@@ -624,14 +837,14 @@ export async function processPaymentEvent(
           expected: intent.status,
           to: intent.status,
           reason: 'refund_recorded',
-          patch: { paymentStatus: event.state, reconciliationState: 'manual' },
+          patch: { paymentStatus: refundState, reconciliationState: 'manual' },
           outbox: {
             type: 'payment.refunded',
             payload: {
               reference,
               amountCents: event.amountCents,
               currency: event.currency,
-              partial: event.state === 'partially_refunded',
+              partial: refundState === 'partially_refunded',
             },
           },
         },

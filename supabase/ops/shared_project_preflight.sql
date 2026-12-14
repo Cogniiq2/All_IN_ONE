@@ -31,6 +31,7 @@
 --   #13  20261012120000_booking_bedroom_package        ← after #12 (one column, two checks)
 --   #14  20261014120000_channel_turnovers              ← after #13 (one column, one function)
 --   #15  20261214120000_commercial_policies            ← after #14 (one new table, two functions)
+--   #16  20261215120000_payment_provider_neutrality    ← after #15 (enum value, one table, finance checks/views)
 --
 -- On ALL IN ONE (checked read-only 2026-09-26/27) #1–#11 are applied and #12
 -- is not. This script REQUIRES #1–#11 and reports #12 either way: it passes
@@ -97,7 +98,7 @@ end $$;
 -- (not even a temporary object) is created.
 do $$
 declare
-  r record; missing text := ''; gap text := ''; first_missing int := null; twelve boolean := false; thirteen boolean := false; fourteen boolean := false; fifteen boolean := false;
+  r record; missing text := ''; gap text := ''; first_missing int := null; twelve boolean := false; thirteen boolean := false; fourteen boolean := false; fifteen boolean := false; sixteen boolean := false;
 begin
   for r in
     select * from (values
@@ -120,7 +121,9 @@ begin
   (14, '20261014120000_channel_turnovers',             to_regprocedure('public.bolagio_sync_channel_turnovers(integer,timestamptz)') is not null
                                                        and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'bolagio_turnovers' and column_name = 'reservation_id')),
   (15, '20261214120000_commercial_policies',           to_regclass('public.bolagio_commercial_policies') is not null
-                                                       and to_regprocedure('public.bolagio_activate_commercial_policy(uuid,text)') is not null)
+                                                       and to_regprocedure('public.bolagio_activate_commercial_policy(uuid,text)') is not null),
+  (16, '20261215120000_payment_provider_neutrality',   to_regclass('public.bolagio_payment_attempts') is not null
+                                                       and to_regprocedure('public.bolagio_open_payment_attempt(uuid,bolagio_payment_provider,text)') is not null)
 ) as c(n, migration, applied)
     order by n
   loop
@@ -133,6 +136,7 @@ begin
     if r.n = 13 then thirteen := r.applied; end if;
     if r.n = 14 then fourteen := r.applied; end if;
     if r.n = 15 then fifteen := r.applied; end if;
+    if r.n = 16 then sixteen := r.applied; end if;
   end loop;
   if gap <> '' then
     raise exception 'PREFLIGHT FAILED: the chain is out of order (%). Restore from backup or finish it by hand, in order.', gap;
@@ -161,6 +165,40 @@ begin
   else
     raise notice 'info — #15 commercial policies not applied: apply it after #14';
   end if;
+  if sixteen then
+    raise notice 'ok — #16 payment provider neutrality applied (re-applying it is idempotent)';
+  else
+    raise notice 'info — #16 payment provider neutrality not applied: apply it after #15';
+  end if;
+end $$;
+
+\echo ''
+\echo '── 3e. #16 prerequisites and names (20261215 payment provider neutrality) ──'
+do $$ begin
+  -- #16 extends an enum (#2), replaces two finance check constraints (#7) by
+  -- their generated names, replaces two finance views and one trigger
+  -- function (#12), and creates one table with three functions.
+  if not exists (select 1 from pg_type where typname = 'bolagio_external_provider')
+     or not exists (select 1 from pg_type where typname = 'bolagio_payment_provider') then
+    raise exception 'PREFLIGHT FAILED: #16 needs the provider enums from #1/#2';
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'bolagio_finance_payments_source_check' and conrelid = 'public.bolagio_finance_payments'::regclass)
+     or not exists (select 1 from pg_constraint where conname = 'bolagio_finance_accounts_kind_check' and conrelid = 'public.bolagio_finance_accounts'::regclass) then
+    raise exception 'PREFLIGHT FAILED: #16 replaces bolagio_finance_payments_source_check and bolagio_finance_accounts_kind_check; one is not there under that name. Inspect before applying.';
+  end if;
+  if to_regclass('public.bolagio_payment_attempts') is not null
+     and not exists (select 1 from information_schema.columns where table_schema = 'public'
+                       and table_name = 'bolagio_payment_attempts' and column_name = 'provider_object_id') then
+    raise exception 'PREFLIGHT FAILED: public.bolagio_payment_attempts exists with a shape #16 did not create. Inspect it; do not apply #16 over it.';
+  end if;
+  if exists (select 1 from pg_indexes where indexname in ('bolagio_payment_attempts_one_open','bolagio_payment_attempts_object','bolagio_payment_attempts_intent')
+               and tablename <> 'bolagio_payment_attempts') then
+    raise exception 'PREFLIGHT FAILED: a #16 index name is used on another table';
+  end if;
+  if exists (select 1 from pg_trigger where tgname = 'bolagio_booking_intents_attempt_capture' and tgrelid <> 'public.bolagio_booking_intents'::regclass) then
+    raise exception 'PREFLIGHT FAILED: a #16 trigger name is used on another table';
+  end if;
+  raise notice 'ok — #16 prerequisites present and its names are free or its own';
 end $$;
 
 \echo ''
@@ -368,7 +406,9 @@ declare
     -- #12
     'bolagio_finance_ingestion_queue',
     -- #15
-    'bolagio_commercial_policies'];
+    'bolagio_commercial_policies',
+    -- #16
+    'bolagio_payment_attempts'];
   expected_views constant text[] := array[
     'bolagio_finance_cash_monthly', 'bolagio_finance_exception_counts', 'bolagio_finance_ledger_lines',
     'bolagio_finance_ota_payout_totals', 'bolagio_finance_pl_monthly', 'bolagio_finance_unit_monthly',
@@ -453,7 +493,11 @@ declare
     -- #14
     'bolagio_sync_channel_turnovers(integer,timestamp with time zone)',
     -- #15
-    'bolagio_activate_commercial_policy(uuid,text)', 'bolagio_commercial_policy_guard()'];
+    'bolagio_activate_commercial_policy(uuid,text)', 'bolagio_commercial_policy_guard()',
+    -- #16
+    'bolagio_open_payment_attempt(uuid,bolagio_payment_provider,text)', 'bolagio_bind_payment_attempt(uuid,text)',
+    'bolagio_close_payment_attempt(uuid,text,text)', 'bolagio_payment_attempt_guard()',
+    'bolagio_payment_attempt_on_capture()'];
   r record; collisions text := ''; n_rel int := 0; n_type int := 0; n_fn int := 0;
 begin
   for r in

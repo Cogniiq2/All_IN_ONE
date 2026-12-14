@@ -221,6 +221,24 @@ do $$ begin
 end $$;
 
 \echo ''
+\echo '── #16: payment provider neutrality (verified when applied) ──'
+do $$ begin
+  if to_regclass('public.bolagio_payment_attempts') is null then
+    raise notice 'info — #16 20261215120000_payment_provider_neutrality not applied: its assertions skipped';
+    return;
+  end if;
+  perform pg_temp.v_assert(exists (select 1 from pg_enum e join pg_type t on t.oid = e.enumtypid where t.typname = 'bolagio_external_provider' and e.enumlabel = 'stripe'), '#16 bolagio_external_provider has stripe');
+  perform pg_temp.v_assert(exists (select 1 from pg_indexes where indexname = 'bolagio_payment_attempts_one_open' and tablename = 'bolagio_payment_attempts'), '#16 one open payment attempt per booking');
+  perform pg_temp.v_assert(exists (select 1 from pg_trigger where tgname = 'bolagio_payment_attempt_guard' and tgrelid = 'public.bolagio_payment_attempts'::regclass), '#16 attempt guard trigger exists');
+  perform pg_temp.v_assert(exists (select 1 from pg_trigger where tgname = 'bolagio_booking_intents_attempt_capture' and tgrelid = 'public.bolagio_booking_intents'::regclass), '#16 capture closes its attempt');
+  perform pg_temp.v_assert((select relrowsecurity from pg_class where oid = 'public.bolagio_payment_attempts'::regclass), '#16 RLS on bolagio_payment_attempts');
+  perform pg_temp.v_assert(not has_table_privilege('anon', 'public.bolagio_payment_attempts', 'select') and not has_table_privilege('authenticated', 'public.bolagio_payment_attempts', 'select'), '#16 no browser role reads payment attempts');
+  perform pg_temp.v_assert(has_function_privilege('service_role', 'bolagio_open_payment_attempt(uuid,bolagio_payment_provider,text)', 'execute') and not has_function_privilege('anon', 'bolagio_open_payment_attempt(uuid,bolagio_payment_provider,text)', 'execute') and not has_function_privilege('authenticated', 'bolagio_open_payment_attempt(uuid,bolagio_payment_provider,text)', 'execute'), '#16 bolagio_open_payment_attempt: service_role only');
+  perform pg_temp.v_assert(not exists (select 1 from bolagio_payment_attempts where state = 'open' group by intent_id having count(*) > 1), '#16 no booking has two open attempts');
+  perform pg_temp.v_assert(pg_get_constraintdef((select oid from pg_constraint where conname = 'bolagio_finance_payments_source_check' and conrelid = 'public.bolagio_finance_payments'::regclass)) like '%stripe%', '#16 finance payments accept source stripe');
+end $$;
+
+\echo ''
 \echo '── §A–§E shared-project invariants ─────────────────────────────────────'
 do $$
 declare r record; n int; bad text;

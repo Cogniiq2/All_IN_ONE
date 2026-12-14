@@ -29,13 +29,17 @@ import 'server-only';
  *
  *   beds24:create_hold:<intent uuid>
  *   beds24:release:<beds24 booking id>
- *   paypal:create_order:<intent uuid>:<quote hash>
- *   paypal:capture:<paypal order id>
+ *   <provider>:create_order:<payment attempt uuid>
+ *   <provider>:capture:<provider order id>
+ *   <provider>:cancel:<provider order id>
+ *   <provider>:refund:<capture id>
  *
  * A retry of the same logical operation therefore finds the same row and can
- * see what the previous attempt learned. `paypal:create_order` includes the
- * quote hash so that a genuinely re-quoted booking gets a new order rather
- * than silently reusing one for a different amount.
+ * see what the previous attempt learned. `create_order` is keyed by the
+ * payment ATTEMPT (bolagio_payment_attempts), and an attempt is opened for one
+ * provider and one quote: a re-quoted booking, or a guest switching from card
+ * to PayPal, gets a new attempt and so a new order — never a reused one for a
+ * different amount.
  * ══════════════════════════════════════════════════════════════════════════
  */
 
@@ -43,7 +47,10 @@ import { supabaseAdmin } from '@/lib/supabase/server';
 import type { BookingLogger } from '@/lib/booking/logger';
 import { observeIntegration } from '@/lib/booking/commands';
 
-export type ExternalProvider = 'beds24' | 'paypal';
+export type ExternalProvider = 'beds24' | 'paypal' | 'stripe';
+
+/** The payment providers among them. */
+export type PaymentOperationProvider = 'paypal' | 'stripe';
 
 export type OperationOutcome =
   | 'in_flight'
@@ -298,11 +305,14 @@ export const operationKey = {
   beds24Finalize: (bookingId: string) => `beds24:finalize:${bookingId}`,
   beds24Release: (bookingId: string) => `beds24:release:${bookingId}`,
   /**
-   * The quote hash is part of the key on purpose: a booking that was re-quoted
-   * to a different total must get a NEW PayPal order, not silently reuse one
-   * for the old amount.
+   * Keyed by the payment attempt, which is opened for exactly one provider,
+   * amount and quote: a re-quoted booking gets a NEW order, never one priced
+   * at the old total.
    */
-  paypalOrder: (intentId: string, quoteHash: string) => `paypal:create_order:${intentId}:${quoteHash}`,
-  paypalCapture: (orderId: string) => `paypal:capture:${orderId}`,
-  paypalRefund: (captureId: string) => `paypal:refund:${captureId}`,
+  paymentOrder: (provider: PaymentOperationProvider, attemptId: string) => `${provider}:create_order:${attemptId}`,
+  /** Before #16 a PayPal create was keyed by intent and quote hash. Read-only, for reconciliation. */
+  legacyPaypalOrder: (intentId: string, quoteHash: string) => `paypal:create_order:${intentId}:${quoteHash}`,
+  paymentCapture: (provider: PaymentOperationProvider, orderId: string) => `${provider}:capture:${orderId}`,
+  paymentCancel: (provider: PaymentOperationProvider, orderId: string) => `${provider}:cancel:${orderId}`,
+  paymentRefund: (provider: PaymentOperationProvider, captureId: string) => `${provider}:refund:${captureId}`,
 } as const;

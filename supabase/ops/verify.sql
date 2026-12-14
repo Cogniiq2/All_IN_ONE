@@ -217,6 +217,25 @@ do $$ begin
 end $$;
 
 \echo ''
+\echo '── 20261215 payment provider neutrality (verified when applied) ──'
+do $$ begin
+  if to_regclass('public.bolagio_payment_attempts') is null then
+    raise notice 'info — 20261215120000_payment_provider_neutrality not applied: its assertions skipped';
+    return;
+  end if;
+  perform pg_temp.v_assert(exists (select 1 from pg_enum e join pg_type t on t.oid = e.enumtypid where t.typname = 'bolagio_external_provider' and e.enumlabel = 'stripe'), '20261215 bolagio_external_provider has stripe');
+  perform pg_temp.v_assert(exists (select 1 from pg_indexes where indexname = 'bolagio_payment_attempts_one_open'), '20261215 one open payment attempt per booking');
+  perform pg_temp.v_assert(not exists (select 1 from bolagio_payment_attempts where state = 'open' group by intent_id having count(*) > 1), '20261215 no booking has two open attempts');
+  perform pg_temp.v_assert(exists (select 1 from pg_trigger where tgname = 'bolagio_payment_attempt_guard'), '20261215 attempt guard trigger exists');
+  perform pg_temp.v_assert(exists (select 1 from pg_trigger where tgname = 'bolagio_booking_intents_attempt_capture'), '20261215 capture closes its attempt');
+  perform pg_temp.v_assert((select relrowsecurity from pg_class where oid = 'public.bolagio_payment_attempts'::regclass), '20261215 RLS on bolagio_payment_attempts');
+  perform pg_temp.v_assert(not has_table_privilege('anon', 'public.bolagio_payment_attempts', 'select'), '20261215 anon cannot read payment attempts');
+  perform pg_temp.v_assert(has_function_privilege('service_role', 'bolagio_open_payment_attempt(uuid,bolagio_payment_provider,text)', 'execute') and not has_function_privilege('anon', 'bolagio_open_payment_attempt(uuid,bolagio_payment_provider,text)', 'execute'), '20261215 bolagio_open_payment_attempt: service_role, not anon');
+  perform pg_temp.v_assert(pg_get_constraintdef((select oid from pg_constraint where conname = 'bolagio_finance_payments_source_check')) like '%stripe%', '20261215 finance payments accept source stripe');
+  perform pg_temp.v_assert(exists (select 1 from information_schema.columns where table_name = 'bolagio_finance_refund_events' and column_name = 'is_reversal'), '20261215 refund evidence view knows reversals per provider');
+end $$;
+
+\echo ''
 \echo '── Operational snapshot (informational) ────────────────────────────────'
 select * from bolagio_ops_queues order by 1,2;
 select job, ok, finished_at, error from bolagio_scheduler_status order by job;

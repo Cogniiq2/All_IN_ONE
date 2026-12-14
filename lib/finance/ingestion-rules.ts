@@ -9,7 +9,7 @@
  *                           date (service end), lines per quote component
  *                           with the component's tax code; source key
  *                           `booking:<intent id>` — never twice
- *   captured payment      → ONE payment (cash fact), key `paypal:<capture id>`
+ *   captured payment      → ONE payment (cash fact), key `<provider>:<capture id>`
  *   completed refund      → ONE reversal-style refund transaction (negative
  *                           revenue, pro-rata over the lines) with key
  *                           `refund:<refund id>` and ONE outgoing payment
@@ -105,12 +105,21 @@ export function revenuePosting(b: BookingFact, accommodationCode = 'DE_ACCOMMODA
   };
 }
 
+/**
+ * The finance `source` of a booking payment: the provider that moved it.
+ * Unique with `provider_reference`, so the same capture or refund id from the
+ * saga, a webhook and a statement import collapses onto one row per provider.
+ */
+export function paymentSourceOf(provider: string | null | undefined): 'paypal' | 'stripe' | 'other' {
+  return provider === 'paypal' || provider === 'stripe' ? provider : 'other';
+}
+
 /** The cash fact for a captured payment, or null. */
 export function capturePayment(b: BookingFact): Record<string, unknown> | null {
   if (!b.paymentCaptureId || !b.paidAmountCents || b.paidAmountCents <= 0) return null;
   if (!['paid', 'partially_refunded', 'refunded', 'disputed'].includes(b.paymentStatus)) return null;
   return {
-    direction: 'in', source: b.paymentProvider === 'paypal' ? 'paypal' : 'other', provider_reference: b.paymentCaptureId,
+    direction: 'in', source: paymentSourceOf(b.paymentProvider), provider_reference: b.paymentCaptureId,
     amount_cents: b.paidAmountCents, fee_cents: 0, currency: b.paidCurrency ?? b.currency, occurred_at: b.paidAt ?? b.confirmedAt ?? new Date().toISOString(),
     value_date: (b.paidAt ?? b.confirmedAt ?? '').slice(0, 10) || null, counterparty_label: `Guest · ${b.reference}`, reference_text: b.reference,
     booking_intent_id: b.intentId, booking_reference: b.reference, kind: 'receipt',
@@ -128,34 +137,38 @@ export function capturePayment(b: BookingFact): Record<string, unknown> | null {
  * `refundPosting` is what stops the cash fact disappearing with the
  * reversal it cannot compute.
  *
- * Key `paypal:<refund id>`-shaped through `provider_reference`, so a replay,
+ * Keyed by (provider, refund id) through `source` + `provider_reference`, so a replay,
  * a webhook and a manual record all collapse to one row.
  */
 export function refundCashFact(b: BookingFact): Record<string, unknown> | null {
   if (b.refundState !== 'completed' || !b.refundId || b.refundedAmountCents <= 0) return null;
   const on = (b.refundCompletedAt ?? b.cancellationCompletedAt ?? new Date().toISOString()).slice(0, 10);
   return {
-    direction: 'out', source: b.paymentProvider === 'paypal' ? 'paypal' : 'other', provider_reference: b.refundId, amount_cents: b.refundedAmountCents, fee_cents: 0, currency: b.paidCurrency ?? b.currency,
+    direction: 'out', source: paymentSourceOf(b.paymentProvider), provider_reference: b.refundId, amount_cents: b.refundedAmountCents, fee_cents: 0, currency: b.paidCurrency ?? b.currency,
     occurred_at: b.refundCompletedAt ?? new Date().toISOString(), value_date: on, counterparty_label: `Guest · ${b.reference}`, reference_text: `refund ${b.reference}`,
     booking_intent_id: b.intentId, booking_reference: b.reference, kind: 'refund',
   };
 }
 
-/** A verified PayPal refund or reversal event, as `bolagio_finance_refund_events` exposes it. */
+/** A verified PayPal or Stripe refund / reversal event, as `bolagio_finance_refund_events` exposes it. */
 export interface RefundEventFact {
   event_type: string;
-  /** The refund id (REFUNDED) or `reversal:<capture id>` (REVERSED). */
+  /** The refund id, or `reversal:<capture / charge id>` for a reversal. */
   provider_reference: string;
+  /** 'paypal' | 'stripe'. Absent on rows read before migration #16. */
+  provider?: string | null;
+  /** Funds taken back by the provider (chargeback), not a refund we issued. */
+  is_reversal?: boolean | null;
   amount_cents: number;
   currency: string | null;
   occurred_at: string;
 }
 
 /**
- * The outgoing CASH fact of a refund PayPal reported, whether or not the
- * refund saga knows about it.
+ * The outgoing CASH fact of a refund the provider reported, whether or not
+ * the refund saga knows about it.
  *
- * A refund issued from the PayPal dashboard never reaches the intent's
+ * A refund issued from the PayPal or Stripe dashboard never reaches the intent's
  * `refund_id`, so `refundCashFact` cannot see it; the verified webhook is the
  * only durable evidence, and it is evidence enough that the money left. The
  * key is the provider's refund id — the same key the saga stores — so a
@@ -168,9 +181,9 @@ export interface RefundEventFact {
  */
 export function refundEventCashFact(e: RefundEventFact, b: Pick<BookingFact, 'intentId' | 'reference' | 'paidCurrency' | 'currency'>): Record<string, unknown> | null {
   if (!e.provider_reference || !Number.isInteger(e.amount_cents) || e.amount_cents <= 0) return null;
-  const reversal = e.event_type === 'PAYMENT.CAPTURE.REVERSED';
+  const reversal = e.is_reversal ?? e.event_type === 'PAYMENT.CAPTURE.REVERSED';
   return {
-    direction: 'out', source: 'paypal', provider_reference: e.provider_reference, amount_cents: e.amount_cents, fee_cents: 0, currency: e.currency ?? b.paidCurrency ?? b.currency,
+    direction: 'out', source: paymentSourceOf(e.provider ?? 'paypal'), provider_reference: e.provider_reference, amount_cents: e.amount_cents, fee_cents: 0, currency: e.currency ?? b.paidCurrency ?? b.currency,
     occurred_at: e.occurred_at, value_date: e.occurred_at.slice(0, 10), counterparty_label: `Guest · ${b.reference}`, reference_text: `${reversal ? 'reversal' : 'refund'} ${b.reference}`,
     booking_intent_id: b.intentId, booking_reference: b.reference, kind: 'refund',
   };

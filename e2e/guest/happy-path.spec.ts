@@ -39,6 +39,8 @@ test('G01 · a guest books, pays and sees "bestätigt" only once the server conf
   // The simulator saw exactly one capture — no retry, no duplicate.
   const calls = await sims.paypal.calls();
   expect(calls.filter((c: any) => /capture$/.test(c.path)).length).toBe(1);
+  // One payment attempt, bound to that order, closed by the capture itself.
+  expect(sql(`select string_agg(a.provider || ':' || a.provider_object_id || ':' || a.state, ',') from bolagio_payment_attempts a join bolagio_booking_intents i on i.id = a.intent_id where i.reference='${reference}'`)).toBe(`paypal:${orderId}:captured`);
 });
 
 test('G02 · the same journey in English records the locale and renders English copy', async ({ page }) => {
@@ -110,6 +112,8 @@ test('G04 · the buyer cancels at PayPal: the dialog returns to the payment step
   expect(['order_created', 'cancelled']).toContain(row.payment_status);
   expect(row.payment_capture_id).toBeNull();
   expect((await sims.paypal.state()).captures.length).toBe(0);
+  // The lapsed lease closed the booking's one attempt; nothing is left payable.
+  expect(sql(`select string_agg(a.state, ',') from bolagio_payment_attempts a join bolagio_booking_intents i on i.id = a.intent_id where i.reference='${reference}'`)).toBe('expired');
   const beds = await sims.beds24.state();
   expect(beds.bookings.every((b: any) => b.status === 'cancelled')).toBe(true);
 });

@@ -20,6 +20,8 @@
 #   9  #14 (20261014 channel turnovers): the same cycle,
 #      rolls back and re-applies cleanly, touching nothing outside bolagio_
 #  10  #15 (20261214 commercial policies): the same cycle
+#  11  #16 (20261215 payment provider neutrality): the same cycle, plus the
+#      rollback's refusal once a Stripe payment is recorded
 #   7  rollback_20260927 in one transaction → #1–#11 state again (preflight
 #      passes, verify refuses) → re-apply twice → verify passes → still no
 #      non-bolagio change
@@ -292,6 +294,35 @@ done
 must_pass "the verify passes after the #15 rollback and two re-applies" supabase/ops/shared_project_verify.sql
 got="$(psql "$T" -Atc "select count(*) from bolagio_reservations")"
 [ "$got" = "1" ] && pass "BoLaGio data survived #15 apply, rollback and re-apply" || fail "BoLaGio data changed across #15 ($got reservations)"
+
+echo "── 11. #16 (20261215 payment provider neutrality): apply, verify, roll back, re-apply ──"
+SEP16=supabase/migrations/20261215120000_payment_provider_neutrality.sql
+must_pass "the preflight passes before #16" supabase/ops/shared_project_preflight.sql
+grep -q "#16 payment provider neutrality not applied" "$WORK/out.txt" && pass "…and reports #16 not applied" || fail "it did not report #16 not applied"
+if psql "$T" -1 -v ON_ERROR_STOP=1 -q -f "$SEP16" > "$WORK/apply.txt" 2>&1; then pass "20261215 applied in one transaction"; else fail "20261215 did not apply"; cat "$WORK/apply.txt"; fi
+must_pass "the preflight passes after #16" supabase/ops/shared_project_preflight.sql
+grep -q "#16 payment provider neutrality applied" "$WORK/out.txt" && pass "…and reports #16 applied" || fail "it did not report #16 applied"
+must_pass "shared-project verify passes after #16" supabase/ops/shared_project_verify.sql
+grep -q "#16 one open payment attempt per booking" "$WORK/out.txt" && pass "the #16 assertions ran" || fail "the #16 assertions did not run"
+fingerprint > "$WORK/fp_16.txt"
+diff -q "$WORK/fp_before.txt" "$WORK/fp_16.txt" >/dev/null && pass "#16 touched nothing outside bolagio_" || { fail "#16 changed a non-bolagio object"; diff "$WORK/fp_before.txt" "$WORK/fp_16.txt" | head; }
+if psql "$T" -1 -v ON_ERROR_STOP=1 -q -f supabase/ops/rollback_20261215.sql > "$WORK/rb.txt" 2>&1; then pass "rollback_20261215 ran in one transaction"; else fail "rollback_20261215 failed"; cat "$WORK/rb.txt"; fi
+must_pass "after the #16 rollback the preflight passes" supabase/ops/shared_project_preflight.sql
+grep -q "#16 payment provider neutrality not applied" "$WORK/out.txt" && pass "…and reports #16 not applied again" || fail "rollback left #16 detectable"
+for i in 1 2; do
+  psql "$T" -1 -v ON_ERROR_STOP=1 -q -f "$SEP16" > "$WORK/apply.txt" 2>&1 && pass "re-apply $i of 20261215" || { fail "re-apply $i of 20261215 failed"; cat "$WORK/apply.txt"; }
+done
+must_pass "the verify passes after the #16 rollback and two re-applies" supabase/ops/shared_project_verify.sql
+# A recorded Stripe fact makes the rollback refuse. The probe row and the
+# refused rollback share ONE transaction, so the refusal also removes the probe.
+if psql "$T" -1 -v ON_ERROR_STOP=1 -q \
+     -c "insert into bolagio_finance_payments (direction, source, provider_reference, amount_cents, currency, occurred_at, kind, created_by) values ('in','stripe','ch_rollback_probe',100,'EUR',now(),'receipt','migration-check')" \
+     -f supabase/ops/rollback_20261215.sql > "$WORK/rb.txt" 2>&1; then fail "rollback_20261215 ran although a Stripe payment exists"; else
+  grep -q "ROLLBACK REFUSED" "$WORK/rb.txt" && pass "rollback_20261215 refuses while a Stripe payment exists" || { fail "rollback_20261215 failed for another reason"; cat "$WORK/rb.txt"; }; fi
+[ "$(psql "$T" -Atc "select to_regclass('public.bolagio_payment_attempts') is not null and not exists (select 1 from bolagio_finance_payments where provider_reference = 'ch_rollback_probe')")" = "t" ] \
+  && pass "…and #16 is still in place, the probe gone" || fail "the refused rollback changed something"
+got="$(psql "$T" -Atc "select count(*) from bolagio_reservations")"
+[ "$got" = "1" ] && pass "BoLaGio data survived #16 apply, rollback and re-apply" || fail "BoLaGio data changed across #16 ($got reservations)"
 
 rm -rf "$WORK"
 psql "$DATABASE_URL" -q -c "drop database if exists $DB;" >/dev/null 2>&1 || true
