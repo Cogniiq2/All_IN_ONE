@@ -29,7 +29,13 @@ const ALL_EVENTS = [
   'PAYMENT.CAPTURE.REFUNDED', 'PAYMENT.CAPTURE.REVERSED', 'CUSTOMER.DISPUTE.CREATED',
 ].map((name) => ({ name }));
 
-interface Answers { token?: number; webhook?: number; webhookUrl?: string; events?: { name: string }[]; stripe?: number }
+interface Answers {
+  token?: number; webhook?: number; webhookUrl?: string; events?: { name: string }[];
+  /** Status for every Stripe probe, or per resource (payment_intents, charges, refunds, customers). */
+  stripe?: number | Record<string, number>;
+}
+// A least-privilege key: the three resources the integration uses are readable, Customers is not.
+const LEAST_PRIVILEGE: Record<string, number> = { payment_intents: 404, charges: 404, refunds: 404, customers: 403 };
 let calls: { url: string; method: string }[] = [];
 
 function install(a: Answers = {}) {
@@ -44,7 +50,11 @@ function install(a: Answers = {}) {
       const s = a.webhook ?? 200;
       return new Response(JSON.stringify({ url: a.webhookUrl ?? 'https://bolagio-staging.example.dev/api/webhooks/paypal', event_types: a.events ?? ALL_EVENTS }), { status: s });
     }
-    if (url.startsWith('https://api.stripe.com/')) return new Response('{}', { status: a.stripe ?? 404 });
+    if (url.startsWith('https://api.stripe.com/')) {
+      const resource = new URL(url).pathname.split('/')[2];
+      const status = typeof a.stripe === 'number' ? a.stripe : { ...LEAST_PRIVILEGE, ...a.stripe }[resource];
+      return new Response('{}', { status: status ?? 500 });
+    }
     throw new Error(`unexpected ${url}`);
   }));
 }
@@ -58,11 +68,17 @@ describe('payment credential check', () => {
     const r = await checkPaymentCredentials({ expectedPayPalWebhookId: '4UX42701S6729963H' });
     expect(r.paypal).toMatchObject({ verdict: 'pass', mode: 'sandbox', apiHost: 'api-m.sandbox.paypal.com', oauth: 'ok' });
     expect(r.paypal.webhook).toMatchObject({ lookup: 'ok', urlMatches: true, idMatchesExpected: true, missingEvents: [] });
-    expect(r.stripe).toMatchObject({ verdict: 'pass', auth: 'ok', modesAgree: true, secretKey: { mode: 'test', kind: 'restricted' } });
-    // Token grant, webhook READ, Stripe READ of a non-existent object. Nothing else.
+    expect(r.stripe).toMatchObject({
+      verdict: 'pass', auth: 'ok', modesAgree: true, secretKey: { mode: 'test', kind: 'restricted' },
+      scope: { charges: 'readable', refunds: 'readable', unrelated: 'denied' },
+    });
+    // Token grant, webhook READ, Stripe READs of non-existent objects. Nothing else.
     expect(calls.map((c) => `${c.method} ${new URL(c.url).pathname}`).sort()).toEqual([
+      'GET /v1/charges/ch_bolagio_credential_probe',
+      'GET /v1/customers/cus_bolagio_credential_probe',
       'GET /v1/notifications/webhooks/4UX42701S6729963H',
       'GET /v1/payment_intents/pi_bolagio_credential_probe',
+      'GET /v1/refunds/re_bolagio_credential_probe',
       'POST /v1/oauth2/token',
     ]);
   });
@@ -121,6 +137,23 @@ describe('payment credential check', () => {
     ]));
     install({ stripe: 401 });
     expect((await checkPaymentCredentials()).stripe.auth).toBe('invalid_key');
+  });
+
+  it('probes the key scope only after it authenticates, and flags a key that is too narrow or too broad', async () => {
+    install({ stripe: 401 });
+    const rejected = (await checkPaymentCredentials()).stripe;
+    expect(rejected.scope).toEqual({ charges: 'not_checked', refunds: 'not_checked', unrelated: 'not_checked' });
+    expect(calls.filter((c) => c.url.startsWith('https://api.stripe.com/'))).toHaveLength(1);
+
+    install({ stripe: { refunds: 403 } });
+    const narrow = (await checkPaymentCredentials()).stripe;
+    expect(narrow).toMatchObject({ verdict: 'fail', scope: { charges: 'readable', refunds: 'denied', unrelated: 'denied' } });
+    expect(narrow.problems).toContain('Stripe key cannot read Refunds: denied');
+
+    install({ stripe: { customers: 404 } });
+    const broad = (await checkPaymentCredentials()).stripe;
+    expect(broad).toMatchObject({ verdict: 'fail', scope: { unrelated: 'readable' } });
+    expect(broad.problems.join(' ')).toContain('can read Customers');
   });
 
   it('the route refuses without a credential and accepts the operator token', async () => {

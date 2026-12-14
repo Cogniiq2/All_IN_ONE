@@ -1,8 +1,19 @@
 # Stripe — owner configuration for staging (test mode)
 
-Status: **code complete on the branch, not configured, not deployed.** Nothing below has been done on any
-Stripe account or Worker. This page lists exactly what the owner sets, in which order, and how to verify it
-without a secret ever appearing in chat, a log or the repository.
+Status (2026-12-14): **code complete on the branch, not configured, not deployed.**
+
+| Item | State | Source |
+|---|---|---|
+| Restricted sandbox key `bolagio-staging-booking` | **created** by the owner, stored securely outside the repository | owner, 2026-12-14 |
+| Its permissions | PaymentIntents Write · Charges and Refunds Write · everything else None | owner, 2026-12-14 — not yet machine-verified (§6) |
+| `STRIPE_SECRET_KEY` on `bolagio-staging` | **still the older secret** (account and mode unknown); not yet replaced | owner |
+| `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_MODE` | absent | Worker inspection |
+| Webhook endpoint | not created | — |
+| Migration #16 | **not approved**, not applied | `migration-16-readiness.md` |
+
+This page lists exactly what the owner sets, in which order, and how to verify it without a secret ever
+appearing in chat, a log or the repository. A row above moves to "verified" only when the credential check
+(§6) or a test-mode run (§7) has shown it — not because a key was created or a file exists.
 
 Production stays as it is: `DIRECT_BOOKING_ENABLED=false`, no Stripe variables, no live keys.
 
@@ -17,6 +28,11 @@ Production stays as it is: `DIRECT_BOOKING_ENABLED=false`, no Stripe variables, 
    session — Cloudflare's asset upload is refused there). The webhook endpoint in §3 needs the route live.
 3. **Decide which Stripe account.** See §1.
 
+Replacing `STRIPE_SECRET_KEY` with the new sandbox key does **not** have to wait for #16. Stripe is offered
+to guests only when `STRIPE_MODE` is set (`stripeConfig()` treats an absent `STRIPE_MODE` as "not
+configured"), and `STRIPE_MODE` is added only with the deploy that follows #16. Until then the new key is
+inert on staging — but the credential check (§6) can already verify it. That is the recommended next step.
+
 ## 1. Which Stripe account — a decision, not a setting
 
 The staging Worker already holds a `STRIPE_SECRET_KEY`. Its account and mode are **unknown** to this
@@ -28,6 +44,16 @@ session (secret values are not readable, by design). Before configuring anything
   not a technical one.
 - If the existing key belongs to another business's account, **do not use it for BoLaGio**: create or use
   BoLaGio's own account, and remove the old secret from `bolagio-staging` once the new one is in place.
+- **Sandboxes.** The key was created in a Stripe *sandbox*. A sandbox is an isolated test environment that
+  belongs to one Stripe account: its keys are test-mode keys (`rk_test_…`, `pk_test_…`), it moves no real
+  money, and its data is separate from the account's other sandboxes and from live mode. Two consequences:
+  1. The sandbox inherits its **parent account** — confirm that parent is BoLaGio GmbH's account (decision
+     D-24 stays open until the owner confirms it). A sandbox under another business's account would carry the
+     wrong entity into the later live launch.
+  2. The **publishable key and the webhook endpoint must come from the same sandbox** as the secret key. A
+     `pk_test_` from another sandbox or from the account's plain test mode looks valid by prefix but cannot
+     confirm the secret key's PaymentIntents; a webhook endpoint in another sandbox never receives the events.
+     The prefix check cannot tell sandboxes apart — the §7 run does.
 - The gallery's Stripe products are not touched by this integration in any way: BoLaGio creates no
   products and no prices — one PaymentIntent per booking, for the amount Beds24 quoted.
 
@@ -47,26 +73,42 @@ Half a configuration is no Stripe at all — PayPal keeps working either way.
 
 ## 3. Restricted API key — permissions
 
-Dashboard → Developers → API keys → *Create restricted key* (in **test mode**). Name it
-`bolagio-staging-booking`. Set:
+Created by the owner on 2026-12-14 in the sandbox: **`bolagio-staging-booking`**. The current dashboard
+combines Charges and Refunds into **one** permission, so the key holds:
 
-| Resource | Permission | Why |
+| Dashboard permission | Set to | What BoLaGio uses it for |
 |---|---|---|
-| PaymentIntents | **Write** | create (manual capture), retrieve, capture, cancel |
-| Refunds | **Write** | refunds — still behind BoLaGio's own refund execution gate |
-| Charges | **Read** | `latest_charge` (the capture id) and its refunds, read by reconciliation |
-| everything else | None | no customers, no products, no prices, no webhook-endpoint management |
+| Payment Intents | **Write** | create (manual capture, card only), retrieve, capture, cancel |
+| Charges and Refunds | **Write** | read `latest_charge` (the capture id) and its refunds; create refunds |
+| everything else | **None** | no customers, products, prices, payouts, webhook-endpoint management |
 
-The key never needs webhook-endpoint permissions: the endpoint is created by hand (§4). If a permission name
-in the dashboard differs from the table, choose the narrowest one that grants the operation; the credential
-check (§6) reports a missing permission as `missing_permission` without revealing anything else.
+**Why Write on Charges and Refunds, when BoLaGio only reads Charges.** Creating a refund needs Write, and
+the dashboard no longer offers Refunds Write separately from Charges. The extra capability — writing
+Charges through the legacy Charges API — is never called by this code (`lib/payments/stripe/` uses
+PaymentIntents, `charges.retrieve` via `expand`, and `refunds.create` only). That is an accepted, bounded
+widening because:
+
+- the key is server-only: a Cloudflare secret, never in the browser bundle, a log, n8n or the repository;
+- it is a sandbox key and moves no money;
+- refunds still pass BoLaGio's own refund execution gate, unchanged — holding the permission does not
+  make a refund happen, and a refund is never recorded as completed on the API request alone;
+- the production key, when it comes, is created separately under the same rule, and re-reviewed then.
+
+If Stripe later separates the two permissions again, prefer **Charges: Read + Refunds: Write**.
+
+The key never needs webhook-endpoint permissions: the endpoint is created by hand (§4).
+
+**Verifying the scope without revealing the key** — the credential check (§6) probes, read-only:
+PaymentIntents, Charges and Refunds must be readable; Customers (a resource the integration never uses)
+must be **denied**. Write access cannot be probed without creating something, so it is proven by the
+first test-mode run (§7), not by the check.
 
 ## 4. Webhook endpoint
 
-Dashboard (test mode) → Developers → Webhooks → *Add endpoint*:
+In the **same sandbox** as the key: Dashboard → Developers (Workbench) → Webhooks / *Event destinations* →
+*Add destination* → **Webhook endpoint**, events from **your account** (not connected accounts):
 
 - **URL:** `https://bolagio-staging.popovic-lazar0603.workers.dev/api/webhooks/stripe`
-- **Listen to:** events on *your account*
 - **API version:** `2026-11-18.endive` (the version the code pins), if the dashboard offers a choice
 - **Events (exactly these 12):**
   `payment_intent.amount_capturable_updated`, `payment_intent.succeeded`, `payment_intent.processing`,
@@ -92,6 +134,9 @@ npx wrangler secret put STRIPE_PUBLISHABLE_KEY --env staging
 npx wrangler secret put STRIPE_WEBHOOK_SECRET  --env staging
 ```
 
+The first command can run now (it replaces the older `STRIPE_SECRET_KEY` with `bolagio-staging-booking`;
+see §0 for why that is inert). The publishable key and webhook secret follow once the endpoint exists.
+
 `STRIPE_MODE=test` belongs in `wrangler.jsonc` under `env.staging.vars` (a reviewed commit, not a
 dashboard edit), followed by a staging deploy. Do not put any Stripe value in `wrangler.jsonc` other than
 `STRIPE_MODE`.
@@ -105,7 +150,15 @@ or the n8n signature) returns verdict codes only:
 - `secretKey.kind`: `restricted` / `standard` (standard is flagged: use a restricted key)
 - `auth`: `ok` (Stripe answered 404 for a non-existent PaymentIntent — the key authenticates and may read
   PaymentIntents), `invalid_key` (401), `missing_permission` (403)
-- presence and mode agreement of the publishable key, the webhook secret and `STRIPE_MODE`
+- `scope.charges`, `scope.refunds`: `readable` expected (`denied` = the Charges and Refunds permission is
+  missing)
+- `scope.unrelated`: `denied` expected — a GET on Customers. `readable` on a restricted key means it holds
+  more than this page specifies. One sample resource, not a proof that every other permission is None;
+  the dashboard remains the record of the full list.
+- presence and mode agreement of the publishable key, the webhook secret and `STRIPE_MODE` (these report
+  as missing until §4–§5 are done; that is expected while only the secret key has been replaced)
+
+Every probe is a GET of a non-existent id: nothing is created, captured, refunded or changed.
 
 `scripts/check-staging-payment-credentials.sh` deploys and calls it with a one-time token and deletes the
 token afterwards; it prints the JSON report, which contains no secret.

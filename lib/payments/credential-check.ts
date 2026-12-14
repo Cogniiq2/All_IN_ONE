@@ -71,6 +71,7 @@ export interface PayPalCredentialReport {
 }
 
 export type StripeKeyMode = 'test' | 'live' | 'unrecognised' | 'absent';
+export type StripeScopeProbe = 'readable' | 'denied' | 'unavailable' | 'timeout' | 'not_checked';
 
 export interface StripeCredentialReport {
   verdict: CheckVerdict;
@@ -78,6 +79,19 @@ export interface StripeCredentialReport {
   secretKey: { mode: StripeKeyMode; kind: 'standard' | 'restricted' | null };
   /** ok (authenticates, has PaymentIntents access) | invalid_key | missing_permission | unavailable | timeout | not_configured */
   auth: 'ok' | 'invalid_key' | 'missing_permission' | 'unavailable' | 'timeout' | 'not_configured';
+  /**
+   * What the key may READ, probed with GETs of non-existent ids (404 = may read,
+   * 403 = denied). Nothing is created or changed, so WRITE access cannot be
+   * proven here — it is proven by the first test-mode booking (stripe-configuration.md §7).
+   * `unrelated` samples one resource the integration never uses (Customers): a
+   * least-privilege key is denied it. One sample, not proof that every other
+   * resource is None.
+   */
+  scope: {
+    charges: StripeScopeProbe;
+    refunds: StripeScopeProbe;
+    unrelated: StripeScopeProbe;
+  };
   publishableKey: { mode: StripeKeyMode };
   webhookSecretPresent: boolean;
   modesAgree: boolean;
@@ -214,6 +228,19 @@ export function stripeKeyMode(key: string | undefined, kinds: readonly string[])
   return 'unrecognised';
 }
 
+/** GET of a non-existent object: 404 means the key may read that resource, 403 that it may not. */
+async function stripeReadProbe(secret: string, path: string): Promise<StripeScopeProbe> {
+  const probe = await timedFetch(`https://api.stripe.com/v1/${path}`, {
+    method: 'GET',
+    headers: { authorization: `Bearer ${secret}` },
+  });
+  if (probe === 'timeout') return 'timeout';
+  if (probe === 'network') return 'unavailable';
+  if (probe.status === 404) return 'readable';
+  if (probe.status === 403) return 'denied';
+  return 'unavailable';
+}
+
 export async function checkStripeCredentials(): Promise<StripeCredentialReport> {
   const secret = env('STRIPE_SECRET_KEY');
   const stripeMode = env('STRIPE_MODE') ?? null;
@@ -233,6 +260,7 @@ export async function checkStripeCredentials(): Promise<StripeCredentialReport> 
     stripeMode,
     secretKey: { mode: secretMode, kind },
     auth: 'not_configured',
+    scope: { charges: 'not_checked', refunds: 'not_checked', unrelated: 'not_checked' },
     publishableKey: { mode: publishableMode },
     webhookSecretPresent,
     modesAgree,
@@ -263,6 +291,20 @@ export async function checkStripeCredentials(): Promise<StripeCredentialReport> 
     else if (probe.status === 404) report.auth = 'ok';
     else report.auth = 'unavailable';
     if (report.auth !== 'ok') report.problems.push(`Stripe authentication: ${report.auth}`);
+
+    if (report.auth === 'ok') {
+      const [charges, refunds, unrelated] = await Promise.all([
+        stripeReadProbe(secret, 'charges/ch_bolagio_credential_probe'),
+        stripeReadProbe(secret, 'refunds/re_bolagio_credential_probe'),
+        stripeReadProbe(secret, 'customers/cus_bolagio_credential_probe'),
+      ]);
+      report.scope = { charges, refunds, unrelated };
+      if (charges !== 'readable') report.problems.push(`Stripe key cannot read Charges: ${charges}`);
+      if (refunds !== 'readable') report.problems.push(`Stripe key cannot read Refunds: ${refunds}`);
+      if (unrelated === 'readable' && kind === 'restricted') {
+        report.problems.push('Stripe restricted key can read Customers; the integration needs no access beyond PaymentIntents, Charges and Refunds');
+      }
+    }
   }
 
   report.verdict = report.problems.length === 0 ? 'pass' : secretMode === 'absent' ? 'not_configured' : 'fail';
