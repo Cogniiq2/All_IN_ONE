@@ -1,13 +1,13 @@
 # Galerie 26 — Werktexte zur redaktionellen Freigabe
 
-Stand: 14. Dezember 2026 · Revision 2 · intern
+Stand: 14. Dezember 2026 · Revision 2 · freigegeben · intern
 
 Dieses Dokument enthält alle Texte der 15 Werkseiten so, wie sie auf Staging erscheinen. Quelle der Wahrheit ist der
 Katalog `lib/gallery/data/artworks.json`; dieses Dokument ist daraus erzeugt. Änderungswünsche bitte hier oder direkt
 als Kommentar zur jeweiligen Seite — eingepflegt wird im Katalog.
 
-**Status aller Texte: Entwurf (`editorial.status = "draft"`).** Auf Staging sichtbar, in Produktion ausgeblendet, bis
-die Freigabe im Katalog eingetragen ist (siehe `docs/galerie-26/narratives/README.md`).
+**Status aller Texte: freigegeben** (`editorial.status = "approved"`, `approvedAt = 2026-12-14T09:29:00Z`), von den
+Eigentümern am 14. Dezember 2026. Sichtbar auf Staging und, nach dem Produktions-Deploy, auf bolagio-residences.de.
 
 **Kennzeichnung auf der Seite:** „Eine kuratorische Lesart der Galerie 26“ / „A curatorial reading by Galerie 26“.
 

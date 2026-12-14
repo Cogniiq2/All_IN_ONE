@@ -53,6 +53,8 @@ Freigabe eines Werks (oder aller): im Katalog setzen
 "editorial": { "voice": "galerie-26", "status": "approved", "approvedAt": "2026-12-20T10:00:00Z", ... }
 ```
 
+**Stand 14. Dezember 2026: alle 15 Werke freigegeben** (`approvedAt: "2026-12-14T09:29:00.000Z"`).
+
 Das Schema verlangt `approvedAt` bei `approved` und verbietet es bei `draft`. Danach `npm test`, Commit, Push
 (Staging aktualisiert sich), und der Produktions-Deploy des freigegebenen Commits wie in der Release-Anleitung.
 

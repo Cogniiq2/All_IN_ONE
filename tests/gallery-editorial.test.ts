@@ -108,8 +108,18 @@ describe('the fifteen curatorial texts', () => {
 });
 
 describe('release gate', () => {
-  const draft = byId('g26-001');
-  const approved: Artwork = { ...draft, editorial: { ...draft.editorial!, status: 'approved', approvedAt: '2026-12-20T10:00:00.000Z' } };
+  // The catalogue carries the approved texts; the gate is exercised on a draft copy of the same record.
+  const approved = byId('g26-001');
+  const draft: Artwork = { ...approved, editorial: { ...approved.editorial!, status: 'draft', approvedAt: null } };
+
+  it('releases all fifteen texts: approved by the owners on 14 Dec 2026', () => {
+    for (const id of EXHIBITED) {
+      const e = byId(id).editorial!;
+      expect(e.status, id).toBe('approved');
+      expect(e.approvedAt, id).toBe('2026-12-14T09:29:00.000Z');
+      expect(curatorialTextsVisible(byId(id), 'production'), id).toBe(true);
+    }
+  });
 
   it('withholds draft texts in production and shows them everywhere else', () => {
     expect(curatorialTextsVisible(draft, 'production')).toBe(false);

@@ -1,8 +1,9 @@
 # Galerie 26 — Werktexte, Revision 2 (14. Dezember 2026)
 
 Redaktionelle Überarbeitung aller 30 Texte vor der Freigabe. Bilder, Titel, IDs, URLs, QR-Codes, Preise, Verfügbarkeit
-und Etiketten sind unverändert. Alle Texte sind weiterhin `status: "draft"`: auf Staging sichtbar, in Produktion
-ausgeblendet. Die vollständigen Texte stehen in `review.md`.
+und Etiketten sind unverändert. Am 14. Dezember 2026 von den Eigentümern freigegeben:
+alle 15 Datensätze `status: "approved"`, `approvedAt: "2026-12-14T09:29:00.000Z"`. Die vollständigen Texte stehen in
+`review.md`.
 
 ## Was sich grundsätzlich geändert hat
 
