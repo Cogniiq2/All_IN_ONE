@@ -66,3 +66,4 @@ Reference amounts are computed from the tariff observed through the read-only st
 | D-20 | Production activation (direct booking, a payment provider, a policy, membership) | open |
 | D-22 | Staging Beds24 write rehearsal: residence, dates, party, test window (the 19–21 Jan 2027 plan for Schulstraße II is historical and must be reconfirmed) | open |
 | D-23 | Moving guest emails from SMTP to the existing Microsoft Graph credential in n8n | proposed |
+| D-24 | Which Stripe account takes BoLaGio payments. Proposal: an account in BoLaGio GmbH's own name, separate from any other business's (e.g. the gallery's); the existing staging `STRIPE_SECRET_KEY` is used only if it belongs to that account and is test-mode (`stripe-configuration.md` §1, §6) | open |

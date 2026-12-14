@@ -158,6 +158,9 @@ export function mapOrder(order: PayPalOrder): ProviderOrder {
     // order status is a fact about the checkout.
     state: capture ? stateFromCaptureStatus(capture.status) : stateFromOrderStatus(order.status),
     approveUrl: (order.links ?? []).find((l) => l.rel === 'approve' || l.rel === 'payer-action')?.href,
+    // What the ORDER is for — read before capture to confirm PayPal holds
+    // exactly the amount this booking's attempt was opened for.
+    amount: amountOf(order.purchase_units?.[0]?.amount),
     captureId: capture?.id ? String(capture.id) : undefined,
     captured,
     reference: capture?.custom_id ?? referenceOf(order.purchase_units),

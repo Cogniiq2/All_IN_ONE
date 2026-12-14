@@ -54,6 +54,12 @@ export const OPS_CODES = {
    * re-book or refund. Guest has paid.
    */
   BEDS24_HOLD_LOST_BEFORE_CONFIRM: 1,
+  /**
+   * Authorised, NOT captured: the pre-capture read found the Beds24 hold
+   * cancelled or moved. Nothing was charged; the authorisation was withdrawn
+   * where the provider allows it (Stripe). A person checks the nights.
+   */
+  BEDS24_HOLD_LOST_BEFORE_CAPTURE: 2,
   /** Beds24 is unreachable or erroring. Not a booking-specific fault. */
   BEDS24_UNAVAILABLE: 3,
   /** A Beds24 booking exists that no BoLaGio intent claims. */

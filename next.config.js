@@ -15,6 +15,18 @@ const nextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
+  experimental: {
+    // Left as a runtime import for the OpenNext bundler, which resolves it
+    // with the `workerd` export condition — Stripe's Worker build (fetch +
+    // Web Crypto). Bundled by webpack instead, the Node build is chosen and
+    // pulls in node:http / child_process, which a Worker does not have.
+    serverComponentsExternalPackages: ['stripe'],
+    // File tracing follows the Node resolution and would copy only Stripe's
+    // Node build; the Worker build must be present for the bundler to pick.
+    outputFileTracingIncludes: {
+      '/**': ['./node_modules/stripe/esm/**/*', './node_modules/stripe/package.json'],
+    },
+  },
   async redirects() {
     return [
       // NOTE: the former /admin redirect is gone. It pointed at a compiled

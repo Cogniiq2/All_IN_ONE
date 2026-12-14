@@ -3,7 +3,7 @@ import 'server-only';
 /**
  * Which payment adapter answers.
  *
- * One provider today. The seam exists because the second one always arrives,
+ * PayPal always; Stripe when fully configured. The seam exists because the second one always arrives,
  * and because keeping `paypal` out of the service layer costs nothing now and
  * a great deal later.
  *
@@ -13,6 +13,8 @@ import 'server-only';
  */
 
 import { paypalAdapter } from '@/lib/payments/paypal/provider';
+import { stripeAdapter } from '@/lib/payments/stripe/provider';
+import { stripeConfig } from '@/lib/booking/config';
 import type { PaymentProviderAdapter } from '@/lib/payments/provider';
 import type { PaymentProvider } from '@/lib/booking/types';
 import { PaymentProviderError } from '@/lib/payments/provider';
@@ -23,7 +25,11 @@ import { PaymentProviderError } from '@/lib/payments/provider';
  * else; an unknown or disabled name is refused, never mapped to a default.
  */
 export function enabledPaymentProviders(): readonly PaymentProvider[] {
-  return ['paypal'];
+  // Stripe is offered only when its WHOLE configuration is present and
+  // self-consistent (mode, secret, publishable key, webhook secret, prefixes
+  // agreeing with the mode, never live outside production). Half a Stripe
+  // configuration is no Stripe at all.
+  return stripeConfig().problem === null ? ['paypal', 'stripe'] : ['paypal'];
 }
 
 export function isEnabledPaymentProvider(value: unknown): value is PaymentProvider {
@@ -32,9 +38,13 @@ export function isEnabledPaymentProvider(value: unknown): value is PaymentProvid
 
 export function paymentAdapter(provider: PaymentProvider = 'paypal'): PaymentProviderAdapter {
   if (provider === 'paypal') return paypalAdapter;
-  // Stripe is a planned second implementation of `PaymentProviderAdapter`.
-  // Until it exists, asking for it is a configuration error, not a silent
-  // fallback to PayPal — a guest who chose a card must not be handed a
+  // Returned even when Stripe is not (or no longer) configured: an EXISTING
+  // Stripe booking must still be readable, refundable and reconcilable, and
+  // every call through the client fails closed with `not_configured` when
+  // the configuration is incomplete. NEW orders are gated by
+  // `enabledPaymentProviders()`, never by this function.
+  if (provider === 'stripe') return stripeAdapter;
+  // Never a silent fallback: a guest who chose a card must not be handed a
   // PayPal page.
   throw new PaymentProviderError('not_configured', `payment provider "${provider}" is not implemented`);
 }

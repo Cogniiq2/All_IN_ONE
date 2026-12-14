@@ -10,6 +10,8 @@ booking engine, payment ledger, guest database or admin system.
 | [decisions.md](decisions.md) | Owner decision register (infrastructure, commercial, legal/tax, payments, membership, real-system actions) |
 | [adr-001-payments.md](adr-001-payments.md) | Stripe PaymentIntents with manual capture + PayPal, provider-neutral attempts and webhooks |
 | [adr-002-commercial-pricing.md](adr-002-commercial-pricing.md) | Versioned server-side commercial policy over the Beds24 offer (public / member advantage) |
+| [stripe-configuration.md](stripe-configuration.md) | Owner steps for Stripe test mode on staging: account, variables, restricted key, webhook, verification |
+| [migration-16-readiness.md](migration-16-readiness.md) | Gate for migration #16: backup, isolated rehearsal, live audit, apply procedure |
 
 ## Milestones
 
@@ -18,7 +20,7 @@ booking engine, payment ledger, guest database or admin system.
 | M0 | Audit, capability matrix, decision register, ADRs | done (this folder) |
 | M1 | Commercial policy engine, quote integration, admin *Direct rates* screen | done on the branch; inactive everywhere |
 | M2 | Four-stage booking journey | planned |
-| M3 | Stripe + PayPal, provider-neutral payments, webhooks, refunds | M3.1 provider-neutral core done on the branch (migration #16 not applied); M3.2 Stripe adapter + webhook, M3.3 guest payment step next |
+| M3 | Stripe + PayPal, provider-neutral payments, webhooks, refunds | M3.1 provider-neutral core and M3.2 Stripe adapter, webhook and pre-capture revalidation done on the branch (simulator-verified only; migration #16 not applied; Stripe not configured anywhere); M3.3 guest payment step next |
 | M4 | Guest portal, Microsoft Graph email through n8n, bilingual templates | planned |
 | M5 | BoLaGio Residence Privileges (stay-qualified membership) | planned |
 | M6 | Administration, finance, analytics, permissions | planned |

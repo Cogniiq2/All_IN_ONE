@@ -201,6 +201,68 @@ export function paypalPublicClientId(): string | undefined {
   return paypalConfig().clientId;
 }
 
+/* ── Stripe ────────────────────────────────────────────────────────────── */
+
+export type StripeMode = 'test' | 'live';
+
+/**
+ * Test or live, from STRIPE_MODE — and the keys must AGREE with it.
+ *
+ * Same rule as PayPal: no default and no inference. Stripe keys carry their
+ * mode in a documented prefix (sk_/rk_/pk_ + test_/live_), so a key that
+ * contradicts STRIPE_MODE is refused as well — a test-mode deployment
+ * holding a live key is exactly the mistake this prevents. A refused
+ * configuration means Stripe is not offered at all.
+ */
+export function stripeMode(): StripeMode | null {
+  const raw = env('STRIPE_MODE');
+  return raw === 'test' || raw === 'live' ? raw : null;
+}
+
+function keyMode(key: string | undefined, kinds: readonly string[]): StripeMode | null {
+  if (!key) return null;
+  for (const kind of kinds) {
+    if (key.startsWith(`${kind}_test_`)) return 'test';
+    if (key.startsWith(`${kind}_live_`)) return 'live';
+  }
+  return null;
+}
+
+export interface StripeConfig {
+  mode: StripeMode | null;
+  secretKey: string | undefined;
+  publishableKey: string | undefined;
+  webhookSecret: string | undefined;
+  /** Local simulator only: APP_ENV=local AND test mode. Never otherwise. */
+  simulatorUrl: string | undefined;
+  /** Null when usable; otherwise the first reason it is not. Never a secret. */
+  problem: string | null;
+}
+
+export function stripeConfig(): StripeConfig {
+  const mode = stripeMode();
+  const secretKey = env('STRIPE_SECRET_KEY');
+  const publishableKey = env('STRIPE_PUBLISHABLE_KEY');
+  const webhookSecret = env('STRIPE_WEBHOOK_SECRET');
+  const sim = env('STRIPE_SIMULATOR_URL');
+  const simulatorUrl = sim && providerOverridesPermitted() && mode === 'test' ? sim : undefined;
+  let problem: string | null = null;
+  if (!mode) problem = 'STRIPE_MODE is not exactly "test" or "live"';
+  else if (!secretKey) problem = 'STRIPE_SECRET_KEY is missing';
+  else if (keyMode(secretKey, ['rk', 'sk']) !== mode) problem = 'STRIPE_SECRET_KEY does not match STRIPE_MODE';
+  else if (!publishableKey) problem = 'STRIPE_PUBLISHABLE_KEY is missing';
+  else if (keyMode(publishableKey, ['pk']) !== mode) problem = 'STRIPE_PUBLISHABLE_KEY does not match STRIPE_MODE';
+  else if (!webhookSecret?.startsWith('whsec_')) problem = 'STRIPE_WEBHOOK_SECRET is missing';
+  else if (mode === 'live' && appEnvironment() !== 'production') problem = 'STRIPE_MODE=live outside production';
+  return { mode, secretKey, publishableKey, webhookSecret, simulatorUrl, problem };
+}
+
+/** The publishable key the BROWSER is given — public by design; only when the config is usable. */
+export function stripePublishableKey(): string | undefined {
+  const c = stripeConfig();
+  return c.problem ? undefined : c.publishableKey;
+}
+
 /* ── n8n ───────────────────────────────────────────────────────────────── */
 
 /**
@@ -449,7 +511,7 @@ export function paymentReturnOrigin(): string {
  * deployment may shorten them, so the simulator's "never answers" case does
  * not cost twelve seconds per test; nowhere else is the value read.
  */
-export function providerTimeoutMs(provider: 'beds24' | 'paypal'): number {
+export function providerTimeoutMs(provider: 'beds24' | 'paypal' | 'stripe'): number {
   const fixed = provider === 'beds24' ? 10_000 : 12_000;
   if (!providerOverridesPermitted()) return fixed;
   const override = intEnv('PROVIDER_TIMEOUT_MS', fixed, 200, 60_000);

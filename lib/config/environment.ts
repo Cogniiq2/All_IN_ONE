@@ -129,10 +129,33 @@ export function validateEnvironment(source: EnvironmentSource = process.env): En
     );
   }
 
+  const stripeMode = read(source, 'STRIPE_MODE');
+  if (stripeMode !== undefined && stripeMode !== 'test' && stripeMode !== 'live') {
+    warn('STRIPE_MODE_INVALID', 'STRIPE_MODE is set but is not exactly test or live. Stripe is not offered.');
+  }
+  if (stripeMode === 'live' && environment !== 'production') {
+    refuse('LIVE_STRIPE_OUTSIDE_PRODUCTION', `STRIPE_MODE=live on APP_ENV=${environment}. Real money must not move from a ${environment} deployment; live Stripe keys belong to production only.`);
+  }
+  const stripeSecret = read(source, 'STRIPE_SECRET_KEY');
+  if (stripeSecret && /^(sk|rk)_live_/.test(stripeSecret) && environment !== 'production') {
+    refuse('LIVE_STRIPE_KEY_OUTSIDE_PRODUCTION', `A live-mode STRIPE_SECRET_KEY is present on APP_ENV=${environment}. Remove it; staging uses test-mode keys.`);
+  }
+  if (environment === 'production' && stripeMode === 'test') {
+    (directBooking ? refuse : warn)(
+      'TEST_STRIPE_ON_PRODUCTION',
+      directBooking
+        ? 'DIRECT_BOOKING_ENABLED=true with STRIPE_MODE=test on production: card payments would be play money while real inventory is held. Refused.'
+        : 'STRIPE_MODE=test on production. Harmless while direct booking is off; must be live (with owner approval) before Stripe is offered there.'
+    );
+  }
+
   /* ── Simulators, mocks and overrides never reach a production-like deployment ── */
   const beds24Override = read(source, 'BEDS24_API_BASE_URL');
   if (beds24Override && beds24Override !== 'https://beds24.com/api/v2' && environment !== 'local') {
     refuse('PROVIDER_OVERRIDE_OUTSIDE_LOCAL', `BEDS24_API_BASE_URL points somewhere other than Beds24 on APP_ENV=${environment}. Provider URLs may only be overridden on a local deployment (simulators); the override is ignored here and the configuration is refused.`);
+  }
+  if (read(source, 'STRIPE_SIMULATOR_URL') && environment !== 'local') {
+    refuse('PROVIDER_OVERRIDE_OUTSIDE_LOCAL', `STRIPE_SIMULATOR_URL is set on APP_ENV=${environment}. The payment simulator exists for local runs only; the value is ignored here and the configuration is refused.`);
   }
   if (read(source, 'PAYPAL_SIMULATOR_URL') && environment !== 'local') {
     refuse('PROVIDER_OVERRIDE_OUTSIDE_LOCAL', `PAYPAL_SIMULATOR_URL is set on APP_ENV=${environment}. The payment simulator exists for local runs only; the value is ignored here and the configuration is refused.`);

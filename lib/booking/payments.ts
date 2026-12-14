@@ -25,7 +25,8 @@ import 'server-only';
 import { recordCapture, recordRefundOutcome, transitionIntent, type CaptureOutcome } from '@/lib/booking/commands';
 
 import { requireDirectBooking, BookingError, requireIntent } from '@/lib/booking/service';
-import { finalizeBooking } from '@/lib/booking/finalization';
+import { finalizeBooking, holdLostReason } from '@/lib/booking/finalization';
+import { bookingProvider } from '@/lib/integrations/beds24';
 import type { BookingLogger } from '@/lib/booking/logger';
 import type { IntentRecord } from '@/lib/booking/repository';
 import { isHoldExpired, isQuoteExpired } from '@/lib/booking/state-machine';
@@ -52,6 +53,7 @@ import {
   type PaymentAttempt,
 } from '@/lib/booking/payment-attempts';
 import { queueReconciliation } from '@/lib/booking/commands';
+import { OPS_CODES } from '@/lib/booking/errors';
 import { paymentReturnOrigin } from '@/lib/booking/config';
 
 /* ── Order creation ────────────────────────────────────────────────────── */
@@ -252,7 +254,11 @@ export async function createPaymentOrder(
     intent.id,
     {
       expected: intent.status,
-      to: 'payment_session_created',
+      // A replacement order (the guest switched method after authorising)
+      // leaves the booking where it is: `awaiting_payment` is still true, and
+      // `awaiting_payment → payment_session_created` is deliberately not an
+      // edge. Only the payment fields change.
+      to: intent.status === 'awaiting_payment' ? 'awaiting_payment' : 'payment_session_created',
       reason: 'order_created',
       patch: {
         paymentProvider: provider,
@@ -495,6 +501,12 @@ export async function capturePaymentOrder(
 
   const provider = intent.paymentProvider;
   const adapter = paymentAdapter(provider);
+
+  // Revalidate on the server, against both authorities, BEFORE money moves.
+  // The browser's "approved" is a hint; this is the check.
+  const settled = await revalidateBeforeCapture(intent, attempt, logger);
+  if (settled) return settled;
+
   const key = operationKey.paymentCapture(provider, intent.paymentOrderId);
 
   let captured: ProviderOrder;
@@ -599,6 +611,107 @@ export async function capturePaymentOrder(
 
   const after = await requireIntent(reference);
   return { status: after.status, paymentStatus: after.paymentStatus };
+}
+
+/**
+ * The server-side revalidation between authorisation and capture.
+ *
+ *   1. PAYMENT — read the order from the provider. It must be authorised
+ *      (`approved`) for EXACTLY the attempt's amount and currency. An order
+ *      that is already paid is applied, not captured again; one whose state
+ *      is in motion or unknown is left to reconciliation; anything else was
+ *      never authorised and nothing is written.
+ *   2. INVENTORY — read the Beds24 hold. A hold we cannot read is not
+ *      captured against (the guest retries; the authorisation stands). A hold
+ *      that is gone or moved is never captured against: the authorisation is
+ *      withdrawn where the provider allows it and a person is told.
+ *
+ * Returns a result only when the payment turned out to be settled already;
+ * null means "capture may proceed". Adds NO state and NO transition: every
+ * refusal here leaves the intent exactly as it was.
+ */
+async function revalidateBeforeCapture(
+  intent: IntentRecord,
+  attempt: PaymentAttempt,
+  logger: BookingLogger
+): Promise<{ status: string; paymentStatus: string } | null> {
+  const reference = intent.reference;
+  const provider = intent.paymentProvider!;
+  const orderId = intent.paymentOrderId!;
+
+  /* ── 1. Payment ─────────────────────────────────────────────────────── */
+
+  let order: ProviderOrder;
+  try {
+    order = await paymentAdapter(provider).getOrder(orderId);
+  } catch (cause) {
+    if (cause instanceof PaymentProviderError && cause.code === 'not_found') throw new BookingError('invalid_input');
+    logger.warn('payment.capture', { reference, orderId, outcome: 'precheck_order_unread' });
+    throw new BookingError('provider_unavailable');
+  }
+
+  if (order.state === 'paid') {
+    if (!order.captureId || !order.captured) throw new BookingError('pending_verification');
+    // Captured already (a webhook, a second tab). Apply it; never capture twice.
+    await applyCapture(
+      { reference, provider, orderId, captureId: order.captureId, amountCents: order.captured.amountCents, currency: order.captured.currency },
+      logger
+    );
+    const after = await requireIntent(reference);
+    return { status: after.status, paymentStatus: after.paymentStatus };
+  }
+  if (order.state === 'capture_pending' || order.state === 'unknown') throw new BookingError('pending_verification');
+  if (order.state !== 'approved') {
+    logger.warn('payment.capture', { reference, orderId, outcome: 'precheck_not_authorised', actual: order.state });
+    throw new BookingError('invalid_input');
+  }
+  if (
+    !order.amount ||
+    order.amount.amountCents !== attempt.amountCents ||
+    order.amount.currency.toUpperCase() !== attempt.currency.toUpperCase()
+  ) {
+    // The provider holds this order for something other than what this
+    // booking's attempt was opened for. Never captured.
+    logger.error('payment.capture', undefined, { reference, orderId, outcome: 'precheck_amount_mismatch', errorCode: 'PAYMENT_AMOUNT_MISMATCH' });
+    await withdrawOrder(intent, provider, orderId, logger).catch(() => undefined);
+    await queueReconciliation(intent.id, 'PAYMENT_AMOUNT_MISMATCH', OPS_CODES.PAYMENT_AMOUNT_MISMATCH, { orderId, attemptId: attempt.id, stage: 'before_capture' });
+    throw new BookingError('payment_handoff_failed');
+  }
+
+  /* ── 2. Inventory ───────────────────────────────────────────────────── */
+
+  if (!intent.beds24BookingId) {
+    logger.error('payment.capture', undefined, { reference, orderId, outcome: 'precheck_no_hold', errorCode: 'BOOKING_MISSING_EXTERNAL_HOLD' });
+    throw new BookingError('unexpected');
+  }
+  let current: Awaited<ReturnType<ReturnType<typeof bookingProvider>['getBooking']>> | null = null;
+  try {
+    current = await bookingProvider().getBooking(intent.beds24BookingId);
+  } catch {
+    current = null;
+  }
+  if (!current) {
+    logger.warn('payment.capture', { reference, orderId, outcome: 'precheck_hold_unread' });
+    throw new BookingError('provider_unavailable');
+  }
+  const lost = holdLostReason(current, intent);
+  if (lost) {
+    logger.error('payment.capture', undefined, {
+      reference,
+      orderId,
+      providerBookingId: intent.beds24BookingId,
+      outcome: 'precheck_hold_lost',
+      errorCode: 'BEDS24_HOLD_LOST_BEFORE_CAPTURE',
+    });
+    await withdrawOrder(intent, provider, orderId, logger).catch(() => undefined);
+    await queueReconciliation(intent.id, 'BEDS24_HOLD_LOST_BEFORE_CAPTURE', OPS_CODES.BEDS24_HOLD_LOST_BEFORE_CAPTURE, {
+      beds24BookingId: intent.beds24BookingId,
+      orderId,
+      reason: lost,
+    });
+    throw new BookingError('availability_conflict');
+  }
+  return null;
 }
 
 function isPaidSideStatus(status: IntentRecord['status']): boolean {

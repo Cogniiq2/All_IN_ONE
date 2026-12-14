@@ -1,4 +1,4 @@
-# Provider simulation — the PayPal and Beds24 simulators and what they prove
+# Provider simulation — the PayPal, Stripe and Beds24 simulators and what they prove
 
 This document describes the test infrastructure that runs the real booking
 code against two simulated providers. Everything stated here is taken from
@@ -361,6 +361,37 @@ Modes the tests use: `hold` — `reference_absent`, `mismatch`, `timeout`,
 **not covered**.
 
 ---
+
+## 4a. The Stripe simulator (`tests/simulators/stripe-sim.mjs`)
+
+Speaks the subset of Stripe's REST API the adapter uses — form-encoded bodies, `Idempotency-Key`,
+`expand[]`, Stripe's `{ error: { type, code, decline_code } }` envelope — so the **official SDK**
+(`stripe`, fetch HTTP client) runs unmodified against it. Webhooks are signed the way Stripe signs them
+(`Stripe-Signature: t=…,v1=HMAC-SHA256(secret, "t.rawBody")`) and are verified by the SDK's own
+`constructEventAsync`. Honoured only on `APP_ENV=local` in test mode (`STRIPE_SIMULATOR_URL`).
+
+| Endpoint | Behaviour |
+|---|---|
+| `POST /v1/payment_intents` | requires `capture_method=manual`; returns `requires_payment_method` + client secret; idempotent per key |
+| `GET /v1/payment_intents/:id` | `expand[]=latest_charge.refunds` honoured |
+| `POST /v1/payment_intents/:id/capture` | only from `requires_capture`, else `payment_intent_unexpected_state` |
+| `POST /v1/payment_intents/:id/cancel` | refused once succeeded or cancelled |
+| `POST /v1/refunds` | against the Charge; over-refund refused |
+
+Control: `/__sim/reset`, `/__sim/config`, `/__sim/mode { op, mode }` (op ∈ create, retrieve, capture,
+cancel, refund; mode ∈ success, timeout, server_error, unauthorized, permission, rate_limited, not_found,
+response_lost, decline, wrong_amount, pending), `/__sim/confirm { paymentIntentId, outcome }` (what
+Stripe.js `confirmPayment` does in the browser), `/__sim/webhook { type, …, tamper, staleSeconds, livemode,
+count }`, `/__sim/state`, `/__sim/calls`.
+
+Cases: `tests/integration/stripe-cases.test.ts` — the full authorise → revalidate → capture → finalise
+sequence; capture refused before authorisation; decline; hold lost before capture (authorisation
+cancelled, nothing charged); hold unreadable (nothing written, retryable); capture response lost (never
+repeated, reconciled from Stripe); wrong captured amount; card → PayPal switch; duplicate, forged, replayed
+and live-mode webhooks; foreign events not stored; dispute escalation.
+
+**Not proven by the simulator:** Stripe's real API and error texts, 3-D Secure, real decline codes, wallet
+payments, dashboard webhook delivery and retry schedule, restricted-key permission names.
 
 ## 5. PayPal 17-case matrix
 

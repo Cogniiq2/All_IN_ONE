@@ -31,11 +31,28 @@ PaymentIntents map one-to-one onto the existing provider interface.
 
 ## Decision
 
-1. **Manual capture for every Stripe payment.** The guest confirms in the Payment Element (or Apple Pay /
-   Google Pay in the Express Checkout Element); Stripe authorises; the intent stops in `requires_capture`. Our
-   server then verifies amount, currency, reference metadata, environment and the lease, and captures. If the
-   lease is gone, the server **cancels** the intent — the SDK documents that cancelling in `requires_capture`
-   releases the authorised amount. Money never moves for nights we no longer hold.
+1. **Manual capture for every Stripe payment, in this order and no other:**
+
+   | # | Step | Who | Enforced by |
+   |---|---|---|---|
+   | 1 | Authoritative quote | server, from Beds24 | `lib/booking/service.ts` |
+   | 2 | Verified Beds24 inventory hold | server | hold saga + read-back |
+   | 3 | **Authorisation** (not a charge) | guest, in Stripe's UI | `capture_method: 'manual'` — Stripe.js can confirm, it cannot capture |
+   | 4 | Revalidation of payment **and** inventory | server | `revalidateBeforeCapture` (`lib/booking/payments.ts`): the PaymentIntent is read from Stripe and must be `requires_capture` for exactly the attempt's amount and currency; the Beds24 hold is re-read and must still cover these nights in this room |
+   | 5 | Controlled capture | server, once | `capturePaymentOrder`, idempotency key per PaymentIntent, ledgered by `trackedCall` |
+   | 6 | Verified Beds24 finalisation | server | `finalizeBooking` re-reads the hold before confirming, then reads the confirmation back |
+   | 7 | Guest confirmation | server → guest | shown only when the booking is `confirmed` |
+
+   An earlier status report described Stripe as "charged after the booking is confirmed". That wording was
+   wrong; the table above is the design and the code. Money is captured at step 5, **before** the Beds24
+   reservation is finalised at step 6 — and step 6 failing never releases the paid nights and never refunds
+   automatically (`paid_unfinalized` / `finalization_failed` → reconciliation, then a person).
+
+   If step 4 finds the hold gone or moved, nothing is captured: the PaymentIntent is **cancelled** (which
+   releases the authorisation) and the booking is escalated (`BEDS24_HOLD_LOST_BEFORE_CAPTURE`). If either
+   authority cannot be read, nothing is captured and nothing is written — the guest may retry while the
+   authorisation stands. If the capture's outcome is lost, the payment state becomes `unknown`, a second press
+   is refused, and reconciliation reads the PaymentIntent before anything else happens.
 2. **One payable attempt per booking, enforced in PostgreSQL.** A new `bolagio_payment_attempts` table records
    each attempt (provider, provider object id, amount, currency, state). A partial unique index allows at most
    one *open* attempt per booking. Switching method closes the previous attempt first (Stripe: cancel the
@@ -44,13 +61,19 @@ PaymentIntents map one-to-one onto the existing provider interface.
    database lets exactly one be captured.
 3. **Payment methods: cards only** (Visa, Mastercard, eligible debit cards, American Express if enabled in the
    account), with Apple Pay and Google Pay as card wallets. The intent is created with
-   `payment_method_types: ['card']` rather than automatic payment methods, so SEPA debit, buy-now-pay-later and
+   `allowed_payment_method_types: ['card']` (the pinned API version `2026-11-18.endive` uses this name for
+   what older versions called `payment_method_types`) rather than automatic payment methods, so SEPA debit, buy-now-pay-later and
    other delayed-settlement methods cannot appear by accident. Link is off until decided (D-17).
 4. **Webhook ingress `/api/webhooks/stripe`** on the Worker, verified with the SDK's
    `webhooks.constructEventAsync(rawBody, signature, secret, …, Stripe.createSubtleCryptoProvider())` over the
    raw body, stored in the existing `bolagio_payment_events` inbox (`provider` extended to `stripe`), processed
    by the existing drain. Events used: `payment_intent.amount_capturable_updated`, `.succeeded`,
-   `.payment_failed`, `.canceled`, `charge.refunded`, `charge.refund.updated`, `charge.dispute.*`.
+   `.processing`, `.payment_failed`, `.canceled`, `refund.created`, `refund.updated`, `refund.failed`,
+   `charge.dispute.created`, `.funds_withdrawn`, `.funds_reinstated`, `.closed`. (Corrected from
+   `charge.refunded` / `charge.refund.updated`: the refund object's own events carry the refund id and
+   status the finance view reads; a refund counts only when `succeeded`.) Events that are not BoLaGio's —
+   a PaymentIntent without our reference and environment in its metadata, a refund or dispute on a
+   PaymentIntent that is not one of our attempts — are verified, acknowledged and **not stored**.
 5. **Library.** `stripe` (server, its `worker` export, `Stripe.createFetchHttpClient()`); `@stripe/stripe-js`
    loaded only on the payment step. Neither is loaded on any other page.
 6. **PayPal stays**, completed and validated against the real sandbox. The guest sees two choices: *Card,
@@ -93,10 +116,28 @@ What exists now, and what each rule is enforced by:
 | Operation keys: `<provider>:create_order:<attempt id>`, `<provider>:capture|cancel:<order id>`, `<provider>:refund:<capture id>`; PayPal capture/refund keys unchanged | `lib/ops/external-operations.ts` |
 | Finance: payment source by provider (`paypal` / `stripe` / `other`); Stripe refunds count only once `succeeded`; `charge.dispute.funds_withdrawn` is a reversal | `lib/finance/ingestion-rules.ts`, `bolagio_finance_refund_events` |
 
-Not yet: the Stripe adapter, `/api/webhooks/stripe`, Stripe configuration and the guest payment step
-(M3.2, M3.3). `enabledPaymentProviders()` returns `['paypal']` until then. Migration #16 is not applied
-on any environment; it must be applied before this code is deployed to staging
-(`docs/supabase-migration-runbook.md`).
+## Implementation — M3.2 Stripe adapter and ingress (done on the branch)
+
+| Rule | Where |
+|---|---|
+| Official SDK (`stripe@23.2.0`, pinned exactly), its Worker build (`workerd` condition), fetch HTTP client, no SDK retries (the operation ledger owns retries), pinned API version | `lib/payments/stripe/client.ts`; `next.config.js` keeps `stripe` external so the Cloudflare bundle resolves the Worker build |
+| Answered vs unanswered: 4xx → `PaymentProviderError`; timeout, connection loss, 5xx → uncertain (`outcome_unknown`) | `stripeCall` / `translate` |
+| Manual capture, card only, metadata = reference, attempt id, quote hash, environment; idempotency key per attempt / order | `lib/payments/stripe/provider.ts` |
+| Server-side revalidation of payment and Beds24 hold before every capture (PayPal and Stripe alike) | `revalidateBeforeCapture` |
+| Signature verified by `constructEventAsync` over the raw body, 300 s tolerance; `livemode` must match `STRIPE_MODE` | `stripeAdapter.verifyWebhook` |
+| Only BoLaGio events are stored; payloads are an allow-list (no names, emails, addresses, card details, client secrets) | `app/api/webhooks/stripe/route.ts`, `sanitizeStripeEvent` |
+| Stripe is offered only when its whole configuration is present and consistent; never live outside production; the simulator only on `APP_ENV=local` | `stripeConfig`, `enabledPaymentProviders`, `lib/config/environment.ts` |
+| A replacement order after an authorisation keeps the booking in `awaiting_payment` (no new edge) | `createPaymentOrder` |
+
+Verified: unit tests (`tests/stripe-adapter.test.ts`, `tests/payment-guards.test.ts`) and integration tests
+with the real SDK against `tests/simulators/stripe-sim.mjs` (`tests/integration/stripe-cases.test.ts`).
+**Not verified:** Stripe's real API, 3-D Secure, real declines, Apple Pay / Google Pay, dashboard webhook
+delivery — none of these has been exercised. Owner configuration: `stripe-configuration.md`.
+
+Not yet: the guest payment step (M3.3) and the "refuse a new authorisation with < ~3 minutes of hold left"
+rule from *Consequences*, which is a design statement and is **not implemented**. Migration #16 is not
+applied on any environment and must be before this code reaches staging
+(`migration-16-readiness.md`).
 
 ## Rejected
 

@@ -29,6 +29,8 @@ const h = vi.hoisted(() => ({
   captureResult: null as unknown,
   captureError: null as unknown,
   getOrderResult: null as unknown,
+  /** What Beds24 says about the hold when the capture path re-reads it. `null` = unreadable. */
+  hold: null as unknown,
   attempts: [] as Array<{ id: string; intentId: string; provider: 'paypal' | 'stripe'; providerObjectId: string | null; quoteHash: string; amountCents: number; currency: string; state: string; closeReason: string | null }>,
   ops: {} as Record<string, { outcome: string }>,
   log: [] as string[],
@@ -51,7 +53,19 @@ vi.mock('@/lib/booking/commands', () => ({
   queueReconciliation: async (_id: string, reason: string) => { h.jobs.push(reason); return 'job'; },
   recordCapture: async () => ({ outcome: 'applied', status: 'paid', paymentStatus: 'paid' }),
 }));
-vi.mock('@/lib/booking/finalization', () => ({ finalizeBooking: async () => ({ outcome: 'confirmed' }) }));
+vi.mock('@/lib/booking/finalization', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/booking/finalization')>('@/lib/booking/finalization');
+  return { holdLostReason: actual.holdLostReason, finalizeBooking: async () => ({ outcome: 'confirmed' }) };
+});
+vi.mock('@/lib/integrations/beds24', () => ({
+  bookingProvider: () => ({
+    getBooking: async () => {
+      h.adapterCalls.push('beds24:getBooking');
+      if (!h.hold) throw new Error('beds24 unreachable');
+      return h.hold;
+    },
+  }),
+}));
 vi.mock('@/lib/ops/external-operations', async () => {
   const actual = await vi.importActual<typeof import('@/lib/ops/external-operations')>('@/lib/ops/external-operations');
   return {
@@ -165,7 +179,8 @@ beforeEach(() => {
   h.adapterCalls.length = 0;
   h.captureError = null;
   h.captureResult = { orderId: 'ORDER-1', state: 'paid', captureId: 'CAP-1', captured: { amountCents: 42500, currency: 'EUR' } };
-  h.getOrderResult = { orderId: 'ORDER-1', state: 'approved' };
+  h.getOrderResult = { orderId: 'ORDER-1', state: 'approved', amount: { amountCents: 42500, currency: 'EUR' } };
+  h.hold = { id: '9001', status: 'request', checkIn: '2027-01-10', checkOut: '2027-01-12', externalRoomId: '731147' };
   // A complete production environment, so the launch gate is genuinely open.
   vi.stubEnv('APP_ENV', 'production');
   for (const [k, v] of Object.entries({
@@ -358,7 +373,82 @@ describe('capturePaymentOrder', () => {
     h.intent = intent({ paymentStatus: 'approved' });
     openAttemptFor(h.intent as IntentRecord);
     const result = await capturePaymentOrder('BLG-AAAAAA', logger);
-    expect(h.adapterCalls).toEqual(['captureOrder']);
+    // Revalidated against BOTH authorities first, then captured once.
+    expect(h.adapterCalls).toEqual(['getOrder', 'beds24:getBooking', 'captureOrder']);
     expect(result.paymentStatus).toBeDefined();
+  });
+
+  describe('server-side revalidation before capture', () => {
+    beforeEach(() => {
+      h.intent = intent({ paymentStatus: 'approved' });
+      openAttemptFor(h.intent as IntentRecord);
+    });
+
+    it('never captures an order the provider does not report as authorised', async () => {
+      for (const state of ['order_created', 'denied', 'cancelled']) {
+        h.adapterCalls.length = 0;
+        h.getOrderResult = { orderId: 'ORDER-1', state, amount: { amountCents: 42500, currency: 'EUR' } };
+        await expect(capturePaymentOrder('BLG-AAAAAA', logger), state).rejects.toMatchObject({ code: 'invalid_input' });
+        expect(h.adapterCalls, state).toEqual(['getOrder']);
+      }
+      expect(h.transitions).toEqual([]);
+    });
+
+    it('refuses, without writing, while the provider reports money in motion', async () => {
+      for (const state of ['capture_pending', 'unknown']) {
+        h.getOrderResult = { orderId: 'ORDER-1', state };
+        await expect(capturePaymentOrder('BLG-AAAAAA', logger), state).rejects.toMatchObject({ code: 'pending_verification' });
+      }
+      expect(h.adapterCalls).not.toContain('captureOrder');
+      expect(h.transitions).toEqual([]);
+    });
+
+    it('never captures an authorisation for a different amount or currency', async () => {
+      for (const amount of [{ amountCents: 42499, currency: 'EUR' }, { amountCents: 42500, currency: 'USD' }, undefined]) {
+        h.adapterCalls.length = 0;
+        h.getOrderResult = { orderId: 'ORDER-1', state: 'approved', amount };
+        await expect(capturePaymentOrder('BLG-AAAAAA', logger)).rejects.toMatchObject({ code: 'payment_handoff_failed' });
+        expect(h.adapterCalls).not.toContain('captureOrder');
+      }
+      expect(h.jobs).toContain('PAYMENT_AMOUNT_MISMATCH');
+    });
+
+    it('applies a capture that already happened instead of capturing again', async () => {
+      h.getOrderResult = { orderId: 'ORDER-1', state: 'paid', captureId: 'CAP-7', captured: { amountCents: 42500, currency: 'EUR' } };
+      await capturePaymentOrder('BLG-AAAAAA', logger);
+      expect(h.adapterCalls).toEqual(['getOrder']);
+    });
+
+    it('does not capture against a hold it cannot read — retryable, nothing written', async () => {
+      h.hold = null;
+      await expect(capturePaymentOrder('BLG-AAAAAA', logger)).rejects.toMatchObject({ code: 'provider_unavailable' });
+      expect(h.adapterCalls).toEqual(['getOrder', 'beds24:getBooking']);
+      expect(h.transitions).toEqual([]);
+    });
+
+    it('never captures against a hold that is gone or moved; withdraws the authorisation where it can', async () => {
+      const lostHolds = [
+        { id: '9001', status: 'cancelled', checkIn: '2027-01-10', checkOut: '2027-01-12', externalRoomId: '731147' },
+        { id: '9001', status: 'request', checkIn: '2027-01-11', checkOut: '2027-01-12', externalRoomId: '731147' },
+        { id: '9001', status: 'request', checkIn: '2027-01-10', checkOut: '2027-01-12', externalRoomId: '999' },
+      ];
+      for (const hold of lostHolds) {
+        h.hold = hold;
+        await expect(capturePaymentOrder('BLG-AAAAAA', logger)).rejects.toMatchObject({ code: 'availability_conflict' });
+      }
+      expect(h.adapterCalls).not.toContain('captureOrder');
+      expect(h.jobs).toContain('BEDS24_HOLD_LOST_BEFORE_CAPTURE');
+      // No release, no state change: nothing was charged, and the lease decides the rest.
+      expect(h.transitions).toEqual([]);
+
+      // Stripe: the authorisation is cancelled so it can never become money.
+      h.attempts.length = 0;
+      h.adapterCalls.length = 0;
+      h.intent = intent({ paymentStatus: 'approved', paymentProvider: 'stripe', paymentOrderId: 'pi_1' });
+      openAttemptFor(h.intent as IntentRecord);
+      h.getOrderResult = { orderId: 'pi_1', state: 'approved', amount: { amountCents: 42500, currency: 'EUR' } };
+      await expect(capturePaymentOrder('BLG-AAAAAA', logger)).rejects.toMatchObject({ code: 'availability_conflict' });
+      expect(h.adapterCalls).toEqual(['stripe:getOrder', 'beds24:getBooking', 'stripe:cancelOrder']);
+    });
   });
 });

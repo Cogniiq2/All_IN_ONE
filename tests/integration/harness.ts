@@ -31,16 +31,20 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { NextRequest } from 'next/server';
 import { startPayPalSim } from '../simulators/paypal-sim.mjs';
 import { startBeds24Sim } from '../simulators/beds24-sim.mjs';
+import { startStripeSim } from '../simulators/stripe-sim.mjs';
 import { simControl } from '../simulators/control.mjs';
 
 export const SYNC_SECRET = 'integration-sync-secret';
 export const N8N_SECRET = 'integration-n8n-secret-with-enough-length';
 export const ADMIN_SECRET = 'integration-admin-session-secret-32chars-long';
+export const STRIPE_SIM_WEBHOOK_SECRET = ['whsec', 'integration', 'simulator', 'secret'].join('_');
 
 export interface Harness {
   app: string;
   paypal: ReturnType<typeof simControl> & { url: string };
   beds24: ReturnType<typeof simControl> & { url: string };
+  /** Stripe, in TEST mode against the simulator. `confirm` is Stripe.js confirmPayment in the guest's browser. */
+  stripe: ReturnType<typeof simControl> & { url: string; confirm: (paymentIntentId: string, outcome?: 'authorised' | 'declined') => Promise<any> };
   db: SupabaseClient;
   databaseUrl: string;
   sql: (query: string) => string;
@@ -76,6 +80,7 @@ export async function startHarness(overrides: Record<string, string> = {}): Prom
   const stack = loadStackEnv();
   const paypalSim = await startPayPalSim();
   const beds24Sim = await startBeds24Sim();
+  const stripeSim = await startStripeSim();
 
   const env: Record<string, string> = {
     APP_ENV: 'local',
@@ -93,6 +98,13 @@ export async function startHarness(overrides: Record<string, string> = {}): Prom
     PAYPAL_CLIENT_ID: 'sim-client-id',
     PAYPAL_CLIENT_SECRET: 'sim-client-secret',
     PAYPAL_WEBHOOK_ID: 'WH-SIM-ID',
+    // Stripe test mode against the simulator. Key-shaped fixtures are
+    // assembled, never literal, so no scanner mistakes them for credentials.
+    STRIPE_MODE: 'test',
+    STRIPE_SIMULATOR_URL: stripeSim.url,
+    STRIPE_SECRET_KEY: ['rk', 'test', 'simulator'].join('_'),
+    STRIPE_PUBLISHABLE_KEY: ['pk', 'test', 'simulator'].join('_'),
+    STRIPE_WEBHOOK_SECRET: STRIPE_SIM_WEBHOOK_SECRET,
     DIRECT_BOOKING_ENABLED: 'true',
     // The sandbox legal fixture (lib/legal/readiness.ts `testTermsActive`):
     // honoured on local/staging only, so the checkout gate opens here without
@@ -126,6 +138,17 @@ export async function startHarness(overrides: Record<string, string> = {}): Prom
 
   const paypal = Object.assign(simControl(paypalSim.url), { url: paypalSim.url });
   const beds24 = Object.assign(simControl(beds24Sim.url), { url: beds24Sim.url });
+  const stripeControl = simControl(stripeSim.url);
+  const stripe = Object.assign(stripeControl, {
+    url: stripeSim.url,
+    confirm: async (paymentIntentId: string, outcome: 'authorised' | 'declined' = 'authorised') => {
+      const r = await fetch(`${stripeSim.url}/__sim/confirm`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ paymentIntentId, outcome }) });
+      if (!r.ok) throw new Error(`confirm → ${r.status}: ${await r.text()}`);
+      return r.json();
+    },
+  });
+  const stripeConfigure = () => stripe.config({ webhookTarget: `${app}/api/webhooks/stripe`, webhookSecret: STRIPE_SIM_WEBHOOK_SECRET, autoWebhook: 'immediate' });
+  await stripeConfigure();
   await paypal.config({ webhookTarget: `${app}/api/webhooks/paypal`, webhookId: 'WH-SIM-ID', autoWebhook: 'immediate' });
 
   const db = createClient(stack.SUPABASE_URL, stack.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -135,12 +158,14 @@ export async function startHarness(overrides: Record<string, string> = {}): Prom
   const resetDb = async () => {
     // Per-isolate provider token caches would otherwise carry a token across
     // a test that scripts the token endpoint to fail.
-    const [{ resetPayPalTokenCache }, { invalidateAccessToken }] = await Promise.all([
+    const [{ resetPayPalTokenCache }, { invalidateAccessToken }, { resetStripeClient }] = await Promise.all([
       import('@/lib/payments/paypal/client'),
       import('@/lib/integrations/beds24/auth'),
+      import('@/lib/payments/stripe/client'),
     ]);
     resetPayPalTokenCache();
     invalidateAccessToken();
+    resetStripeClient();
     sql(`truncate bolagio_booking_intents cascade;
          truncate bolagio_outbox_events, bolagio_payment_events, bolagio_external_operations,
                   bolagio_reconciliation_jobs, bolagio_scheduler_runs, bolagio_integration_events,
@@ -151,6 +176,8 @@ export async function startHarness(overrides: Record<string, string> = {}): Prom
     await paypal.reset();
     await paypal.config({ webhookTarget: `${app}/api/webhooks/paypal`, webhookId: 'WH-SIM-ID', autoWebhook: 'immediate' });
     await beds24.reset();
+    await stripe.reset();
+    await stripeConfigure();
   };
 
   const call: Harness['call'] = async (method, pathname, body, headers = {}) => {
@@ -202,6 +229,7 @@ export async function startHarness(overrides: Record<string, string> = {}): Prom
     app,
     paypal,
     beds24,
+    stripe,
     db,
     databaseUrl,
     sql,
@@ -215,6 +243,7 @@ export async function startHarness(overrides: Record<string, string> = {}): Prom
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await paypalSim.close();
       await beds24Sim.close();
+      await stripeSim.close();
     },
   };
 }
@@ -223,7 +252,8 @@ type Handler = (request: NextRequest) => Promise<Response>;
 interface Routes { [key: string]: Handler }
 
 async function loadRoutes(): Promise<Routes> {
-  const [availability, quote, intent, status, order, capture, config, reconcile, sync, paypalWebhook, beds24Webhook, outbox, booking, health, messages, reservationSync, financeBackfill] = await Promise.all([
+  const [stripeWebhook, availability, quote, intent, status, order, capture, config, reconcile, sync, paypalWebhook, beds24Webhook, outbox, booking, health, messages, reservationSync, financeBackfill] = await Promise.all([
+    import('@/app/api/webhooks/stripe/route'),
     import('@/app/api/booking/availability/route'),
     import('@/app/api/booking/quote/route'),
     import('@/app/api/booking/intent/route'),
@@ -253,6 +283,7 @@ async function loadRoutes(): Promise<Routes> {
     'POST /api/booking/reconcile': reconcile.POST as Handler,
     'POST /api/booking/sync': sync.POST as Handler,
     'POST /api/webhooks/paypal': paypalWebhook.POST as Handler,
+    'POST /api/webhooks/stripe': stripeWebhook.POST as Handler,
     'POST /api/webhooks/beds24': beds24Webhook.POST as Handler,
     'POST /api/internal/outbox': outbox.POST as Handler,
     'GET /api/internal/booking': booking.GET as Handler,

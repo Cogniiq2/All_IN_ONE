@@ -64,6 +64,7 @@ export type BookingLogEvent =
   | 'outbox.ack'
   | 'n8n.request'
   | 'webhook.paypal'
+  | 'webhook.stripe'
   | 'webhook.beds24'
   | 'operations.pass'
   /** The finance subledger ingestion that follows an operations pass. */
