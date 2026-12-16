@@ -25,9 +25,8 @@ export interface OpsDbResult<T = unknown> {
 export interface OpsQuery {
   insert(values: object | object[]): PromiseLike<OpsDbResult>;
   upsert(values: object | object[], options?: { onConflict?: string; ignoreDuplicates?: boolean }): PromiseLike<OpsDbResult>;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the filter chain is the client's; lib/ops awaits it.
+  // `any`: the filter chain (eq/is/order/limit/maybeSingle) is the client's own; lib/ops only awaits it.
   select(columns?: string, options?: Record<string, unknown>): any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above.
   update(values: Record<string, unknown>): any;
 }
 

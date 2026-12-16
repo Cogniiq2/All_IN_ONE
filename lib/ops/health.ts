@@ -160,10 +160,11 @@ function schedulerCard(input: HealthInput): HealthCard {
   if (verdicts.length === 0 || verdicts.every((v) => v.state === 'unknown')) {
     return card('scheduler', label, 'unknown', 'No scheduled job has reported yet (cron not enabled).', null, true);
   }
-  const worst = verdicts.reduce((a, b) => (WORST[b.state] > WORST[a.state] ? b : a));
-  const unknown = verdicts.filter((v) => v.state === 'unknown').length;
+  const known = verdicts.filter((v) => v.state !== 'unknown');
+  const worst = known.reduce((a, b) => (WORST[b.state] > WORST[a.state] ? b : a));
+  const unknown = verdicts.length - known.length;
   const late = verdicts.filter((v) => v.state === 'degraded' || v.state === 'unavailable').map((v) => v.key);
-  // A job that never reported while others do is a gap, not a pass.
+  // A job that never reported while others do is a gap, not a pass (and not merely "unknown").
   const state: HealthState = worst.state === 'healthy' && unknown > 0 ? 'degraded' : worst.state;
   const parts = [`${verdicts.length - unknown}/${verdicts.length} jobs reporting`];
   if (late.length) parts.push(`late or failing: ${late.join(', ')}`);

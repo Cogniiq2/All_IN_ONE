@@ -39,7 +39,8 @@ type Replacement = string | ((match: string, ...groups: string[]) => string);
 function longNumber(match: string): string {
   const digits = match.replace(/\D/g, '').length;
   if (digits < 9) return match;
-  if (/^\d{4}-\d{2}-\d{2}([ T]\d{2}[:.]\d{2})?$/.test(match.trim())) return match;
+  // A date, optionally followed by an hour (the digit run stops at the ':' of "12:00").
+  if (/^\d{4}-\d{2}-\d{2}([ T]\d{2}([:.]\d{2})?)?$/.test(match.trim())) return match;
   return '[number]';
 }
 
