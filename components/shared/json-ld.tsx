@@ -24,11 +24,27 @@ interface JsonLdProps {
 import { SITE_URL, brand, contact } from '@/lib/content/brand';
 import { COMPANY } from '@/lib/legal/company';
 
+/**
+ * JSON for an inline <script> (C-10). `JSON.stringify` leaves `<`, `>` and
+ * `&` as they are, so a string containing `</script>` (an article title, an
+ * apartment description) would close the element early and let the rest run
+ * as HTML. Escaping them, and the two JavaScript line terminators, keeps the
+ * JSON identical to a parser and inert to the HTML tokenizer.
+ */
+export function serializeJsonLd(data: unknown): string {
+  return JSON.stringify(data)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
 export function JsonLd({ data }: JsonLdProps) {
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }}
+      dangerouslySetInnerHTML={{ __html: serializeJsonLd(data) }}
     />
   );
 }
