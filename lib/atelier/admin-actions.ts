@@ -22,6 +22,7 @@ import { berlinLocalToIso, editionFromForm } from './admin-input';
 import { atelierConfig } from './config';
 import { atelierDb } from './db';
 import { deliverPendingEmails } from './email/outbox';
+import { changeFingerprint, encodeScheduleChangeNote, scheduleChanges, type EditionSnapshot } from './email/changes';
 import { notifyWaitlistBatch, recordAtelierOpsEvent } from './repository';
 import { createRefund, expireCheckoutSession } from './stripe';
 
@@ -108,27 +109,35 @@ export async function saveEditionAction(fd: FormData): Promise<ActionResult<{ id
       return { ok: true, id: data.id };
     }
     if (!UUID.test(id)) return { ok: false, reason: 'invalid', detail: 'Unknown evening.' };
-    const { data: before, error: readError } = await db.from('editions').select('starts_at,doors_at,ends_at,updated_at,status').eq('id', id).single();
+    const { data: before, error: readError } = await db.from('editions').select('starts_at,doors_at,ends_at,title_de,title_en,theme_de,theme_en,updated_at,status').eq('id', id).single();
     if (readError) throw readError;
     // Optimistic concurrency: the form carries the version it was opened on.
     if (f.updated_at && f.updated_at !== before.updated_at) {
       return { ok: false, reason: 'refused', detail: 'Someone else changed this evening since you opened it. Reload and apply your change again.' };
     }
-    const timeChanged = Date.parse(before.starts_at) !== Date.parse(v.startsAt) || Date.parse(before.doors_at) !== Date.parse(v.doorsAt) || Date.parse(before.ends_at) !== Date.parse(v.endsAt);
+    // Every guest-relevant field (times, title, theme) — not only the start time,
+    // so a doors-only change is no longer deduplicated away (A-19).
+    const after: EditionSnapshot = {
+      starts_at: v.startsAt, doors_at: v.doorsAt, ends_at: v.endsAt,
+      title_de: v.titleDe, title_en: v.titleEn, theme_de: v.themeDe ?? null, theme_en: v.themeEn ?? null,
+    };
+    const changes = scheduleChanges(before as EditionSnapshot, after);
+    const timeChanged = changes.length > 0;
     const { count: payers } = await db.from('orders').select('id', { count: 'exact', head: true }).eq('edition_id', id).in('status', ['paid', 'partially_refunded', 'requires_review']);
     const note = (f.change_note ?? '').trim().slice(0, 600);
     if (timeChanged && (payers ?? 0) > 0 && !note) {
-      return { ok: false, reason: 'invalid', detail: `${payers} paying guest(s) will be emailed about the new time. Write the message they receive.` };
+      return { ok: false, reason: 'invalid', detail: `${payers} paying guest(s) will be emailed about this change. Write the message they receive.` };
     }
     const { error } = await db.from('editions').update(row).eq('id', id);
     if (error) throw error;
     let notified = 0;
     if (timeChanged && (payers ?? 0) > 0) {
       const { data: orders } = await db.from('orders').select('id').eq('edition_id', id).in('status', ['paid', 'partially_refunded', 'requires_review']);
-      const stamp = new Date(v.startsAt).toISOString();
+      const fingerprint = changeFingerprint(before as EditionSnapshot, after);
+      const encoded = encodeScheduleChangeNote({ message: note, changes });
       for (const o of orders ?? []) {
         const { error: qError } = await db.from('email_outbox').upsert(
-          { dedupe_key: `schedule_change:${o.id}:${stamp}`, kind: 'schedule_change', order_id: o.id, note },
+          { dedupe_key: `schedule_change:${o.id}:${fingerprint}`, kind: 'schedule_change', order_id: o.id, note: encoded },
           { onConflict: 'dedupe_key', ignoreDuplicates: true },
         );
         if (!qError) notified += 1;

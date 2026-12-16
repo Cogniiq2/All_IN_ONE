@@ -393,6 +393,15 @@ begin
      set status = v_new, amount_cents = p_amount_cents, updated_at = now()
    where id = r.id;
 
+  -- One guest email per PROVIDER-CONFIRMED refund (full or partial), keyed by
+  -- the refund row, so a remainder refund (A-10) is reported too. `r` still
+  -- holds the state before this update.
+  if v_new = 'succeeded' and r.status <> 'succeeded' then
+    insert into atelier.email_outbox (dedupe_key, kind, order_id, ref_id)
+      values ('refund_confirmation:' || r.id, 'refund_confirmation', o.id, r.id)
+      on conflict (dedupe_key) do nothing;
+  end if;
+
   select coalesce(sum(amount_cents), 0)::integer into total_refunded
     from atelier.refunds where order_id = o.id and status = 'succeeded';
 
@@ -400,8 +409,6 @@ begin
     update atelier.orders set status = 'refunded', refunded_cents = total_refunded, updated_at = now() where id = o.id;
     update atelier.tickets set status = 'void', voided_at = now(), void_reason = 'refunded'
      where order_id = o.id and status <> 'void';
-    insert into atelier.email_outbox (dedupe_key, kind, order_id)
-      values ('refund_confirmation:' || o.id, 'refund_confirmation', o.id) on conflict (dedupe_key) do nothing;
   elsif total_refunded > 0 then
     -- Still refund_pending while another refund for this order is in flight.
     update atelier.orders

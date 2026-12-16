@@ -109,6 +109,10 @@ begin
   -- A partial refund made in the Stripe dashboard.
   r := atelier.record_refund('pi_ops_p1', 're_ops_dash1', 5000, 'eur', 'succeeded');
   assert r->>'order_status' = 'partially_refunded' and (r->>'refunded_cents')::int = 5000, r::text;
+  -- The partial refund is reported to the guest on its own, keyed by the refund row.
+  assert (select count(*) from atelier.email_outbox o join atelier.refunds x on x.id = o.ref_id
+           where o.order_id = v_order and o.kind = 'refund_confirmation' and x.stripe_refund_id = 're_ops_dash1') = 1,
+         'a provider-confirmed partial refund queues its own confirmation';
 
   rf := atelier.request_refund(v_order, 'ops@example.invalid', 'rest of the evening');
   assert rf.amount_cents = 6800, 'the request covers exactly the remainder';
@@ -117,7 +121,11 @@ begin
   r := atelier.record_refund('pi_ops_p1', 're_ops_rest1', 6800, 'eur', 'succeeded');
   assert r->>'order_status' = 'refunded' and (r->>'refunded_cents')::int = 11800, r::text;
   assert (select count(*) from atelier.tickets where order_id = v_order and status = 'void') = 2, 'fully refunded: tickets void';
-  assert exists (select 1 from atelier.email_outbox where order_id = v_order and kind = 'refund_confirmation');
+  assert (select count(*) from atelier.email_outbox where order_id = v_order and kind = 'refund_confirmation') = 2,
+         'one confirmation per provider-confirmed refund';
+  -- A duplicate succeeded webhook queues nothing new.
+  perform atelier.record_refund('pi_ops_p1', 're_ops_rest1', 6800, 'eur', 'succeeded');
+  assert (select count(*) from atelier.email_outbox where order_id = v_order and kind = 'refund_confirmation') = 2;
 
   -- Nothing is left to refund.
   begin

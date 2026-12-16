@@ -283,6 +283,7 @@ const CODE_TITLE: Readonly<Record<string, string>> = {
   PAYMENT_ORPHAN: 'Payment without a booking',
   PAYMENT_REFUNDED: 'Refunded at the provider',
   PAYMENT_DISPUTED: 'Disputed at the provider',
+  REFUND_AMOUNT_MISMATCH: 'Refund amount differs from the decision',
   PAYMENT_REFUND_UNCERTAIN: 'Refund outcome unknown',
   PAYMENT_REFUND_FAILED: 'Refund refused by the provider',
   PAYMENT_REFUND_DUPLICATE: 'A second refund on one capture',

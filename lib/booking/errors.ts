@@ -86,6 +86,8 @@ export const OPS_CODES = {
   PAYMENT_ORPHAN: 1,
   PAYMENT_REFUNDED: 3,
   PAYMENT_DISPUTED: 1,
+  /** The provider refunded a different amount than the one decided. Never completed automatically (R-01). */
+  REFUND_AMOUNT_MISMATCH: 1,
   /** A refund call whose outcome we could not determine. Read the order before anything. */
   PAYMENT_REFUND_UNCERTAIN: 1,
   /** The provider refused the refund. A person decides. */
