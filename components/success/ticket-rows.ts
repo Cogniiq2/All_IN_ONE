@@ -41,6 +41,11 @@ const INTEREST_LABEL = {
   'long-term-commercial': { de: 'Gewerbe', en: 'Commercial' },
 } as const;
 
+/** The ledger reference (`ENQ-…`) as the first row, when the server gave one. */
+export function referenceRow(reference: string | undefined, locale: Locale): TicketRow[] {
+  return reference ? [{ label: locale === 'de' ? 'Referenz' : 'Reference', value: reference, emphasis: true }] : [];
+}
+
 /** The rows of a rental enquiry ticket. */
 export function rentalRows(
   facts: {

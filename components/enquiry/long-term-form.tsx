@@ -37,7 +37,7 @@ import {
   type LongTermMode,
 } from '@/lib/content/apartments';
 import { brand } from '@/lib/content/brand';
-import { submitEnquiry } from '@/lib/enquiry/submit';
+import { guestReference, submitEnquiry } from '@/lib/enquiry/submit';
 import { todayIso } from '@/lib/booking/availability';
 import { CtaButton } from '@/components/ui-kit/cta';
 import { DateField } from '@/components/ui-kit/date-field';
@@ -144,7 +144,7 @@ export function LongTermEnquiryForm({
     const kind = business ? 'business-enquiry' : 'rental-enquiry';
 
     try {
-      await submitEnquiry(kind, {
+      const sent = await submitEnquiry(kind, {
         // A distinct type, so a tenancy enquiry is never processed as, or
         // counted as, an accommodation booking request.
         type: 'long-term-rental-enquiry',
@@ -171,6 +171,7 @@ export function LongTermEnquiryForm({
       });
       saveReceipt(kind, {
         firstName: firstNameOf(form.name),
+        reference: guestReference(sent.reference),
         unitSlug: unit?.slug,
         party: form.party,
         request: form.request,

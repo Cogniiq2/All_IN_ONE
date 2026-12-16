@@ -6,6 +6,8 @@ import { artworkUrl, findArtist, findPublicArtwork } from '@/lib/gallery/catalog
 import { findDemoArtwork, DEMO_ARTIST } from '@/lib/gallery/demo';
 import { errorCategory, handleEnquiry, readAcknowledgement, type DeliveryResult, type EnquiryPayload, type ResolvedArtwork } from '@/lib/gallery/enquiry';
 import type { Artwork } from '@/lib/gallery/schema';
+import { enquiryLedger } from '@/lib/enquiry/ledger';
+import { isSupabaseConfigured, supabaseAdmin } from '@/lib/supabase/server';
 
 /**
  * POST /api/gallery/enquiry — Galerie 26 purchase and general enquiries.
@@ -114,6 +116,7 @@ export async function POST(request: Request) {
     now: () => new Date(),
     newId: () => crypto.randomUUID(),
     seen,
+    record: enquiryLedger(isSupabaseConfigured() ? supabaseAdmin() : null),
   });
 
   // One line per enquiry, no personal data: outcome, work, why a delivery failed, how long it took.

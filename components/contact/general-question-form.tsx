@@ -19,7 +19,7 @@ import { useRouter } from 'next/navigation';
 import { Loader as Loader2 } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import { brand } from '@/lib/content/brand';
-import { submitEnquiry } from '@/lib/enquiry/submit';
+import { guestReference, submitEnquiry } from '@/lib/enquiry/submit';
 import { CtaButton } from '@/components/ui-kit/cta';
 import {
   ContactFields,
@@ -55,7 +55,7 @@ export function GeneralQuestionForm() {
     if (!nameValid || !emailValid || !messageValid || status === 'sending') return;
     setStatus('sending');
     try {
-      await submitEnquiry('message', {
+      const sent = await submitEnquiry('message', {
         type: 'general-question',
         contact: {
           name: form.name.trim(),
@@ -66,7 +66,7 @@ export function GeneralQuestionForm() {
         },
         meta: { source: 'website-contact', brand: brand.name },
       });
-      saveReceipt('message', { firstName: firstNameOf(form.name) });
+      saveReceipt('message', { firstName: firstNameOf(form.name), reference: guestReference(sent.reference) });
       router.push('/thank-you/message');
     } catch {
       setStatus('error');

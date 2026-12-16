@@ -52,7 +52,10 @@ export interface Receipt {
   request?: 'consultation' | 'viewing' | 'information';
   /** Long-term: the residential or commercial interest. */
   interest?: 'long-term-residential' | 'long-term-commercial';
-  /** Set by the booking-request flow when a BoLaGio reference exists. */
+  /**
+   * A booking reference (`BLG-…`, the paid flow) or an enquiry-ledger reference (`ENQ-…`, the
+   * enquiry forms, only when the ledger recorded the enquiry).
+   */
   reference?: string;
 }
 
@@ -104,6 +107,6 @@ export function sanitizeReceipt(value: unknown): Receipt | null {
   if (v.party === 'private' || v.party === 'company') out.party = v.party;
   if (v.request === 'consultation' || v.request === 'viewing' || v.request === 'information') out.request = v.request;
   if (v.interest === 'long-term-residential' || v.interest === 'long-term-commercial') out.interest = v.interest;
-  if (typeof v.reference === 'string' && /^BLG-[A-Z0-9]{6}$/.test(v.reference)) out.reference = v.reference;
+  if (typeof v.reference === 'string' && /^(BLG-[A-Z0-9]{6}|ENQ-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4})$/.test(v.reference)) out.reference = v.reference;
   return out;
 }

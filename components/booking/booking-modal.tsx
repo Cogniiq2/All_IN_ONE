@@ -36,7 +36,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, Banknote, Check, CreditCard, Loader as Loader2, Minus, Plus, Wallet } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import { brand } from '@/lib/content/brand';
-import { submitEnquiry } from '@/lib/enquiry/submit';
+import { guestReference, submitEnquiry } from '@/lib/enquiry/submit';
 import { nightsBetween } from '@/lib/booking/availability';
 import { clampGuestsFor, maxGuestsFor, MIN_GUESTS } from '@/lib/booking/occupancy';
 import { BEDROOM_PACKAGE_GUEST_LIMIT, bedroomPackageFits } from '@/lib/booking/stay-rules';
@@ -611,7 +611,7 @@ export function BookingModal() {
     const kind = upcoming ? 'waitlist' : 'booking-request';
 
     try {
-      await submitEnquiry(kind, {
+      const sent = await submitEnquiry(kind, {
         type: 'booking-request',
         apartment: unit ? { slug: unit.slug, name: unit.name.de } : null,
         stay: {
@@ -638,6 +638,7 @@ export function BookingModal() {
       });
       saveReceipt(kind, {
         firstName: firstNameOf(contact.name),
+        reference: guestReference(sent.reference),
         unitSlug: unit?.slug,
         ...(upcoming
           ? {}

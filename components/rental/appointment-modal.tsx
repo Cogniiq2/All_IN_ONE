@@ -33,7 +33,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, Briefcase, Check, Loader as Loader2, User } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import { brand } from '@/lib/content/brand';
-import { submitEnquiry } from '@/lib/enquiry/submit';
+import { guestReference, submitEnquiry } from '@/lib/enquiry/submit';
 import { todayIso } from '@/lib/booking/availability';
 import { formatDateTime } from '@/lib/booking/date-format';
 import {
@@ -177,6 +177,7 @@ export function AppointmentModal() {
         // dialog lives in the persistent layout, so it closes first.
         saveReceipt('appointment-request', {
           firstName: firstNameOf(form.firstName),
+          reference: guestReference(sent.reference),
           unitSlug: unit?.slug,
           party,
           interest: party === 'company' ? 'long-term-commercial' : 'long-term-residential',

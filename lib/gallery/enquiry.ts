@@ -27,6 +27,9 @@
  * ══════════════════════════════════════════════════════════════════════════
  */
 
+import type { EnquiryRecordInput } from '@/lib/platform/schema';
+import { plain, summaryLine, type LedgerOutcome, type LedgerRecorder } from '@/lib/enquiry/ledger';
+
 export const ENQUIRY_SCHEMA = 'galerie-26.enquiry.v2';
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,63}$/;
 const DUPLICATE_WINDOW_MS = 10 * 60_000;
@@ -104,6 +107,12 @@ export interface EnquiryDeps {
    * Not accepted → a repeat is sent again under the SAME id (idempotency key for the receiver).
    */
   seen: Map<string, { reference: string; until: number; accepted: boolean }>;
+  /**
+   * The enquiry ledger (lib/enquiry/ledger.ts), called before delivery — never for a preview.
+   * Absent or null: delivery only, as before. Recorded: the ledger id is the payload id and the
+   * visitor gets the ENQ- reference. "Received" still means the receiver accepted it.
+   */
+  record?: LedgerRecorder | null;
 }
 
 export interface EnquiryPayload {
@@ -156,6 +165,49 @@ async function fingerprint(input: EnquiryInput): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/**
+ * The ledger's key: the fingerprint plus environment and UTC day. The ledger keeps keys for ever,
+ * so the same question asked again on another day is a new enquiry, and a staging test never
+ * makes a production enquiry look like a repeat.
+ */
+async function ledgerKey(input: EnquiryInput, environment: string, now: Date): Promise<string> {
+  const data = new TextEncoder().encode([environment, now.toISOString().slice(0, 10), input.email, input.artworkId ?? '-', input.message ?? ''].join('\u0000'));
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return `galerie:v1:${Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** Normalised fields only, no HTML. `kind` is the payload type, as lib/email/templates/enquiry.ts expects. */
+export async function galleryLedgerInput(
+  input: EnquiryInput,
+  artwork: ResolvedArtwork | null,
+  type: EnquiryPayload['type'],
+  intent: EnquiryPayload['intent'],
+  environment: string,
+  now: Date,
+  correlationId: string,
+): Promise<EnquiryRecordInput> {
+  return {
+    division: 'galerie',
+    kind: type,
+    name: input.name,
+    email: input.email,
+    locale: input.locale,
+    phone: input.phone,
+    details: {
+      environment,
+      test: environment !== 'production',
+      intent,
+      nonBinding: true,
+      artwork: artwork ? { id: artwork.id, title: plain(artwork.title), artist: plain(artwork.artist), availability: artwork.availability } : null,
+      message: plain(input.message),
+    },
+    summary: summaryLine([type, intent, artwork ? plain(artwork.title) : null, artwork ? plain(artwork.artist) : null]),
+    artwork_slug: artwork?.id ?? null,
+    correlation_id: correlationId,
+    dedupe_key: await ledgerKey(input, environment, now),
+  };
+}
+
 export async function handleEnquiry(body: Record<string, unknown>, deps: EnquiryDeps): Promise<EnquiryOutcome> {
   const parsed = parseEnquiry(body);
   if (!parsed.ok) return parsed.spam ? { status: 'ignored', httpStatus: 200 } : { status: 'invalid', fields: parsed.fields, httpStatus: 422 };
@@ -180,11 +232,6 @@ export async function handleEnquiry(body: Record<string, unknown>, deps: Enquiry
   const earlier = deps.seen.get(key);
   if (earlier?.accepted) return { status: 'duplicate', reference: earlier.reference, httpStatus: 200 };
 
-  if (!deps.deliver) return { status: 'not_configured', httpStatus: 503 };
-
-  // A resend of an enquiry whose delivery failed keeps its id: if the first attempt did reach the
-  // receiver (e.g. it answered after our timeout), the receiver recognises the repeat by `id`.
-  const reference = earlier?.reference ?? deps.newId();
   const intent: EnquiryPayload['intent'] = !artwork
     ? 'general'
     : artwork.availability === 'available'
@@ -192,10 +239,30 @@ export async function handleEnquiry(body: Record<string, unknown>, deps: Enquiry
       : artwork.availability === 'reserved'
         ? 'interest'
         : 'question';
+  const type: EnquiryPayload['type'] = artwork ? 'gallery-artwork-enquiry' : 'gallery-enquiry';
+
+  // Ledger first: the lead is durable before the receiver is asked. Never throws (lib/enquiry/ledger.ts).
+  let ledger: LedgerOutcome | null = null;
+  if (deps.record) {
+    try {
+      ledger = await deps.record(await galleryLedgerInput(input, artwork, type, intent, deps.environment, deps.now(), deps.newId()));
+    } catch {
+      ledger = { state: 'failed', code: 'other' };
+    }
+  }
+  const recorded = ledger?.state === 'recorded' ? ledger : null;
+
+  if (!deps.deliver) return { status: 'not_configured', httpStatus: 503 };
+
+  // A resend of an enquiry whose delivery failed keeps its id: if the first attempt did reach the
+  // receiver (e.g. it answered after our timeout), the receiver recognises the repeat by `id`.
+  // With the ledger the id is the ledger's, stable across server instances.
+  const id = recorded?.enquiryId ?? (earlier && !earlier.reference.startsWith('ENQ-') ? earlier.reference : null) ?? deps.newId();
+  const reference = recorded?.reference ?? earlier?.reference ?? id;
   const payload: EnquiryPayload = {
     schema: ENQUIRY_SCHEMA,
-    id: reference,
-    type: artwork ? 'gallery-artwork-enquiry' : 'gallery-enquiry',
+    id,
+    type,
     intent,
     receivedAt: deps.now().toISOString(),
     environment: deps.environment,
@@ -224,7 +291,7 @@ export async function handleEnquiry(body: Record<string, unknown>, deps: Enquiry
     };
   }
   deps.seen.set(key, { reference, until: now + DUPLICATE_WINDOW_MS, accepted: true });
-  return { status: 'delivered', reference, httpStatus: 200 };
+  return { status: recorded && !recorded.created ? 'duplicate' : 'delivered', reference, httpStatus: 200 };
 }
 
 /**

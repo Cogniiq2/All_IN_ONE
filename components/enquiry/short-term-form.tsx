@@ -31,7 +31,7 @@ import { Loader as Loader2 } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import { apartments, bookableApartments } from '@/lib/content/apartments';
 import { brand } from '@/lib/content/brand';
-import { submitEnquiry } from '@/lib/enquiry/submit';
+import { guestReference, submitEnquiry } from '@/lib/enquiry/submit';
 import { MAX_GUESTS, MIN_GUESTS, nextDayIso, todayIso, type StayQuery } from '@/lib/booking/availability';
 import { CtaButton } from '@/components/ui-kit/cta';
 import { DateField } from '@/components/ui-kit/date-field';
@@ -91,7 +91,7 @@ export function ShortTermEnquiryForm({
     const selected = apartments.find((a) => a.slug === form.apartment);
 
     try {
-      await submitEnquiry('stay-enquiry', {
+      const sent = await submitEnquiry('stay-enquiry', {
         type: 'availability-enquiry',
         apartment: selected ? { slug: selected.slug, name: selected.name.de } : null,
         stay: {
@@ -115,6 +115,7 @@ export function ShortTermEnquiryForm({
       // dialog lives in the persistent layout, so it closes before we leave.
       saveReceipt('stay-enquiry', {
         firstName: firstNameOf(form.name),
+        reference: guestReference(sent.reference),
         unitSlug: selected?.slug,
         arrival: form.arrival || undefined,
         departure: form.departure || undefined,

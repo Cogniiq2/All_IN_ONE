@@ -7,7 +7,7 @@ import { getRentalUnit } from '@/lib/content/apartments';
 import { greetingFor, resolveScene, SUCCESS_SCENES, type ThankYouKind } from '@/lib/content/success';
 import { readReceipt, type Receipt } from '@/lib/success/receipt';
 import { SuccessExperience, SuccessStage, type TicketRow } from '@/components/success/success-experience';
-import { rentalRows, stayRows, waitlistRows } from '@/components/success/ticket-rows';
+import { referenceRow, rentalRows, stayRows, waitlistRows } from '@/components/success/ticket-rows';
 import { CtaLink, label } from '@/components/ui-kit/cta';
 
 /**
@@ -36,10 +36,11 @@ export default function ThankYouClient({ kind }: { kind: ThankYouKind }) {
   if (kind === 'booking-request' || kind === 'stay-enquiry') {
     ticket = stayRows({ arrival: r.arrival, departure: r.departure, guests: r.guests, reference: r.reference }, locale);
   } else if (kind === 'rental-enquiry' || kind === 'business-enquiry' || kind === 'appointment-request') {
-    ticket = rentalRows({ request: r.request, party: r.party, interest: r.interest }, locale);
+    ticket = [...referenceRow(r.reference, locale), ...rentalRows({ request: r.request, party: r.party, interest: r.interest }, locale)];
     ticketHeading = de ? 'Ihre Anfrage' : 'Your enquiry';
   } else if (kind === 'waitlist') {
-    ticket = waitlistRows(unit, locale);
+    const rows = waitlistRows(unit, locale);
+    ticket = rows.length ? [...referenceRow(r.reference, locale), ...rows] : [];
     ticketHeading = de ? 'Vorgemerkt für' : 'Noted for';
   }
 

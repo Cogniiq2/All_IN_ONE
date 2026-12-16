@@ -4,6 +4,8 @@ import { clientKey, rateLimit } from '@/lib/booking/http';
 import { getRentalUnit } from '@/lib/content/apartments';
 import { errorCategory, readAcknowledgement, type DeliveryResult } from '@/lib/gallery/enquiry';
 import { handleWebsiteEnquiry, type ResolvedResidence, type WebsiteEnquiryPayload } from '@/lib/enquiry/website';
+import { enquiryLedger } from '@/lib/enquiry/ledger';
+import { isSupabaseConfigured, supabaseAdmin } from '@/lib/supabase/server';
 
 /**
  * POST /api/enquiry — the seven public accommodation and contact enquiries.
@@ -116,6 +118,7 @@ export async function POST(request: Request) {
     now: () => new Date(),
     newId: () => crypto.randomUUID(),
     seen,
+    record: enquiryLedger(isSupabaseConfigured() ? supabaseAdmin() : null),
   });
 
   // One line per enquiry, no personal data.

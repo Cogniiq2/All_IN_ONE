@@ -23,11 +23,18 @@
  * accepted and the server would refuse is a guest told "failed" for nothing.
  * Optional fields that are malformed are dropped, not refused.
  *
- * Pure: no I/O, no environment reads. The route supplies time, ids, units and
- * the delivery function. Contract: docs/website-enquiry.md.
+ * Ledger first: a valid enquiry is recorded in `bolagio_enquiries` before n8n
+ * is called (lib/enquiry/ledger.ts); the visitor then sees its ENQ- reference.
+ * Without the ledger (not configured, schema not deployed, an error) the n8n
+ * path runs exactly as before. "Received" still means n8n accepted it.
+ *
+ * Pure: no I/O, no environment reads. The route supplies time, ids, units,
+ * the ledger recorder and the delivery function. Contract: docs/website-enquiry.md.
  * ══════════════════════════════════════════════════════════════════════════
  */
 import type { DeliveryFailure, DeliveryResult, ErrorCategory } from '@/lib/gallery/enquiry';
+import type { EnquiryRecordInput } from '@/lib/platform/schema';
+import { plain, summaryLine, type LedgerOutcome, type LedgerRecorder } from '@/lib/enquiry/ledger';
 
 export const WEBSITE_ENQUIRY_SCHEMA = 'bolagio.website-enquiry.v1';
 
@@ -97,6 +104,12 @@ export interface WebsiteEnquiryDeps {
   now: () => Date;
   newId: () => string;
   seen: Map<string, { reference: string; until: number; accepted: boolean }>;
+  /**
+   * The enquiry ledger (lib/enquiry/ledger.ts), called before n8n. Absent or null: n8n only, as
+   * before. Recorded: the ledger id is the n8n payload id and the visitor gets the ENQ- reference.
+   * Success is still reported only when n8n accepted — the ledger adds durability, not a promise.
+   */
+  record?: LedgerRecorder | null;
 }
 
 /* ── Sanitising ─────────────────────────────────────────────────────────── */
@@ -250,12 +263,50 @@ export function dedupeKey(v: Extract<Normalised, { ok: true }>['value'], now: Da
   );
 }
 
+/* ── The ledger record ──────────────────────────────────────────────────── */
+
+type Value = Extract<Normalised, { ok: true }>['value'];
+
+/** Normalised fields only — no HTML, no rendered text; the column holds data, not a message. */
+export function ledgerInput(v: Value, key: string, environment: string, correlationId: string): EnquiryRecordInput {
+  const stay = v.stay;
+  const t = v.tenancy;
+  return {
+    division: 'residences',
+    kind: v.kind,
+    name: v.contact.name,
+    email: v.contact.email,
+    locale: v.locale,
+    phone: v.contact.phone,
+    details: {
+      environment,
+      test: environment !== 'production',
+      residence: v.residence ? { slug: v.residence.slug, name: v.residence.name, kind: v.residence.kind } : null,
+      stay,
+      tenancy: t ? { ...t, company: plain(t.company) } : null,
+      payment: v.payment,
+      source: v.source,
+      message: plain(v.contact.message),
+    },
+    summary: summaryLine([
+      v.kind,
+      v.residence?.name,
+      stay?.arrival && stay.departure ? `${stay.arrival} → ${stay.departure}` : null,
+      stay?.guests ? `${stay.guests} Gäste` : null,
+      t?.request,
+      plain(t?.company),
+    ]),
+    correlation_id: correlationId,
+    // Same enquiry, same environment, same UTC day → same key (dedupeKey() includes both).
+    dedupe_key: `residences:v1:${key}`,
+  };
+}
+
 /* ── One enquiry ────────────────────────────────────────────────────────── */
 
 export async function handleWebsiteEnquiry(body: Record<string, unknown>, deps: WebsiteEnquiryDeps): Promise<WebsiteEnquiryOutcome> {
   const n = normalise(body, deps.resolveResidence);
   if (!n.ok) return { status: 'invalid', fields: n.fields, httpStatus: 422 };
-  if (!deps.deliver) return { status: 'not_configured', httpStatus: 503 };
 
   const now = deps.now();
   const key = await dedupeKey(n.value, now, deps.environment);
@@ -264,13 +315,29 @@ export async function handleWebsiteEnquiry(body: Record<string, unknown>, deps: 
   const earlier = deps.seen.get(key);
   // Already accepted (double click, back-and-resend): answer as before, send nothing.
   if (earlier?.accepted) return { status: 'duplicate', reference: earlier.reference, httpStatus: 200 };
+
+  // Ledger first: the lead is durable before n8n is asked. Never throws (lib/enquiry/ledger.ts).
+  let ledger: LedgerOutcome | null = null;
+  if (deps.record) {
+    try {
+      ledger = await deps.record(ledgerInput(n.value, key, deps.environment, deps.newId()));
+    } catch {
+      ledger = { state: 'failed', code: 'other' };
+    }
+  }
+  const recorded = ledger?.state === 'recorded' ? ledger : null;
+
+  if (!deps.deliver) return { status: 'not_configured', httpStatus: 503 };
+
   // After a failure the same id is sent again, so the receiver can recognise a delivery
-  // that did arrive but answered too late.
-  const reference = earlier?.reference ?? deps.newId();
+  // that did arrive but answered too late. With the ledger the id is the ledger's, stable
+  // across server instances.
+  const id = recorded?.enquiryId ?? (earlier && !earlier.reference.startsWith('ENQ-') ? earlier.reference : null) ?? deps.newId();
+  const reference = recorded?.reference ?? earlier?.reference ?? id;
 
   const payload: WebsiteEnquiryPayload = {
     schema: WEBSITE_ENQUIRY_SCHEMA,
-    id: reference,
+    id,
     receivedAt: now.toISOString(),
     environment: deps.environment,
     test: deps.environment !== 'production',
@@ -295,5 +362,5 @@ export async function handleWebsiteEnquiry(body: Record<string, unknown>, deps: 
     };
   }
   deps.seen.set(key, { reference, until: t + DUPLICATE_WINDOW_MS, accepted: true });
-  return { status: 'delivered', reference, httpStatus: 200 };
+  return { status: recorded && !recorded.created ? 'duplicate' : 'delivered', reference, httpStatus: 200 };
 }
