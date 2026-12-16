@@ -1,0 +1,312 @@
+import 'server-only';
+import { atelierDb, isAtelierDbConfigured } from './db';
+import {
+  AtelierError,
+  fromDatabaseError,
+  type ConfirmOutcome,
+  type FormatCode,
+  type FormatView,
+  type Localized,
+  type OrderRow,
+  type PersonView,
+  type PublicEdition,
+  type TicketRow,
+} from './types';
+
+/**
+ * Every read and write of Atelier data. Commands go through the SQL
+ * functions (which hold the authoritative rules); reads are plain selects
+ * with the service role. Nothing here is reachable from a browser.
+ */
+
+type Row = Record<string, any>;
+
+function loc(de: unknown, en: unknown): Localized {
+  return { de: String(de ?? ''), en: String(en ?? de ?? '') };
+}
+
+function raise(error: { message?: string } | null): never {
+  throw fromDatabaseError(error?.message) ?? new Error(`atelier db: ${error?.message ?? 'unknown error'}`);
+}
+
+function toPublicEdition(r: Row, people: PersonView[], placeholdersAllowed: boolean): PublicEdition {
+  const heroAllowed = r.hero_url && (!r.hero_is_placeholder || placeholdersAllowed);
+  return {
+    id: r.id,
+    slug: r.slug,
+    formatCode: r.format_code as FormatCode,
+    title: loc(r.title_de, r.title_en),
+    theme: r.theme_de ? loc(r.theme_de, r.theme_en) : null,
+    description: loc(r.description_de, r.description_en),
+    doorsAt: r.doors_at,
+    startsAt: r.starts_at,
+    endsAt: r.ends_at,
+    capacity: r.capacity,
+    priceCents: r.price_cents,
+    currency: 'EUR',
+    vatConfigured: Boolean(r.vat_configured),
+    maxPerOrder: r.max_per_order,
+    minimumAge: r.minimum_age ?? null,
+    salesOpenAt: r.sales_open_at ?? null,
+    salesCloseAt: r.sales_close_at ?? null,
+    remaining: r.remaining,
+    hero: heroAllowed
+      ? { url: r.hero_url, alt: loc(r.hero_alt_de, r.hero_alt_en), isPlaceholder: Boolean(r.hero_is_placeholder) }
+      : null,
+    cancelled: r.status === 'cancelled',
+    people,
+  };
+}
+
+/** Published upcoming editions. Empty — never invented — when no database exists. */
+export async function listPublicEditions(placeholdersAllowed: boolean): Promise<PublicEdition[]> {
+  if (!isAtelierDbConfigured()) return [];
+  const db = atelierDb();
+  const { data, error } = await db.rpc('public_editions', { p_limit: 50 });
+  if (error) raise(error);
+  const rows = (data ?? []) as Row[];
+  if (rows.length === 0) return [];
+  const ids = rows.map((r) => r.id);
+  const [{ data: statuses, error: e1 }, { data: people, error: e2 }] = await Promise.all([
+    db.from('editions').select('id,status').in('id', ids),
+    db.from('edition_people').select('edition_id,role,name,note_de,note_en,link,sort').in('edition_id', ids).eq('confirmed', true).order('sort'),
+  ]);
+  if (e1) raise(e1);
+  if (e2) raise(e2);
+  const statusById = new Map((statuses ?? []).map((s: Row) => [s.id, s.status]));
+  return rows.map((r) =>
+    toPublicEdition(
+      { ...r, status: statusById.get(r.id) },
+      ((people ?? []) as Row[])
+        .filter((p) => p.edition_id === r.id)
+        .map((p) => ({ role: p.role, name: p.name, note: p.note_de ? loc(p.note_de, p.note_en) : null, link: p.link ?? null })),
+      placeholdersAllowed,
+    ),
+  );
+}
+
+export async function getPublicEdition(slug: string, placeholdersAllowed: boolean): Promise<PublicEdition | null> {
+  if (!/^[a-z0-9][a-z0-9-]{2,80}$/.test(slug)) return null;
+  const all = await listPublicEditions(placeholdersAllowed);
+  return all.find((e) => e.slug === slug) ?? null;
+}
+
+export async function listFormats(): Promise<FormatView[]> {
+  if (!isAtelierDbConfigured()) return [];
+  const { data, error } = await atelierDb().from('formats').select('*').eq('active', true).order('sort');
+  if (error) raise(error);
+  return ((data ?? []) as Row[]).map((f) => ({
+    code: f.code,
+    name: loc(f.name_de, f.name_en),
+    summary: loc(f.summary_de, f.summary_en),
+    durationMinutes: f.duration_minutes,
+    defaultPriceCents: f.default_price_cents,
+    includes: Array.isArray(f.includes) ? f.includes.map((i: Row) => loc(i.de, i.en)) : [],
+    active: Boolean(f.active),
+  }));
+}
+
+export async function getSetting<T>(key: string): Promise<T | null> {
+  if (!isAtelierDbConfigured()) return null;
+  const { data, error } = await atelierDb().from('settings').select('value').eq('key', key).maybeSingle();
+  if (error) raise(error);
+  return (data?.value ?? null) as T | null;
+}
+
+/* ── Commands ─────────────────────────────────────────────────────────── */
+
+export async function createOrderWithHold(input: {
+  editionId: string;
+  quantity: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  locale: 'de' | 'en';
+  marketingConsent: boolean;
+  termsVersion: string;
+  livemode: boolean;
+}): Promise<OrderRow> {
+  const { data, error } = await atelierDb().rpc('create_order_with_hold', {
+    p_edition_id: input.editionId,
+    p_quantity: input.quantity,
+    p_first_name: input.firstName,
+    p_last_name: input.lastName,
+    p_email: input.email,
+    p_locale: input.locale,
+    p_marketing_consent: input.marketingConsent,
+    p_terms_version: input.termsVersion,
+    p_livemode: input.livemode,
+  });
+  if (error) raise(error);
+  return data as OrderRow;
+}
+
+export async function attachCheckoutSession(orderId: string, sessionId: string): Promise<void> {
+  const { error } = await atelierDb().rpc('attach_checkout_session', { p_order_id: orderId, p_session_id: sessionId });
+  if (error) raise(error);
+}
+
+export async function cancelPendingOrderById(orderId: string): Promise<void> {
+  // Used only when Stripe refused to create a session: the hold is released at once.
+  const { error } = await atelierDb()
+    .from('orders')
+    .update({ status: 'cancelled', cancelled_at: new Date().toISOString() })
+    .eq('id', orderId)
+    .eq('status', 'pending')
+    .is('stripe_session_id', null);
+  if (error) raise(error);
+}
+
+export async function confirmOrderPaid(input: {
+  sessionId: string;
+  amountTotal: number | null;
+  currency: string | null;
+  paymentIntent: string | null;
+  livemode: boolean;
+}): Promise<ConfirmOutcome> {
+  const { data, error } = await atelierDb().rpc('confirm_order_paid', {
+    p_session_id: input.sessionId,
+    p_amount_total: input.amountTotal,
+    p_currency: input.currency,
+    p_payment_intent: input.paymentIntent,
+    p_livemode: input.livemode,
+  });
+  if (error) raise(error);
+  return data as ConfirmOutcome;
+}
+
+export async function cancelPendingOrder(sessionId: string, reason: 'expired' | 'failed'): Promise<string> {
+  const { data, error } = await atelierDb().rpc('cancel_pending_order', { p_session_id: sessionId, p_reason: reason });
+  if (error) raise(error);
+  return String(data);
+}
+
+export async function recordRefund(input: {
+  paymentIntent: string;
+  refundId: string;
+  amountCents: number;
+  currency: string;
+  status: string;
+}): Promise<{ outcome: string; order_status?: string }> {
+  const { data, error } = await atelierDb().rpc('record_refund', {
+    p_payment_intent: input.paymentIntent,
+    p_stripe_refund_id: input.refundId,
+    p_amount_cents: input.amountCents,
+    p_currency: input.currency,
+    p_status: input.status,
+  });
+  if (error) raise(error);
+  return data as { outcome: string; order_status?: string };
+}
+
+export async function orderByPaymentIntent(paymentIntent: string): Promise<OrderRow | null> {
+  const { data, error } = await atelierDb().from('orders').select('*').eq('stripe_payment_intent', paymentIntent).maybeSingle();
+  if (error) raise(error);
+  return (data as OrderRow) ?? null;
+}
+
+export async function orderBySession(sessionId: string): Promise<OrderRow | null> {
+  if (!/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId)) return null;
+  const { data, error } = await atelierDb().from('orders').select('*').eq('stripe_session_id', sessionId).maybeSingle();
+  if (error) raise(error);
+  return (data as OrderRow) ?? null;
+}
+
+export async function ticketsForOrder(orderId: string): Promise<TicketRow[]> {
+  const { data, error } = await atelierDb().from('tickets').select('*').eq('order_id', orderId).order('seq');
+  if (error) raise(error);
+  return (data ?? []) as TicketRow[];
+}
+
+/* ── Stripe event inbox ───────────────────────────────────────────────── */
+
+/**
+ * Claims an event for processing. Returns false when it was already
+ * processed/ignored, or is being processed by another delivery right now
+ * (a 'processing' row younger than 5 minutes). A failed or stale row is
+ * claimed again — that is what makes Stripe's redelivery useful.
+ */
+export async function claimStripeEvent(id: string, type: string, livemode: boolean): Promise<boolean> {
+  const db = atelierDb();
+  const { error: insertError } = await db.from('stripe_events').insert({ event_id: id, type, livemode });
+  if (!insertError) return true;
+  if (insertError.code !== '23505') raise(insertError);
+  const staleBefore = new Date(Date.now() - 5 * 60_000).toISOString();
+  const { data, error } = await db
+    .from('stripe_events')
+    .update({ status: 'processing', updated_at: new Date().toISOString(), last_error: null })
+    .eq('event_id', id)
+    .or(`status.eq.failed,and(status.eq.processing,updated_at.lt.${staleBefore})`)
+    .select('event_id');
+  if (error) raise(error);
+  return (data ?? []).length === 1;
+}
+
+export async function finishStripeEvent(id: string, status: 'processed' | 'ignored' | 'failed', lastError?: string): Promise<void> {
+  const { error } = await atelierDb()
+    .from('stripe_events')
+    .update({ status, last_error: lastError?.slice(0, 300) ?? null, updated_at: new Date().toISOString() })
+    .eq('event_id', id);
+  if (error) raise(error);
+}
+
+/* ── Waitlist and private enquiries ───────────────────────────────────── */
+
+export async function joinWaitlist(input: {
+  editionId: string | null;
+  name: string;
+  email: string;
+  quantity: number;
+  locale: 'de' | 'en';
+}): Promise<{ created: boolean; id?: string }> {
+  const { data, error } = await atelierDb()
+    .from('waitlist')
+    .insert({ edition_id: input.editionId, name: input.name, email: input.email.toLowerCase(), quantity: input.quantity, locale: input.locale })
+    .select('id')
+    .maybeSingle();
+  if (error?.code === '23505') return { created: false };
+  if (error) raise(error);
+  return { created: true, id: data?.id };
+}
+
+export async function createPrivateEnquiry(input: {
+  kind: 'private_atelier' | 'corporate_atelier' | 'private_after_dark' | 'other';
+  groupSize: number;
+  preferredDate: string | null;
+  name: string;
+  email: string;
+  phone: string | null;
+  company: string | null;
+  message: string;
+  locale: 'de' | 'en';
+}): Promise<string> {
+  const { data, error } = await atelierDb()
+    .from('private_enquiries')
+    .insert({
+      kind: input.kind,
+      group_size: input.groupSize,
+      preferred_date: input.preferredDate,
+      name: input.name,
+      email: input.email.toLowerCase(),
+      phone: input.phone,
+      company: input.company,
+      message: input.message,
+      locale: input.locale,
+    })
+    .select('id')
+    .single();
+  if (error) raise(error);
+  return data.id as string;
+}
+
+export async function enqueueEmail(dedupeKey: string, kind: string, refs: { orderId?: string; refId?: string; note?: string }): Promise<void> {
+  const { error } = await atelierDb()
+    .from('email_outbox')
+    .upsert(
+      { dedupe_key: dedupeKey, kind, order_id: refs.orderId ?? null, ref_id: refs.refId ?? null, note: refs.note ?? null },
+      { onConflict: 'dedupe_key', ignoreDuplicates: true },
+    );
+  if (error) raise(error);
+}
+
+export { AtelierError };

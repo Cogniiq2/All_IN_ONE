@@ -243,6 +243,25 @@ describe('Stripe — webhook ingress', () => {
     expect(await storedEvents()).toHaveLength(0);
   });
 
+  it('drops BoLaGio Atelier events — the other business area — without storing or acting on them', async () => {
+    const atelierMeta = { bolagio_area: 'atelier', atelier_order: 'ATL-7K2M-9QXR', atelier_order_id: '0f9e8d7c-6b5a-4c3d-8e2f-1a0b9c8d7e6f' };
+    await h.stripe.webhook({
+      type: 'checkout.session.completed',
+      object: { id: 'cs_test_atelier1', object: 'checkout.session', mode: 'payment', payment_status: 'paid', amount_total: 11800, currency: 'eur', payment_intent: 'pi_atelier1', metadata: atelierMeta },
+    });
+    await h.stripe.webhook({
+      type: 'payment_intent.succeeded',
+      object: { id: 'pi_atelier1', object: 'payment_intent', status: 'succeeded', amount: 11800, amount_received: 11800, currency: 'eur', metadata: atelierMeta },
+    });
+    // Even a forged accommodation-looking reference inside Atelier metadata needs this environment too.
+    await h.stripe.webhook({
+      type: 'payment_intent.amount_capturable_updated',
+      object: { id: 'pi_atelier2', object: 'payment_intent', status: 'requires_capture', amount: 5900, currency: 'eur', metadata: { ...atelierMeta, reference: 'BLG-ABC123' } },
+    });
+    await h.stripe.webhook({ type: 'refund.created', object: { id: 're_atelier1', object: 'refund', status: 'succeeded', amount: 11800, currency: 'eur', payment_intent: 'pi_atelier1', metadata: atelierMeta } });
+    expect(await storedEvents()).toHaveLength(0);
+  });
+
   it('a dispute on a confirmed booking is recorded and escalated, never auto-handled', async () => {
     const { reference } = await holdBooking(h);
     const order = await stripeOrder(reference);
