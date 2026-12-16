@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { loadTransactions, unitNamer } from '@/lib/finance/queries';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { one, pageOf, qs, type Params } from '@/lib/finance/params';
 import { KIND_LABEL, CHANNEL_LABEL } from '@/lib/finance/presentation';
@@ -21,6 +21,8 @@ const PAGE_SIZE = 50;
  * detail; no bulk classification exists here by design.
  */
 export default async function TransactionsPage({ searchParams }: { searchParams: Params }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance/transactions');
   const page = pageOf(searchParams);
   const filters = {
     from: one(searchParams, 'from', 10), to: one(searchParams, 'to', 10), kind: one(searchParams, 'kind', 20), sourceType: one(searchParams, 'source', 20), unitId: one(searchParams, 'unit', 60), category: one(searchParams, 'category', 60),

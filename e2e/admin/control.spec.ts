@@ -16,9 +16,11 @@ test('A01 · without a session, /admin redirects to the login page with noindex 
   expect(page.url()).toContain('/admin/login');
   expect(response?.headers()['x-robots-tag']).toContain('noindex');
   expect(response?.headers()['cache-control']).toContain('no-store');
-  // The internal health endpoint is not public either.
+  // The internal health endpoint tells an unsigned caller only up or down —
+  // a status code, no body (O-06); the details need an HMAC v2 signature.
   const health = await fetch(`${state().app}/api/internal/health`);
-  expect(health.status).toBe(401);
+  expect([200, 503]).toContain(health.status);
+  expect(await health.text()).toBe('');
 });
 
 test('A02 · a viewer reads everything and is offered no write', async ({ page, context }) => {

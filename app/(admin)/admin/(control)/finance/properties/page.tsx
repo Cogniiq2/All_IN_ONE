@@ -6,10 +6,13 @@ import { ALLOCATION_LABEL } from '@/lib/finance/presentation';
 import { PageHeader, Section, ErrorNotice, Notice } from '@/components/admin/primitives';
 import { Money, Pct, RangeForm, LedgerRow, Provenance } from '@/components/admin/finance/primitives';
 import { ExportButton } from '@/components/admin/finance/controls';
+import { requireOperator } from '@/lib/admin/auth';
 
 export const metadata: Metadata = { title: 'Property profitability' };
 
 export default async function PropertiesPage({ searchParams }: { searchParams: Params }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance/properties');
   const range = rangeOf(searchParams, 'ytd');
   const result = await loadProperties(range);
   if (!result.ok) return <><PageHeader eyebrow="Money · Reports" title="By apartment" /><ErrorNotice title="Property profitability could not be built.">{result.error}</ErrorNotice></>;

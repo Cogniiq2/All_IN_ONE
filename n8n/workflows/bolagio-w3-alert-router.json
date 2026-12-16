@@ -1,0 +1,310 @@
+{
+  "name": "BoLaGio · Alert Router",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "4d7b81db-1be5-4a41-b565-e83f42781d4e",
+      "name": "When called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function resolveTransport() {\n  const value = String($env.BOLAGIO_ALERT_TRANSPORT || 'disabled').trim().toLowerCase();\n  const allowed = [\"disabled\",\"webhook\",\"email\"];\n  if (!allowed.includes(value)) throw new Error('BOLAGIO_ALERT_TRANSPORT has an unsupported value; expected one of ' + allowed.join(', '));\n  return value;\n}\n// Generic incoming-webhook payload: \"text\" is read by Slack and Teams, \"content\" by Discord.\n// Alert bodies carry a booking reference and a code — never guest data.\nfunction formatAlert(alert) {\n  const level = String(alert.level || 'HIGH').toUpperCase();\n  const environment = String(alert.environment || $env.BOLAGIO_ENVIRONMENT || 'unknown');\n  const lines = ['[' + environment + '] ' + level + ' · ' + alert.code + ' — ' + alert.title];\n  if (alert.detail) lines.push(String(alert.detail));\n  if (alert.reference) lines.push('Reference: ' + alert.reference);\n  const text = lines.join('\\n');\n  return {\n    level: level,\n    code: String(alert.code),\n    title: String(alert.title),\n    detail: alert.detail ? String(alert.detail) : undefined,\n    reference: alert.reference ? String(alert.reference) : undefined,\n    environment: environment,\n    source: 'bolagio-n8n',\n    text: text,\n    content: text,\n  };\n}\n\n// Accepts (1) a pre-shaped alert from W4 ({ alert: {priority, level, code, title, detail} }),\n// (2) an incident.opened / incident.repeat event from W1, or (3) a staff-alert event.\n// Guest data is never read. P2/P3 never page: they are acknowledged as digest-only.\nconst EVENT_ALERTS = {\n  \"booking.paid_unfinalized\": {\n    \"priority\": \"P0\",\n    \"title\": \"Paid booking not finalised at the channel manager\"\n  },\n  \"booking.manual_review_required\": {\n    \"priority\": \"P1\",\n    \"title\": \"Booking needs a human decision\"\n  },\n  \"booking.release_failed\": {\n    \"priority\": \"P1\",\n    \"title\": \"Hold could not be verifiably released\"\n  },\n  \"booking.cancellation_requested\": {\n    \"priority\": \"P1\",\n    \"title\": \"Guest requested a cancellation\"\n  },\n  \"payment.refunded\": {\n    \"priority\": \"P1\",\n    \"title\": \"Refund recorded\"\n  },\n  \"payment.failed\": {\n    \"priority\": \"P2\",\n    \"title\": \"Payment capture denied by the provider\"\n  },\n  \"invoice.required\": {\n    \"priority\": \"P2\",\n    \"title\": \"Invoice required for a confirmed booking\"\n  },\n  \"enquiry.sla_due\": {\n    \"priority\": \"P2\",\n    \"title\": \"Enquiry past its reply deadline\"\n  }\n};\nconst LEVEL = { P0: 'CRITICAL', P1: 'HIGH', P2: 'MEDIUM', P3: 'LOW' };\nconst input = $input.first().json;\nconst state = $getWorkflowStaticData('global');\nconst delivered = Array.isArray(state.bolagioDelivered) ? state.bolagioDelivered : [];\nconst type = String(input.type || '');\nconst payload = input.payload && typeof input.payload === 'object' ? input.payload : {};\nlet alert;\nlet dedupeKey = null;\n\nif (input.alert && typeof input.alert === 'object') {\n  alert = input.alert;\n} else if (type === 'incident.opened' || type === 'incident.repeat') {\n  const incidentId = String(payload.incidentId || '');\n  if (!new RegExp('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', 'i').test(incidentId)) throw new Error('incident event without an incident id');\n  const slot = Number(payload.slot || 0);\n  dedupeKey = 'incident:' + incidentId + ':' + String(slot);\n  const priority = ['P0', 'P1', 'P2', 'P3'].includes(payload.priority) ? payload.priority : 'P1';\n  const controlPath = String(payload.controlPath || '');\n  const site = String($env.BOLAGIO_SITE_URL || '').replace(new RegExp('/+$'), '');\n  const details = [\n    (type === 'incident.repeat' ? 'Still open, not acknowledged (repeat ' + String(slot) + ')' : 'Opened'),\n    'occurrences ' + String(Number(payload.occurrences || 1)),\n  ];\n  if (payload.division) details.push('division ' + String(payload.division));\n  if (controlPath.startsWith('/admin/')) details.push('Acknowledge in Control: ' + site + controlPath);\n  alert = { priority: priority, level: LEVEL[priority], code: String(payload.code || 'INCIDENT'), title: String(payload.title || 'Incident'), detail: details.join(' · '), reference: payload.reference || null };\n} else {\n  const known = EVENT_ALERTS[type] || { priority: 'P1', title: 'Operational event ' + type };\n  const details = ['Outbox event ' + type, 'attempt ' + String(input.attempt || 1)];\n  if (payload.code) details.push('code ' + String(payload.code));\n  if (payload.reason) details.push('reason ' + String(payload.reason).slice(0, 120));\n  if (payload.amountCents !== undefined && payload.currency) details.push('amount ' + String(payload.amountCents) + ' ' + String(payload.currency) + ' (cents)');\n  if (payload.partial === true) details.push('partial refund');\n  dedupeKey = input.eventId ? 'event:' + String(input.eventId) : null;\n  alert = { priority: known.priority, level: LEVEL[known.priority], code: payload.code ? String(payload.code) : type, title: known.title, detail: details.join(' · '), reference: input.reference || payload.reference || null };\n}\n\nconst priority = ['P0', 'P1', 'P2', 'P3'].includes(alert.priority) ? alert.priority : 'P1';\nconst formatted = formatAlert(Object.assign({}, alert, { level: alert.level || LEVEL[priority], title: '[' + priority + '] ' + String(alert.title) }));\nlet transport = resolveTransport();\nlet reason = null;\nif (priority === 'P2' || priority === 'P3') { transport = 'disabled'; reason = 'digest_only'; }\nelse if (dedupeKey && delivered.includes(dedupeKey)) { transport = 'disabled'; reason = 'duplicate'; }\nreturn [{ json: {\n  eventId: input.eventId || null,\n  transport: transport,\n  reason: reason,\n  dedupeKey: dedupeKey,\n  priority: priority,\n  alert: formatted,\n  subject: '[BoLaGio ' + formatted.environment + '] ' + priority + ' ' + formatted.code,\n  text: formatted.text,\n} }];\n"
+      },
+      "id": "6564f836-fb36-48df-9bd9-e08d1baa757a",
+      "name": "Shape alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "7489f9b2-82e5-4c23-ac40-f659980e1f4b",
+                    "leftValue": "={{ $json.transport }}",
+                    "rightValue": "disabled",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "disabled"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e3ac5f2e-f541-4697-a7a9-2d744861b299",
+                    "leftValue": "={{ $json.transport }}",
+                    "rightValue": "webhook",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "webhook"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d3c98658-fcef-424d-8f52-a939efedf87f",
+                    "leftValue": "={{ $json.transport }}",
+                    "rightValue": "email",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "email"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "1efb641f-a379-4cc5-af91-ae4850442d70",
+      "name": "Alert transport",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Not delivered: transport disabled, digest-only priority, or already delivered for\n// this incident slot. Acknowledged; the condition stays visible in Control and on\n// /api/internal/health.\nconst item = $input.first().json;\nreturn [{ json: { eventId: item.eventId, ok: true, outcome: item.reason || 'skipped', transport: 'disabled', code: item.alert.code } }];\n"
+      },
+      "id": "d121ff3f-52fe-4237-805c-a3079df8c7d0",
+      "name": "Skip (not paged)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BOLAGIO_ALERT_WEBHOOK_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.alert) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "c7fce99e-c7e2-4f4a-9811-4e0c50a16060",
+      "name": "POST to alert webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        760,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.BOLAGIO_MAIL_FROM }}",
+        "options": {
+          "appendAttribution": false
+        },
+        "toEmail": "={{ $env.BOLAGIO_ALERT_EMAIL_TO }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}"
+      },
+      "id": "10b69eda-5a72-42a0-93fc-eac4ea8ab8fd",
+      "name": "Send alert e-mail",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        760,
+        500
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "UJdSGEGXT0Aq04sU",
+          "name": "BoLaGio SMTP"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Error text never carries guest data: e-mail addresses are masked, length capped.\nfunction redact(text) {\n  const raw = text === undefined || text === null ? '' : (typeof text === 'string' ? text : (text.message || JSON.stringify(text)));\n  return String(raw).replace(new RegExp('[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\\\.[A-Za-z]{2,}', 'g'), '[email]').slice(0, 400);\n}\n\n// Interpret the delivery node's output (webhook or e-mail; three tries each). Errors\n// became items: the event fails and the backend retries it with backoff; W6 sees the\n// node error. A delivered incident slot is remembered so a re-claim is not re-sent.\nconst shaped = $('Shape alert').first().json;\nconst response = $input.first().json || {};\nif (response.error !== undefined && response.error !== null) {\n  return [{ json: { eventId: shaped.eventId, ok: false, outcome: 'delivery_failed', code: shaped.alert.code, error: 'alert transport ' + shaped.transport + ': ' + redact(response.error) } }];\n}\nif (shaped.dedupeKey) {\n  const state = $getWorkflowStaticData('global');\n  const delivered = Array.isArray(state.bolagioDelivered) ? state.bolagioDelivered : [];\n  delivered.push(shaped.dedupeKey);\n  state.bolagioDelivered = delivered.slice(-500);\n}\nreturn [{ json: { eventId: shaped.eventId, ok: true, outcome: 'delivered', transport: shaped.transport, code: shaped.alert.code, priority: shaped.priority } }];\n"
+      },
+      "id": "9e04c06b-118a-44b7-befa-18ca2b46d735",
+      "name": "Return result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "When called": {
+      "main": [
+        [
+          {
+            "node": "Shape alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape alert": {
+      "main": [
+        [
+          {
+            "node": "Alert transport",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert transport": {
+      "main": [
+        [
+          {
+            "node": "Skip (not paged)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "POST to alert webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send alert e-mail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip (not paged)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST to alert webhook": {
+      "main": [
+        [
+          {
+            "node": "Return result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send alert e-mail": {
+      "main": [
+        [
+          {
+            "node": "Return result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "errorWorkflow": "A2cTUS2WXAeObiEM"
+  },
+  "tags": [
+    {
+      "name": "bolagio"
+    }
+  ],
+  "id": "JyvaFI6cjDDgMqSm",
+  "active": false,
+  "pinData": {}
+}

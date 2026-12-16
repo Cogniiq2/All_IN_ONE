@@ -46,6 +46,14 @@ export interface SessionClaims {
    * cookies and different keys are considered.
    */
   aud?: string;
+  /**
+   * C-01: present and `true` only on an operator session that completed the
+   * second factor (TOTP through Supabase Auth MFA). Where MFA is required,
+   * `currentOperator` refuses a token without it.
+   */
+  mfa?: true;
+  /** C-04: a random session id, for the audit trail and future per-session revocation. */
+  sid?: string;
 }
 
 export type SessionVerdict =
@@ -95,7 +103,7 @@ export function isUsableSecret(secret: string | undefined): secret is string {
  * token is structurally distinct.
  */
 export async function signSession(
-  input: { sub: string; email: string; audience?: string },
+  input: { sub: string; email: string; audience?: string; mfa?: boolean; sid?: string },
   secret: string,
   now: Date = new Date()
 ): Promise<string> {
@@ -108,6 +116,8 @@ export async function signSession(
     iat,
     exp: iat + SESSION_TTL_SECONDS,
     ...(input.audience ? { aud: input.audience } : {}),
+    ...(input.mfa ? { mfa: true as const } : {}),
+    ...(input.sid ? { sid: input.sid } : {}),
   };
   const body = base64url(encoder.encode(JSON.stringify(claims)));
   const signature = await crypto.subtle.sign('HMAC', await hmacKey(secret), encoder.encode(body));
@@ -153,7 +163,9 @@ export async function verifySession(
     typeof claims.sub !== 'string' ||
     typeof claims.email !== 'string' ||
     typeof claims.iat !== 'number' ||
-    typeof claims.exp !== 'number'
+    typeof claims.exp !== 'number' ||
+    (claims.mfa !== undefined && claims.mfa !== true) ||
+    (claims.sid !== undefined && (typeof claims.sid !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(claims.sid)))
   ) {
     return { ok: false, reason: 'malformed' };
   }

@@ -1,5 +1,12 @@
 # Runbook — staging activation of the BoLaGio n8n package
 
+> **Package W1–W6 (2026-12).** The workflows were renamed (*Outbox Event Pump* → *Ops Event
+> Pump* W1, *Operational Alert* → *Alert Router* W3, *Health Poll* → *Watchdog* W4) and *Digest*
+> (W5) was added. **Guest Message is retired** (`n8n/retired/`): the application sends guest
+> e-mail, so every step below that concerns Guest Message, `BOLAGIO_MESSAGING_TRANSPORT` or
+> guest-message deliveries no longer applies. Requests are signed **HMAC v2** and the client
+> refuses any origin but its pinned one. Read `n8n/README.md` §1, §2 and §4b first.
+
 Goal: the six workflows running against the **staging** worker, proven
 end-to-end with the `test` transport, then with real transports pointed at
 places that may receive test traffic. Nothing here touches production.
@@ -35,13 +42,13 @@ places that may receive test traffic. Nothing here touches production.
 2. **Error Handler first.** Activate *BoLaGio · Error Handler*. With
    `BOLAGIO_ALERT_TRANSPORT` unset it delivers nothing, but every later
    failure is now recorded as an execution you can read.
-3. **Health, manually.** *BoLaGio · Health Poll → Test workflow*. The poll
+3. **Health, manually.** *BoLaGio · Watchdog → Test workflow*. The poll
    node runs without error and outputs zero or one item. Then activate it.
    After 10 minutes: executions every 5 minutes, all green.
 4. **Pump, manually, test transport.** Set
    `BOLAGIO_MESSAGING_TRANSPORT=test`, restart n8n. Produce a
    `booking.confirmed` on staging (sandbox E2E) or requeue one. *BoLaGio ·
-   Outbox Event Pump → Test workflow*. Assert `test-mode.md` §4: one
+   Ops Event Pump → Test workflow*. Assert `test-mode.md` §4: one
    `booking_confirmation` row, `provider='test'`, event acked once.
    Run it again: nothing claimed. Requeue the event, run again:
    `already_sent`, acked, still one row.
@@ -56,7 +63,7 @@ places that may receive test traffic. Nothing here touches production.
    `BOLAGIO_ALERT_WEBHOOK_URL` to the **staging** alerts channel; restart.
    Requeue a `booking.manual_review_required` event (or any alert-routed
    event). One message appears in the channel with reference and code, no
-   guest data. Deactivate and reactivate the Health Poll so its next run
+   guest data. Deactivate and reactivate the Watchdog so its next run
    starts from empty state; with any CRITICAL/HIGH condition open on
    staging it posts `HEALTH_ALERTS` exactly once and then stays quiet.
 7. **SMTP rehearsal.** Point the staging booking's guest e-mail at a
@@ -86,9 +93,9 @@ select status, count(*) from bolagio_outbox_events group by 1; -- nothing stuck 
 
 ## Rollback
 
-Deactivate **BoLaGio · Outbox Event Pump**. That is the whole rollback:
+Deactivate **BoLaGio · Ops Event Pump**. That is the whole rollback:
 events accumulate in the outbox, nothing is lost, nothing is sent, and
-leases already held lapse within five minutes. Deactivate the Health Poll
+leases already held lapse within five minutes. Deactivate the Watchdog
 too if its channel is noisy. Workflows stay imported; re-activate when
 fixed. To roll back a package version, check out the previous commit and
 re-run the CLI import — same ids, in-place update.

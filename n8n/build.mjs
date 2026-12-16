@@ -2,6 +2,15 @@
 /**
  * BoLaGio n8n package — deterministic workflow generator.
  *
+ * The target inventory (docs/platform-audit/04-target-architecture.md §4.4.2):
+ *   W1 Ops Event Pump   claims ops-audience outbox rows only (HMAC v2)
+ *   W2 Cleaning Routing turnover work item, no guest name
+ *   W3 Alert Router     incidents and staff alerts; P0 repeats until acknowledged in Control
+ *   W4 Watchdog         signed health poll every 5 min; two consecutive failures = down
+ *   W5 Digest           07:30 Europe/Berlin daily, plus the weekly digest on Mondays
+ *   W6 Error Handler    n8n's own failures
+ * Guest Message is retired (n8n/retired/): the application sends guest email.
+ *
  *   node n8n/build.mjs              writes n8n/workflows/*.json
  *   node n8n/build.mjs --out DIR    writes the same files into DIR
  *
@@ -56,29 +65,39 @@ function credentialPlaceholderId(name) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const NAMES = {
-  pump: 'BoLaGio · Outbox Event Pump',
-  guest: 'BoLaGio · Guest Message',
+  pump: 'BoLaGio · Ops Event Pump',
   cleaning: 'BoLaGio · Cleaning Routing',
-  alert: 'BoLaGio · Operational Alert',
-  health: 'BoLaGio · Health Poll',
+  alert: 'BoLaGio · Alert Router',
+  watchdog: 'BoLaGio · Watchdog',
+  digest: 'BoLaGio · Digest',
   error: 'BoLaGio · Error Handler',
 };
 
 const IDS = Object.fromEntries(Object.entries(NAMES).map(([key, name]) => [key, workflowId(name)]));
 
 const FILES = {
-  pump: 'bolagio-outbox-event-pump.json',
-  guest: 'bolagio-guest-message.json',
-  cleaning: 'bolagio-cleaning-routing.json',
-  alert: 'bolagio-operational-alert.json',
-  health: 'bolagio-health-poll.json',
-  error: 'bolagio-error-handler.json',
+  pump: 'bolagio-w1-ops-event-pump.json',
+  cleaning: 'bolagio-w2-cleaning-routing.json',
+  alert: 'bolagio-w3-alert-router.json',
+  watchdog: 'bolagio-w4-watchdog.json',
+  digest: 'bolagio-w5-digest.json',
+  error: 'bolagio-w6-error-handler.json',
 };
 
 const SMTP_CREDENTIAL = { smtp: { id: credentialPlaceholderId('BoLaGio SMTP'), name: 'BoLaGio SMTP' } };
 
 const WORKER = 'n8n-bolagio';
 const CLAIM_LIMIT = 20;
+
+/**
+ * The backend origin each package may talk to — pinned (04 §4.4.2 "base URL
+ * pinned by a repo test"). The client refuses to sign a request for any other
+ * origin, so a production workflow pointed at staging (or the reverse) stops
+ * instead of carrying production signatures elsewhere. tests/n8n-workflows.test.ts
+ * holds this value to SITE_URL in lib/content/brand.ts, and the staging copy
+ * (n8n/build-staging.mjs) to the staging Worker's PUBLIC_ORIGIN in wrangler.jsonc.
+ */
+const PINNED_ORIGIN = 'https://bolagio-residences.de';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Shared Code-node JavaScript.
@@ -89,48 +108,56 @@ const CLAIM_LIMIT = 20;
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * The signed request to the BoLaGio internal API. Identical text in every
- * workflow. The body STRING is built by the caller, signed here, and handed to
- * n8n's HTTP helper unchanged — the signature is over the bytes that leave the
- * node, never over a re-serialised object.
+ * The signed request to the BoLaGio internal API — HMAC v2 (E-11). Identical
+ * text in every workflow. The body STRING is built by the caller, signed here,
+ * and handed to n8n's HTTP helper unchanged.
  */
 const SIGNED_REQUEST = String.raw`// ═══ BoLaGio internal API client — identical in every "BoLaGio ·" workflow ═══
-// HMAC-SHA256 over "v1:<unix seconds>:<raw body>" (docs/n8n-booking-contract.md §2).
-// The body string is built once, signed, and sent unchanged. A GET signs "".
+// HMAC v2 (docs/n8n-booking-contract.md §2): HMAC-SHA256 over
+//   "v2:<unix seconds>:<nonce>:<METHOD>:<path?query>:<hex sha256(raw body)>"
+// headers x-bolagio-timestamp, x-bolagio-nonce, x-bolagio-signature: v2=<hex>.
+// The body string is built once, signed, and sent unchanged. A GET hashes "".
 // Requires: NODE_FUNCTION_ALLOW_BUILTIN to include "crypto", env access in Code nodes.
 const crypto = require('crypto');
 const helpers = this.helpers;
+const BOLAGIO_PINNED_ORIGIN = '` + PINNED_ORIGIN + String.raw`';
 
 function bolagioConfig() {
   const site = String($env.BOLAGIO_SITE_URL || '').replace(new RegExp('/+$'), '');
   const secret = String($env.BOLAGIO_N8N_INTERNAL_SECRET || '');
-  if (!new RegExp('^https?://').test(site)) throw new Error('BOLAGIO_SITE_URL is not set (expected https://host without trailing slash)');
+  if (!site) throw new Error('BOLAGIO_SITE_URL is not set (expected ' + BOLAGIO_PINNED_ORIGIN + ')');
+  if (site !== BOLAGIO_PINNED_ORIGIN) throw new Error('BOLAGIO_SITE_URL is not the pinned origin of this package (' + BOLAGIO_PINNED_ORIGIN + ')');
   if (!secret) throw new Error('BOLAGIO_N8N_INTERNAL_SECRET is not set');
   return { site, secret };
 }
 
-function bolagioSignature(secret, timestamp, rawBody) {
-  return 'v1=' + crypto.createHmac('sha256', secret).update('v1:' + timestamp + ':' + rawBody).digest('hex');
+function bolagioSignature(secret, timestamp, nonce, method, pathAndQuery, rawBody) {
+  const bodyHash = crypto.createHash('sha256').update(rawBody, 'utf8').digest('hex');
+  const canonical = 'v2:' + timestamp + ':' + nonce + ':' + method + ':' + pathAndQuery + ':' + bodyHash;
+  return 'v2=' + crypto.createHmac('sha256', secret).update(canonical).digest('hex');
 }
 
-async function bolagioRequest(method, path, rawBody) {
+async function bolagioRequest(method, path, rawBody, timeoutMs) {
   const config = bolagioConfig();
-  const body = method === 'GET' ? '' : String(rawBody);
+  const verb = String(method).toUpperCase();
+  const body = verb === 'GET' ? '' : String(rawBody);
   const timestamp = String(Math.floor(Date.now() / 1000));
+  const nonce = crypto.randomBytes(18).toString('base64url');
   const headers = {
     'x-bolagio-timestamp': timestamp,
-    'x-bolagio-signature': bolagioSignature(config.secret, timestamp, body),
+    'x-bolagio-nonce': nonce,
+    'x-bolagio-signature': bolagioSignature(config.secret, timestamp, nonce, verb, path, body),
     accept: 'application/json',
   };
   const options = {
-    method: method,
+    method: verb,
     url: config.site + path,
     headers: headers,
     returnFullResponse: true,
     ignoreHttpStatusErrors: true,
-    timeout: 20000,
+    timeout: timeoutMs || 20000,
   };
-  if (method !== 'GET') {
+  if (verb !== 'GET') {
     headers['content-type'] = 'application/json';
     options.body = body;
     options.json = false;
@@ -147,7 +174,7 @@ async function bolagioRequest(method, path, rawBody) {
 }
 
 function bolagioExpect(result, path) {
-  if (result.status === 401) throw new Error('BoLaGio ' + path + ': 401 (secret mismatch, clock skew or re-serialised body)');
+  if (result.status === 401) throw new Error('BoLaGio ' + path + ': 401 (secret mismatch, clock skew over 120 s, path or body mismatch, or replay)');
   if (result.status < 200 || result.status >= 300) throw new Error('BoLaGio ' + path + ': HTTP ' + result.status);
   return result.data;
 }
@@ -209,6 +236,8 @@ function makeBuilder(workflowName) {
     const node = { parameters, id: nodeId(workflowName, name), name, type, typeVersion, position };
     if (extra.credentials) node.credentials = extra.credentials;
     if (extra.onError) node.onError = extra.onError;
+    // Delivery nodes retry three times before their error becomes an item (04 §4.4.2).
+    if (extra.retry) Object.assign(node, { retryOnFail: true, maxTries: 3, waitBetweenTries: 2000 });
     if (extra.notes) node.notes = extra.notes;
     nodes.push(node);
     return name;
@@ -225,14 +254,15 @@ function makeBuilder(workflowName) {
 
   const noOp = (name, position) => add(name, 'n8n-nodes-base.noOp', 1, {}, position);
 
-  const executeWorkflow = (name, targetId, position) =>
+  /** mode 'once' hands all items to one sub-execution; 'each' starts one per item. */
+  const executeWorkflow = (name, targetId, position, mode = 'once') =>
     add(
       name,
       'n8n-nodes-base.executeWorkflow',
       1.1,
       {
         workflowId: { __rl: true, mode: 'id', value: targetId },
-        mode: 'once',
+        mode,
         options: { waitForSubWorkflow: true },
       },
       position,
@@ -244,6 +274,10 @@ function makeBuilder(workflowName) {
 
   const schedule = (name, interval, position) =>
     add(name, 'n8n-nodes-base.scheduleTrigger', 1.2, { rule: { interval: [interval] } }, position);
+
+  /** A cron schedule; the workflow's timezone setting (Europe/Berlin) applies. */
+  const cron = (name, expression, position) =>
+    add(name, 'n8n-nodes-base.scheduleTrigger', 1.2, { rule: { interval: [{ field: 'cronExpression', expression }] } }, position);
 
   /** A string-equals Switch on `$json.<field>` with named outputs and a fallback "extra" output. */
   function stringSwitch(name, field, outputs, position) {
@@ -314,7 +348,7 @@ function makeBuilder(workflowName) {
         options: { timeout: 15000 },
       },
       position,
-      { onError: 'continueRegularOutput' }
+      { onError: 'continueRegularOutput', retry: true }
     );
   }
 
@@ -325,7 +359,7 @@ function makeBuilder(workflowName) {
       2.1,
       { fromEmail: '={{ $env.BOLAGIO_MAIL_FROM }}', options: { appendAttribution: false }, ...params },
       position,
-      { credentials: SMTP_CREDENTIAL, onError: 'continueRegularOutput' }
+      { credentials: SMTP_CREDENTIAL, onError: 'continueRegularOutput', retry: true }
     );
   }
 
@@ -340,7 +374,7 @@ function makeBuilder(workflowName) {
   }
 
   return {
-    add, connect, code, noOp, executeWorkflow, subWorkflowTrigger, schedule, stringSwitch, ifEquals,
+    add, connect, code, noOp, executeWorkflow, subWorkflowTrigger, schedule, cron, stringSwitch, ifEquals,
     jsonWebhook, email, transportSwitch, wireTransportFallback,
     build(extraSettings = {}) {
       return { nodes, connections, extraSettings };
@@ -348,8 +382,23 @@ function makeBuilder(workflowName) {
   };
 }
 
-function finish(name, id, built, { errorWorkflow = IDS.error } = {}) {
-  const settings = { executionOrder: 'v1', timezone: 'Europe/Berlin', ...built.extraSettings };
+/**
+ * Workflow settings. Every workflow reports to W6 except W6 itself; executions
+ * with errors are always kept; successful ones are kept except where noted
+ * (W4 polls every five minutes and keeps only failures). How LONG executions
+ * are kept (errors 30 days, success 7 days) is the instance's
+ * EXECUTIONS_DATA_MAX_AGE / pruning setting — see n8n/README.md §5.
+ */
+function finish(name, id, built, { errorWorkflow = IDS.error, saveSuccess = 'all' } = {}) {
+  const settings = {
+    executionOrder: 'v1',
+    timezone: 'Europe/Berlin',
+    saveDataErrorExecution: 'all',
+    saveDataSuccessExecution: saveSuccess,
+    saveManualExecutions: false,
+    saveExecutionProgress: false,
+    ...built.extraSettings,
+  };
   if (errorWorkflow) settings.errorWorkflow = errorWorkflow;
   return {
     name,
@@ -364,16 +413,9 @@ function finish(name, id, built, { errorWorkflow = IDS.error } = {}) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// (A) Outbox Event Pump
+// W1 · Ops Event Pump — claims the `ops` audience only (lib/n8n/audience.ts)
 // ─────────────────────────────────────────────────────────────────────────────
 
-const GUEST_KINDS = {
-  'booking.confirmed': 'booking_confirmation',
-  'guest.prearrival_ready': 'prearrival',
-  'guest.checkin_ready': 'checkin',
-  'guest.checkout_ready': 'checkout',
-  'review.requested': 'review_request',
-};
 const CLEANING_ACTIONS = {
   'cleaning.required': 'upsert',
   'cleaning.rescheduled': 'upsert',
@@ -387,28 +429,23 @@ const ALERT_TYPES = [
   'payment.refunded',
   'payment.failed',
   'invoice.required',
+  'enquiry.sla_due',
 ];
 const SILENT_TYPES = ['booking.held', 'payment.order_created', 'payment.completed', 'booking.cancelled', 'booking.expired'];
+/** Families matched on the part before the first dot (lib/n8n/audience.ts OPS_EVENT_FAMILIES). */
+const FAMILY_ROUTES = { incident: 'alert', turnover: 'cleaning' };
 
-const ROUTES = [
-  'guest:booking_confirmation',
-  'guest:prearrival',
-  'guest:checkin',
-  'guest:checkout',
-  'guest:review_request',
-  'cleaning',
-  'alert',
-  'silent',
-  'unsupported',
-];
+const ROUTES = ['cleaning', 'alert', 'silent', 'unsupported'];
 
 const CLAIM_CODE =
   SIGNED_REQUEST +
   String.raw`
-// Claim a batch. The claim is a five-minute LEASE, not a removal: an execution that
-// dies mid-batch leaves rows whose lease lapses, and the next claim picks them up.
+// Claim a batch of OPS events. The claim is a five-minute LEASE, not a removal: an
+// execution that dies mid-batch leaves rows whose lease lapses, and the next claim
+// picks them up. audience 'ops' makes the backend serve turnovers, incidents, enquiry
+// deadlines and staff alerts ONLY — guest-message events never reach n8n.
 const WORKER = '` + WORKER + String.raw`';
-const body = JSON.stringify({ action: 'claim', worker: WORKER, limit: ` + String(CLAIM_LIMIT) + String.raw` });
+const body = JSON.stringify({ action: 'claim', worker: WORKER, limit: ` + String(CLAIM_LIMIT) + String.raw`, audience: 'ops' });
 const claimed = bolagioExpect(await bolagioRequest('POST', '/api/internal/outbox', body), '/api/internal/outbox');
 const events = claimed && Array.isArray(claimed.events) ? claimed.events : [];
 // One item per event; no events → no items → the rest of the workflow does not run.
@@ -426,28 +463,31 @@ return events.map(function (event) {
 });
 `;
 
-const CLASSIFY_CODE = String.raw`// Decide what an event means. Only known (type, version 1) pairs get a route;
-// everything else is refused explicitly, so an unknown event dead-letters visibly
-// instead of being acknowledged away.
-const GUEST_KINDS = ` + JSON.stringify(GUEST_KINDS, null, 2) + String.raw`;
+const CLASSIFY_CODE = String.raw`// Decide what an event means. Only known (type, version 1) pairs of the ops audience
+// get a route; everything else — a guest-message event included, should the API ever
+// serve one — is refused explicitly and dead-letters visibly.
 const CLEANING_ACTIONS = ` + JSON.stringify(CLEANING_ACTIONS, null, 2) + String.raw`;
 const ALERT_TYPES = ` + JSON.stringify(ALERT_TYPES) + String.raw`;
 const SILENT_TYPES = ` + JSON.stringify(SILENT_TYPES) + String.raw`;
+const FAMILY_ROUTES = ` + JSON.stringify(FAMILY_ROUTES) + String.raw`;
 
 const event = $input.item.json;
 const type = String(event.type || '');
+const family = type.split('.')[0];
 let route = 'unsupported';
-let kind = null;
 let cleaningAction = null;
 
 if (event.version === 1) {
-  if (Object.prototype.hasOwnProperty.call(GUEST_KINDS, type)) { kind = GUEST_KINDS[type]; route = 'guest:' + kind; }
-  else if (Object.prototype.hasOwnProperty.call(CLEANING_ACTIONS, type)) { cleaningAction = CLEANING_ACTIONS[type]; route = 'cleaning'; }
+  if (Object.prototype.hasOwnProperty.call(CLEANING_ACTIONS, type)) { cleaningAction = CLEANING_ACTIONS[type]; route = 'cleaning'; }
   else if (ALERT_TYPES.includes(type)) route = 'alert';
   else if (SILENT_TYPES.includes(type)) route = 'silent';
+  else if (Object.prototype.hasOwnProperty.call(FAMILY_ROUTES, family) && new RegExp('^[a-z]+\\.[a-z_]+$').test(type)) {
+    route = FAMILY_ROUTES[family];
+    if (route === 'cleaning') cleaningAction = type.endsWith('.cancelled') ? 'cancel' : 'upsert';
+  }
 }
 
-return { json: Object.assign({}, event, { route: route, kind: kind, cleaningAction: cleaningAction }) };
+return { json: Object.assign({}, event, { route: route, cleaningAction: cleaningAction }) };
 `;
 
 const SILENT_CODE = String.raw`// Acknowledged without side effects: the event is informational for n8n.
@@ -487,208 +527,36 @@ return [{ json: { eventId: eventId, settled: 'fail', recorded: data ? data.recor
 
 function buildPump() {
   const b = makeBuilder(NAMES.pump);
-  const trigger = b.schedule('Every 60 seconds', { field: 'seconds', secondsInterval: 60 }, [0, 400]);
-  const claim = b.code('Claim events', CLAIM_CODE, [240, 400]);
-  const loop = b.add('Loop over events', 'n8n-nodes-base.splitInBatches', 3, { batchSize: 1, options: {} }, [480, 400]);
-  const done = b.noOp('Batch complete', [720, 160]);
-  const classify = b.code('Classify event', CLASSIFY_CODE, [720, 480], 'runOnceForEachItem');
-  const route = b.stringSwitch('Route by type', 'route', ROUTES, [960, 480]);
-
-  const guestNodes = [
-    ['Guest Message · Confirmation', 0],
-    ['Guest Message · Pre-arrival', 1],
-    ['Guest Message · Check-in', 2],
-    ['Guest Message · Check-out', 3],
-    ['Guest Message · Review request', 4],
-  ].map(([name, row]) => b.executeWorkflow(name, IDS.guest, [1260, 40 + row * 160]));
-  const cleaning = b.executeWorkflow('Cleaning Routing', IDS.cleaning, [1260, 840]);
-  const alert = b.executeWorkflow('Operational Alert', IDS.alert, [1260, 1000]);
-  const silent = b.code('Handled silently', SILENT_CODE, [1260, 1160]);
-  const unsupported = b.code('Reject unsupported event', UNSUPPORTED_CODE, [1260, 1320]);
-  const settle = b.code('Settle event (ack or fail)', SETTLE_CODE, [1560, 480]);
+  const trigger = b.schedule('Every 60 seconds', { field: 'seconds', secondsInterval: 60 }, [0, 300]);
+  const claim = b.code('Claim ops events', CLAIM_CODE, [240, 300]);
+  const loop = b.add('Loop over events', 'n8n-nodes-base.splitInBatches', 3, { batchSize: 1, options: {} }, [480, 300]);
+  const done = b.noOp('Batch complete', [720, 100]);
+  const classify = b.code('Classify event', CLASSIFY_CODE, [720, 380], 'runOnceForEachItem');
+  const route = b.stringSwitch('Route by type', 'route', ROUTES, [960, 380]);
+  const cleaning = b.executeWorkflow('Cleaning Routing', IDS.cleaning, [1260, 140]);
+  const alert = b.executeWorkflow('Alert Router', IDS.alert, [1260, 300]);
+  const silent = b.code('Handled silently', SILENT_CODE, [1260, 460]);
+  const unsupported = b.code('Reject unsupported event', UNSUPPORTED_CODE, [1260, 620]);
+  const settle = b.code('Settle event (ack or fail)', SETTLE_CODE, [1560, 380]);
 
   b.connect(trigger, claim);
   b.connect(claim, loop);
   b.connect(loop, done, 0);
   b.connect(loop, classify, 1);
   b.connect(classify, route);
-  guestNodes.forEach((name, index) => b.connect(route, name, index));
-  b.connect(route, cleaning, 5);
-  b.connect(route, alert, 6);
-  b.connect(route, silent, 7);
-  b.connect(route, unsupported, 8);
+  b.connect(route, cleaning, 0);
+  b.connect(route, alert, 1);
+  b.connect(route, silent, 2);
+  b.connect(route, unsupported, 3);
   b.connect(route, unsupported, ROUTES.length); // fallback output → refused as well
-  for (const name of [...guestNodes, cleaning, alert, silent, unsupported]) b.connect(name, settle);
+  for (const name of [cleaning, alert, silent, unsupported]) b.connect(name, settle);
   b.connect(settle, loop); // back edge: next event
 
   return finish(NAMES.pump, IDS.pump, b.build());
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// (B) Guest Message — one sub-workflow, `kind` as input, serves the five flows
-// ─────────────────────────────────────────────────────────────────────────────
-
-const MESSAGING_TRANSPORTS = ['disabled', 'test', 'smtp'];
-
-const PREPARE_CODE =
-  SIGNED_REQUEST +
-  transportResolver('BOLAGIO_MESSAGING_TRANSPORT', MESSAGING_TRANSPORTS) +
-  String.raw`
-// Ask the backend for a delivery slot. The backend renders the template, checks the
-// booking is still confirmed and enforces exactly-once per (booking, kind); n8n only
-// transports. The transport is resolved BEFORE claiming, so a misconfigured
-// instance never claims a slot it cannot fill.
-const KINDS = ['booking_confirmation', 'prearrival', 'checkin', 'checkout', 'review_request'];
-const input = $input.first().json;
-const kind = String(input.kind || '');
-const reference = String(input.reference || '');
-const eventId = input.eventId ? String(input.eventId) : undefined;
-if (!KINDS.includes(kind)) throw new Error('guest message kind is not supported: ' + kind);
-if (!new RegExp('^BLG-[A-Z0-9]{6}$').test(reference)) throw new Error('booking reference is missing or malformed');
-const transport = resolveTransport();
-
-const body = JSON.stringify(eventId ? { action: 'prepare', kind: kind, reference: reference, eventId: eventId } : { action: 'prepare', kind: kind, reference: reference });
-const prepared = bolagioExpect(await bolagioRequest('POST', '/api/internal/messages', body), '/api/internal/messages');
-if (!prepared || typeof prepared.outcome !== 'string') throw new Error('prepare returned no outcome');
-
-// Only the fields the transport needs leave this node. The message (with the
-// guest address) is present only on "claimed" and is consumed by the send node.
-return [{ json: {
-  eventId: eventId || null,
-  reference: reference,
-  kind: kind,
-  transport: transport,
-  outcome: prepared.outcome,
-  deliveryId: prepared.deliveryId || null,
-  attempt: prepared.attempt || null,
-  reason: prepared.reason || null,
-  message: prepared.outcome === 'claimed' ? prepared.message : null,
-} }];
-`;
-
-const NOT_CLAIMED_CODE = String.raw`// No send. already_sent / suppressed / backoff / not_retryable / in_progress → ack the
-// event (the ledger owns the outcome; in_progress means another worker holds the lease).
-// unknown_reference is a data fault: fail the event so it is visible.
-const item = $input.first().json;
-const ACK_OUTCOMES = ['already_sent', 'suppressed', 'in_progress', 'backoff', 'not_retryable'];
-if (ACK_OUTCOMES.includes(item.outcome)) {
-  return [{ json: { eventId: item.eventId, reference: item.reference, kind: item.kind, ok: true, outcome: item.outcome, sent: false } }];
-}
-return [{ json: { eventId: item.eventId, reference: item.reference, kind: item.kind, ok: false, outcome: item.outcome, sent: false, error: 'prepare outcome ' + String(item.outcome) } }];
-`;
-
-const SKIP_CODE = String.raw`// Transport disabled: nothing is sent. The delivery is completed as "skipped" with
-// provider "disabled", which is FINAL for this (booking, kind) — see n8n/test-mode.md.
-const item = $input.first().json;
-return [{ json: { eventId: item.eventId, reference: item.reference, kind: item.kind, deliveryId: item.deliveryId, completion: { outcome: 'skipped', provider: 'disabled' } } }];
-`;
-
-const TEST_SEND_CODE = String.raw`// Test transport: no message leaves n8n. The delivery is completed as "sent" with
-// provider "test" — the backend refuses this provider on production.
-const item = $input.first().json;
-return [{ json: { eventId: item.eventId, reference: item.reference, kind: item.kind, deliveryId: item.deliveryId, completion: { outcome: 'sent', provider: 'test', providerMessageId: 'test-' + item.deliveryId } } }];
-`;
-
-const SMTP_RESULT_CODE =
-  REDACT +
-  String.raw`
-// Interpret the Send Email node's output. Its error (if any) became an item because
-// the node continues on error; the message id comes from the SMTP response.
-const prepared = $('Prepare message').first().json;
-const sent = $input.first().json || {};
-let completion;
-if (sent.error !== undefined && sent.error !== null) {
-  completion = { outcome: 'failed', provider: 'smtp', error: redact(sent.error), retryable: true };
-} else {
-  const rejected = Array.isArray(sent.rejected) && sent.rejected.length > 0;
-  completion = rejected
-    ? { outcome: 'failed', provider: 'smtp', error: 'SMTP rejected the recipient', retryable: false }
-    : { outcome: 'sent', provider: 'smtp', providerMessageId: sent.messageId ? String(sent.messageId).slice(0, 200) : undefined };
-}
-return [{ json: { eventId: prepared.eventId, reference: prepared.reference, kind: prepared.kind, deliveryId: prepared.deliveryId, completion: completion } }];
-`;
-
-const COMPLETE_CODE =
-  SIGNED_REQUEST +
-  String.raw`
-// Settle the delivery slot with the backend, then report to the pump:
-//   ok: true  → the pump acks the outbox event
-//   ok: false → the pump fails it with the error (retry with backoff)
-const item = $input.first().json;
-const completion = item.completion;
-const payload = { action: 'complete', deliveryId: item.deliveryId, outcome: completion.outcome, provider: completion.provider };
-if (completion.providerMessageId) payload.providerMessageId = completion.providerMessageId;
-if (completion.error) payload.error = completion.error;
-if (completion.retryable !== undefined) payload.retryable = completion.retryable;
-const body = JSON.stringify(payload);
-const data = bolagioExpect(await bolagioRequest('POST', '/api/internal/messages', body), '/api/internal/messages');
-const recorded = data ? data.recorded === true : false;
-const ok = completion.outcome !== 'failed';
-return [{ json: {
-  eventId: item.eventId, reference: item.reference, kind: item.kind, deliveryId: item.deliveryId,
-  ok: ok, outcome: completion.outcome, provider: completion.provider, recorded: recorded,
-  sent: completion.outcome === 'sent',
-  error: ok ? undefined : ('delivery failed via ' + completion.provider + ': ' + String(completion.error || 'unspecified')),
-} }];
-`;
-
-const RETURN_CODE = String.raw`// The sub-workflow's answer to the pump. Always {eventId, ok, error?}; never throws.
-const item = $input.first().json || {};
-return [{ json: {
-  eventId: item.eventId || null,
-  reference: item.reference || null,
-  kind: item.kind || null,
-  ok: item.ok === true,
-  outcome: item.outcome || null,
-  sent: item.sent === true,
-  error: item.ok === true ? undefined : String(item.error || 'unspecified'),
-} }];
-`;
-
-function buildGuestMessage() {
-  const b = makeBuilder(NAMES.guest);
-  const trigger = b.subWorkflowTrigger('When called by the pump', [0, 300]);
-  const prepare = b.code('Prepare message', PREPARE_CODE, [240, 300]);
-  const claimed = b.ifEquals('Claimed?', 'outcome', 'claimed', [480, 300]);
-  const transport = b.transportSwitch('Messaging transport', MESSAGING_TRANSPORTS, [720, 200]);
-  const notClaimed = b.code('Acknowledge without sending', NOT_CLAIMED_CODE, [720, 520]);
-  const skip = b.code('Skip (transport disabled)', SKIP_CODE, [1000, 60]);
-  const testSend = b.code('Simulate send (test transport)', TEST_SEND_CODE, [1000, 220]);
-  const smtp = b.email(
-    'Send e-mail (SMTP)',
-    {
-      toEmail: '={{ $json.message.to }}',
-      subject: '={{ $json.message.subject }}',
-      emailFormat: 'both',
-      text: '={{ $json.message.text }}',
-      html: '={{ $json.message.html || $json.message.text }}',
-    },
-    [1000, 380]
-  );
-  const smtpResult = b.code('Record SMTP result', SMTP_RESULT_CODE, [1240, 380]);
-  const complete = b.code('Complete delivery', COMPLETE_CODE, [1500, 220]);
-  const result = b.code('Return result', RETURN_CODE, [1760, 300]);
-
-  b.connect(trigger, prepare);
-  b.connect(prepare, claimed);
-  b.connect(claimed, transport, 0);
-  b.connect(claimed, notClaimed, 1);
-  b.connect(transport, skip, 0);
-  b.connect(transport, testSend, 1);
-  b.connect(transport, smtp, 2);
-  b.wireTransportFallback(transport, MESSAGING_TRANSPORTS, skip);
-  b.connect(smtp, smtpResult);
-  b.connect(skip, complete);
-  b.connect(testSend, complete);
-  b.connect(smtpResult, complete);
-  b.connect(complete, result);
-  b.connect(notClaimed, result);
-
-  return finish(NAMES.guest, IDS.guest, b.build());
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// (C) Cleaning Routing
+// W2 · Cleaning Routing — the work item carries unit, dates and window; never a guest name
 // ─────────────────────────────────────────────────────────────────────────────
 
 const CLEANING_TRANSPORTS = ['disabled', 'webhook'];
@@ -699,6 +567,8 @@ const CLEANING_ITEM_CODE =
 // One deterministic work item per stay, keyed on the booking reference. required and
 // rescheduled both UPSERT the same key; cancelled CANCELS it — a downstream tool can
 // never end up with two tasks for one turnover.
+// Only the fields below are read from the payload: no guest name, e-mail or phone
+// is ever part of a cleaning message, whatever the event carries.
 const event = $input.first().json;
 const payload = event.payload && typeof event.payload === 'object' ? event.payload : {};
 const reference = String(payload.reference || event.reference || '');
@@ -758,75 +628,114 @@ function buildCleaning() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// (D) Operational Alert
+// W3 · Alert Router — incidents and staff alerts. P0 repeats every 15 minutes
+// until acknowledged IN CONTROL: the application emits one `incident.repeat`
+// per slot while the incident is open and unacknowledged (lib/ops/incidents.ts);
+// W3 delivers each once (incident id + slot). No message carries an
+// acknowledgement link that acts on a click — only a deep link into Control.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const ALERT_TRANSPORTS = ['disabled', 'webhook', 'email'];
 
 const EVENT_ALERTS = {
-  'booking.paid_unfinalized': { level: 'CRITICAL', title: 'Paid booking not finalised at the channel manager' },
-  'booking.manual_review_required': { level: 'CRITICAL', title: 'Booking needs a human decision' },
-  'booking.release_failed': { level: 'HIGH', title: 'Hold could not be verifiably released' },
-  'booking.cancellation_requested': { level: 'HIGH', title: 'Guest requested a cancellation' },
-  'payment.refunded': { level: 'HIGH', title: 'Refund recorded' },
-  'payment.failed': { level: 'MEDIUM', title: 'Payment capture denied by the provider' },
-  'invoice.required': { level: 'MEDIUM', title: 'Invoice required for a confirmed booking' },
+  'booking.paid_unfinalized': { priority: 'P0', title: 'Paid booking not finalised at the channel manager' },
+  'booking.manual_review_required': { priority: 'P1', title: 'Booking needs a human decision' },
+  'booking.release_failed': { priority: 'P1', title: 'Hold could not be verifiably released' },
+  'booking.cancellation_requested': { priority: 'P1', title: 'Guest requested a cancellation' },
+  'payment.refunded': { priority: 'P1', title: 'Refund recorded' },
+  'payment.failed': { priority: 'P2', title: 'Payment capture denied by the provider' },
+  'invoice.required': { priority: 'P2', title: 'Invoice required for a confirmed booking' },
+  'enquiry.sla_due': { priority: 'P2', title: 'Enquiry past its reply deadline' },
 };
 
 const SHAPE_ALERT_CODE =
   transportResolver('BOLAGIO_ALERT_TRANSPORT', ALERT_TRANSPORTS) +
   ALERT_FORMATTER +
   String.raw`
-// Accepts either a pre-shaped alert ({ alert: {level, code, title, detail, reference?, environment?} })
-// from the Health Poll, or an outbox event from the pump. Guest data is never read.
+// Accepts (1) a pre-shaped alert from W4 ({ alert: {priority, level, code, title, detail} }),
+// (2) an incident.opened / incident.repeat event from W1, or (3) a staff-alert event.
+// Guest data is never read. P2/P3 never page: they are acknowledged as digest-only.
 const EVENT_ALERTS = ` + JSON.stringify(EVENT_ALERTS, null, 2) + String.raw`;
+const LEVEL = { P0: 'CRITICAL', P1: 'HIGH', P2: 'MEDIUM', P3: 'LOW' };
 const input = $input.first().json;
+const state = $getWorkflowStaticData('global');
+const delivered = Array.isArray(state.bolagioDelivered) ? state.bolagioDelivered : [];
+const type = String(input.type || '');
+const payload = input.payload && typeof input.payload === 'object' ? input.payload : {};
 let alert;
+let dedupeKey = null;
+
 if (input.alert && typeof input.alert === 'object') {
   alert = input.alert;
+} else if (type === 'incident.opened' || type === 'incident.repeat') {
+  const incidentId = String(payload.incidentId || '');
+  if (!new RegExp('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', 'i').test(incidentId)) throw new Error('incident event without an incident id');
+  const slot = Number(payload.slot || 0);
+  dedupeKey = 'incident:' + incidentId + ':' + String(slot);
+  const priority = ['P0', 'P1', 'P2', 'P3'].includes(payload.priority) ? payload.priority : 'P1';
+  const controlPath = String(payload.controlPath || '');
+  const site = String($env.BOLAGIO_SITE_URL || '').replace(new RegExp('/+$'), '');
+  const details = [
+    (type === 'incident.repeat' ? 'Still open, not acknowledged (repeat ' + String(slot) + ')' : 'Opened'),
+    'occurrences ' + String(Number(payload.occurrences || 1)),
+  ];
+  if (payload.division) details.push('division ' + String(payload.division));
+  if (controlPath.startsWith('/admin/')) details.push('Acknowledge in Control: ' + site + controlPath);
+  alert = { priority: priority, level: LEVEL[priority], code: String(payload.code || 'INCIDENT'), title: String(payload.title || 'Incident'), detail: details.join(' · '), reference: payload.reference || null };
 } else {
-  const type = String(input.type || 'unknown');
-  const payload = input.payload && typeof input.payload === 'object' ? input.payload : {};
-  const known = EVENT_ALERTS[type] || { level: 'HIGH', title: 'Operational event ' + type };
+  const known = EVENT_ALERTS[type] || { priority: 'P1', title: 'Operational event ' + type };
   const details = ['Outbox event ' + type, 'attempt ' + String(input.attempt || 1)];
   if (payload.code) details.push('code ' + String(payload.code));
   if (payload.reason) details.push('reason ' + String(payload.reason).slice(0, 120));
   if (payload.amountCents !== undefined && payload.currency) details.push('amount ' + String(payload.amountCents) + ' ' + String(payload.currency) + ' (cents)');
   if (payload.partial === true) details.push('partial refund');
-  alert = {
-    level: known.level,
-    code: payload.code ? String(payload.code) : type,
-    title: known.title,
-    detail: details.join(' · '),
-    reference: input.reference || payload.reference || null,
-  };
+  dedupeKey = input.eventId ? 'event:' + String(input.eventId) : null;
+  alert = { priority: known.priority, level: LEVEL[known.priority], code: payload.code ? String(payload.code) : type, title: known.title, detail: details.join(' · '), reference: input.reference || payload.reference || null };
 }
-const formatted = formatAlert(alert);
+
+const priority = ['P0', 'P1', 'P2', 'P3'].includes(alert.priority) ? alert.priority : 'P1';
+const formatted = formatAlert(Object.assign({}, alert, { level: alert.level || LEVEL[priority], title: '[' + priority + '] ' + String(alert.title) }));
+let transport = resolveTransport();
+let reason = null;
+if (priority === 'P2' || priority === 'P3') { transport = 'disabled'; reason = 'digest_only'; }
+else if (dedupeKey && delivered.includes(dedupeKey)) { transport = 'disabled'; reason = 'duplicate'; }
 return [{ json: {
   eventId: input.eventId || null,
-  transport: resolveTransport(),
+  transport: transport,
+  reason: reason,
+  dedupeKey: dedupeKey,
+  priority: priority,
   alert: formatted,
-  subject: '[BoLaGio ' + formatted.environment + '] ' + formatted.level + ' ' + formatted.code,
+  subject: '[BoLaGio ' + formatted.environment + '] ' + priority + ' ' + formatted.code,
   text: formatted.text,
 } }];
 `;
 
-const ALERT_SKIP_CODE = String.raw`// Transport disabled: the alert is not delivered anywhere. The event is acknowledged;
-// the condition itself stays visible on /admin/system and /api/internal/health.
+const ALERT_SKIP_CODE = String.raw`// Not delivered: transport disabled, digest-only priority, or already delivered for
+// this incident slot. Acknowledged; the condition stays visible in Control and on
+// /api/internal/health.
 const item = $input.first().json;
-return [{ json: { eventId: item.eventId, ok: true, outcome: 'skipped', transport: 'disabled', code: item.alert.code } }];
+return [{ json: { eventId: item.eventId, ok: true, outcome: item.reason || 'skipped', transport: 'disabled', code: item.alert.code } }];
 `;
 
 const ALERT_RESULT_CODE =
   REDACT +
   String.raw`
-// Interpret the delivery node's output (webhook or e-mail). Errors became items.
+// Interpret the delivery node's output (webhook or e-mail; three tries each). Errors
+// became items: the event fails and the backend retries it with backoff; W6 sees the
+// node error. A delivered incident slot is remembered so a re-claim is not re-sent.
 const shaped = $('Shape alert').first().json;
 const response = $input.first().json || {};
 if (response.error !== undefined && response.error !== null) {
   return [{ json: { eventId: shaped.eventId, ok: false, outcome: 'delivery_failed', code: shaped.alert.code, error: 'alert transport ' + shaped.transport + ': ' + redact(response.error) } }];
 }
-return [{ json: { eventId: shaped.eventId, ok: true, outcome: 'delivered', transport: shaped.transport, code: shaped.alert.code } }];
+if (shaped.dedupeKey) {
+  const state = $getWorkflowStaticData('global');
+  const delivered = Array.isArray(state.bolagioDelivered) ? state.bolagioDelivered : [];
+  delivered.push(shaped.dedupeKey);
+  state.bolagioDelivered = delivered.slice(-500);
+}
+return [{ json: { eventId: shaped.eventId, ok: true, outcome: 'delivered', transport: shaped.transport, code: shaped.alert.code, priority: shaped.priority } }];
 `;
 
 function buildAlert() {
@@ -834,7 +743,7 @@ function buildAlert() {
   const trigger = b.subWorkflowTrigger('When called', [0, 300]);
   const shape = b.code('Shape alert', SHAPE_ALERT_CODE, [240, 300]);
   const transport = b.transportSwitch('Alert transport', ALERT_TRANSPORTS, [480, 300]);
-  const skip = b.code('Skip (transport disabled)', ALERT_SKIP_CODE, [760, 100]);
+  const skip = b.code('Skip (not paged)', ALERT_SKIP_CODE, [760, 100]);
   const webhook = b.jsonWebhook('POST to alert webhook', 'BOLAGIO_ALERT_WEBHOOK_URL', 'alert', [760, 300]);
   const mail = b.email(
     'Send alert e-mail',
@@ -856,98 +765,211 @@ function buildAlert() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// (E) Health Poll
+// W4 · Watchdog — an observer outside the Worker
 // ─────────────────────────────────────────────────────────────────────────────
 
-const HEALTH_CODE =
+const WATCHDOG_CODE =
   SIGNED_REQUEST +
   REDACT +
   String.raw`
-// Poll the operational verdict and alert only on CHANGE. State lives in the
-// workflow's static data (persisted for production executions, not manual runs):
-//   activeCodes        sorted "LEVEL:code" entries for CRITICAL/HIGH alerts last seen
-//   alerting           whether an alert for active codes is currently outstanding
-//   failures           consecutive polls that produced no verdict (503 / unreachable)
-//   unreachableAlerted whether the "no verdict" alert has been sent
+// Poll the signed health verdict every five minutes (the signed poll is also the
+// n8n heartbeat the application records). TWO CONSECUTIVE failures = down: no answer,
+// a refused signature, or HTTP 503 (a health card is unavailable). Alerts go to W3,
+// only on CHANGE. State lives in the workflow's static data (production executions):
+//   failures / downAlerted      consecutive failed polls, and whether "down" was sent
+//   activeCodes / alerting      CRITICAL/HIGH alert codes last seen
+//   cardsAlerted                scheduler/backup cards currently alerted
 const state = $getWorkflowStaticData('global');
-const health = state.bolagioHealth || { activeCodes: [], alerting: false, failures: 0, unreachableAlerted: false };
-const FAILURES_BEFORE_ALERT = 2;
+const watch = state.bolagioWatchdog || { failures: 0, downAlerted: false, activeCodes: [], alerting: false, cardsAlerted: [] };
+const FAILURES_BEFORE_DOWN = 2;
+const CARD_ALERTS = { scheduler: ['SCHEDULER_SILENT', 'Scheduler silent'], backups: ['BACKUP_STALE', 'Backup stale'] };
 const output = [];
 
-function emit(level, code, title, detail, environment, reference) {
-  output.push({ json: { alert: { level: level, code: code, title: title, detail: detail, environment: environment, reference: reference || null } } });
+function emit(priority, code, title, detail, environment) {
+  const level = priority === 'P0' ? 'CRITICAL' : (priority === 'P1' ? 'HIGH' : 'MEDIUM');
+  output.push({ json: { alert: { priority: priority, level: level, code: code, title: title, detail: detail, environment: environment, reference: null } } });
 }
 
 let result = null;
 let transportError = null;
 try {
-  result = await bolagioRequest('GET', '/api/internal/health', '');
+  result = await bolagioRequest('GET', '/api/internal/health', '', 10000);
 } catch (err) {
   transportError = redact(err);
 }
 
-const verdict = result && result.status === 200 && result.data && Array.isArray(result.data.alerts) ? result.data : null;
+const body = result && result.data && typeof result.data === 'object' && Array.isArray(result.data.cards) ? result.data : null;
+const environment = String((body && body.environment) || $env.BOLAGIO_ENVIRONMENT || 'unknown');
+const cards = body && Array.isArray(body.cards) ? body.cards : [];
+const unavailable = cards.filter(function (c) { return c && c.state === 'unavailable'; }).map(function (c) { return String(c.id); });
+const healthy = Boolean(result && result.status === 200 && body);
 
-if (!verdict) {
-  health.failures += 1;
+if (!healthy) {
+  watch.failures += 1;
   const why = transportError
     ? 'unreachable: ' + transportError
-    : (result && result.status === 401 ? 'HTTP 401: signature refused' : 'HTTP ' + String(result ? result.status : 'none') + ': no verdict');
-  if (health.failures >= FAILURES_BEFORE_ALERT && !health.unreachableAlerted) {
-    health.unreachableAlerted = true;
-    emit('CRITICAL', 'HEALTH_NO_VERDICT', 'Health endpoint produced no verdict', why + ' (' + String(health.failures) + ' consecutive polls)', $env.BOLAGIO_ENVIRONMENT || 'unknown');
+    : (result && result.status === 401 ? 'HTTP 401: signature refused'
+      : (result && result.status === 503 ? 'HTTP 503: unavailable ' + (unavailable.length ? unavailable.join(', ') : '(no verdict)')
+        : 'HTTP ' + String(result ? result.status : 'none') + ': no verdict'));
+  if (watch.failures >= FAILURES_BEFORE_DOWN && !watch.downAlerted) {
+    watch.downAlerted = true;
+    emit('P0', 'APP_UNHEALTHY', 'Application unhealthy', why + ' (' + String(watch.failures) + ' consecutive polls)', environment);
   }
-  state.bolagioHealth = health;
-  return output;
+} else {
+  if (watch.downAlerted) emit('P2', 'APP_HEALTHY_AGAIN', 'Application answering healthy again', 'after ' + String(watch.failures) + ' failed polls', environment);
+  watch.failures = 0;
+  watch.downAlerted = false;
 }
 
-const environment = String(verdict.environment || $env.BOLAGIO_ENVIRONMENT || 'unknown');
-const counts = verdict.counts || {};
-const countText = 'counts CRITICAL=' + String(counts.CRITICAL || 0) + ' HIGH=' + String(counts.HIGH || 0) + ' MEDIUM=' + String(counts.MEDIUM || 0);
-
-if (health.failures > 0 || health.unreachableAlerted) {
-  if (health.unreachableAlerted) emit('MEDIUM', 'HEALTH_VERDICT_RESTORED', 'Health endpoint answering again', countText, environment);
-  health.failures = 0;
-  health.unreachableAlerted = false;
-}
-
-const active = verdict.alerts.filter(function (a) { return a && (a.level === 'CRITICAL' || a.level === 'HIGH'); });
-const codes = Array.from(new Set(active.map(function (a) { return String(a.level) + ':' + String(a.code); }))).sort();
-const previous = Array.isArray(health.activeCodes) ? health.activeCodes : [];
-const appeared = codes.filter(function (c) { return !previous.includes(c); });
-
-if (appeared.length > 0) {
-  const level = appeared.some(function (c) { return c.startsWith('CRITICAL:'); }) ? 'CRITICAL' : 'HIGH';
-  const lines = appeared.map(function (c) {
-    const parts = c.split(':');
-    const a = active.find(function (x) { return String(x.level) === parts[0] && String(x.code) === parts.slice(1).join(':'); }) || {};
-    const refs = Array.isArray(a.references) ? a.references.slice(0, 5).join(', ') : '';
-    return c + (a.count ? ' ×' + String(a.count) : '') + (a.title ? ' — ' + String(a.title) : '') + (refs ? ' [' + refs + ']' : '');
+if (body) {
+  // Scheduler silent / backup stale: their own P0, once until the card recovers.
+  const alerted = Array.isArray(watch.cardsAlerted) ? watch.cardsAlerted : [];
+  const now = [];
+  Object.keys(CARD_ALERTS).forEach(function (id) {
+    const card = cards.find(function (c) { return c && c.id === id; });
+    if (card && card.state === 'unavailable') {
+      now.push(id);
+      if (!alerted.includes(id)) emit('P0', CARD_ALERTS[id][0], CARD_ALERTS[id][1], redact(card.summary || ''), environment);
+    }
   });
-  emit(level, 'HEALTH_ALERTS', 'New ' + level + ' condition on ' + environment, lines.join('\n') + '\n' + countText, environment);
-  health.alerting = true;
-} else if (codes.length === 0 && health.alerting) {
-  emit('MEDIUM', 'HEALTH_ALL_CLEAR', 'All CRITICAL/HIGH conditions cleared on ' + environment, countText, environment);
-  health.alerting = false;
+  watch.cardsAlerted = now;
+
 }
 
-health.activeCodes = codes;
-state.bolagioHealth = health;
+if (body && Array.isArray(body.alerts)) {
+  // New CRITICAL/HIGH conditions in the alert list (the app's own incidents page too).
+  const counts = body.counts || {};
+  const countText = 'counts CRITICAL=' + String(counts.CRITICAL || 0) + ' HIGH=' + String(counts.HIGH || 0) + ' MEDIUM=' + String(counts.MEDIUM || 0);
+  const active = body.alerts.filter(function (a) { return a && (a.level === 'CRITICAL' || a.level === 'HIGH'); });
+  const codes = Array.from(new Set(active.map(function (a) { return String(a.level) + ':' + String(a.code); }))).sort();
+  const previous = Array.isArray(watch.activeCodes) ? watch.activeCodes : [];
+  const appeared = codes.filter(function (c) { return !previous.includes(c); });
+  if (appeared.length > 0) {
+    const critical = appeared.some(function (c) { return c.startsWith('CRITICAL:'); });
+    const lines = appeared.map(function (c) {
+      const parts = c.split(':');
+      const a = active.find(function (x) { return String(x.level) === parts[0] && String(x.code) === parts.slice(1).join(':'); }) || {};
+      return c + (a.count ? ' ×' + String(a.count) : '') + (a.title ? ' — ' + String(a.title) : '');
+    });
+    emit(critical ? 'P0' : 'P1', 'HEALTH_ALERTS', 'New ' + (critical ? 'CRITICAL' : 'HIGH') + ' condition on ' + environment, lines.join('\n') + '\n' + countText, environment);
+    watch.alerting = true;
+  } else if (codes.length === 0 && watch.alerting) {
+    emit('P2', 'HEALTH_ALL_CLEAR', 'All CRITICAL/HIGH conditions cleared on ' + environment, countText, environment);
+    watch.alerting = false;
+  }
+  watch.activeCodes = codes;
+}
+
+state.bolagioWatchdog = watch;
 return output;
 `;
 
-function buildHealth() {
-  const b = makeBuilder(NAMES.health);
+function buildWatchdog() {
+  const b = makeBuilder(NAMES.watchdog);
   const trigger = b.schedule('Every 5 minutes', { field: 'minutes', minutesInterval: 5 }, [0, 200]);
-  const poll = b.code('Poll health and diff state', HEALTH_CODE, [240, 200]);
-  const alert = b.executeWorkflow('Operational Alert', IDS.alert, [480, 200]);
+  const poll = b.code('Poll health (two failures = down)', WATCHDOG_CODE, [240, 200]);
+  // One W3 execution per alert: W3 shapes the first item of its input.
+  const alert = b.executeWorkflow('Alert Router', IDS.alert, [480, 200], 'each');
   b.connect(trigger, poll);
   b.connect(poll, alert);
-  return finish(NAMES.health, IDS.health, b.build());
+  return finish(NAMES.watchdog, IDS.watchdog, b.build(), { saveSuccess: 'none' });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// (F) Error Handler — self-contained transport, never calls another workflow,
+// W5 · Digest — 07:30 Europe/Berlin every day; on Mondays the weekly one too
+// ─────────────────────────────────────────────────────────────────────────────
+
+const DIGEST_TRANSPORTS = ['disabled', 'email', 'webhook'];
+const DIGEST_CRON = '30 7 * * *';
+
+const DIGEST_FETCH_CODE =
+  SIGNED_REQUEST +
+  transportResolver('BOLAGIO_DIGEST_TRANSPORT', DIGEST_TRANSPORTS) +
+  String.raw`
+// Fetch and format the aggregate digest (GET /api/internal/digest?period=day|week).
+// Counts, cents and public edition titles only — the endpoint carries no personal
+// data and neither does this text. Each digest names its window ("day:2026-12-15");
+// a window already sent is not sent again.
+const weekday = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', weekday: 'short' }).format(new Date());
+const periods = weekday === 'Mon' ? ['day', 'week'] : ['day'];
+const state = $getWorkflowStaticData('global');
+const sent = Array.isArray(state.bolagioDigestSent) ? state.bolagioDigestSent : [];
+const transport = resolveTransport();
+const euro = function (cents) { return (Math.round(Number(cents || 0)) / 100).toFixed(2) + ' EUR'; };
+const n = function (v) { return String(Number(v || 0)); };
+const output = [];
+
+for (const period of periods) {
+  const path = '/api/internal/digest?period=' + period;
+  const d = bolagioExpect(await bolagioRequest('GET', path, '', 30000), path);
+  if (!d || typeof d.key !== 'string') throw new Error('digest without a key');
+  if (sent.includes(d.key)) continue;
+  const lines = ['BoLaGio ' + (period === 'week' ? 'weekly' : 'daily') + ' digest — ' + d.key + ' (' + String($env.BOLAGIO_ENVIRONMENT || 'unknown') + ')', 'Window ' + String(d.window && d.window.from) + ' → ' + String(d.window && d.window.to) + ' · figures computed from the ledgers', ''];
+  if (d.bookings) lines.push('Bookings: created ' + n(d.bookings.created) + ' · confirmed ' + n(d.bookings.confirmed) + ' · cancelled ' + n(d.bookings.cancelled));
+  if (d.enquiries) lines.push('Enquiries: received ' + n(d.enquiries.received) + ' · past due ' + n(d.enquiries.pastDue));
+  if (Array.isArray(d.editions)) {
+    lines.push('Atelier, next 30 days: ' + (d.editions.length === 0 ? 'no published edition' : ''));
+    d.editions.forEach(function (e) { lines.push('  ' + String(e.title) + ' — ' + String(e.startsAt).slice(0, 10) + ': ' + n(e.sold) + '/' + n(e.capacity) + ' (' + n(e.occupancyPct) + '%) · ' + euro(e.grossCents)); });
+  }
+  if (d.incidents) lines.push('Incidents: opened ' + n(d.incidents.opened) + ' · resolved ' + n(d.incidents.resolved) + ' · open P0 ' + n(d.incidents.open.P0) + ' / P1 ' + n(d.incidents.open.P1) + ' / P2 ' + n(d.incidents.open.P2) + ' / P3 ' + n(d.incidents.open.P3));
+  if (d.deliveries) lines.push('Guest e-mail: ' + Object.keys(d.deliveries).sort().map(function (k) { return k + ' ' + n(d.deliveries[k]); }).join(' · '));
+  lines.push('Health: ' + String(d.health || 'unknown'));
+  if (Array.isArray(d.notMeasured) && d.notMeasured.length) lines.push('Not measured (not zero): ' + d.notMeasured.join(', '));
+  const text = lines.join('\n');
+  output.push({ json: { key: d.key, period: period, transport: transport, subject: 'BoLaGio ' + (period === 'week' ? 'weekly' : 'daily') + ' digest ' + d.key, text: text, message: { text: text, content: text, key: d.key } } });
+}
+return output;
+`;
+
+const DIGEST_RESULT_CODE =
+  REDACT +
+  String.raw`
+// Remember a delivered window so the same digest is not sent twice; a failed delivery
+// throws, so W6 reports it and the next run (or a manual one) tries again.
+const items = $input.all();
+const fetched = $('Fetch and format digest').all();
+const state = $getWorkflowStaticData('global');
+const sent = Array.isArray(state.bolagioDigestSent) ? state.bolagioDigestSent : [];
+const out = [];
+items.forEach(function (item, index) {
+  const response = item.json || {};
+  const source = (fetched[index] && fetched[index].json) || {};
+  if (response.error !== undefined && response.error !== null) throw new Error('digest delivery failed: ' + redact(response.error));
+  if (source.key) sent.push(source.key);
+  out.push({ json: { key: source.key || null, delivered: true } });
+});
+state.bolagioDigestSent = sent.slice(-60);
+return out;
+`;
+
+function buildDigest() {
+  const b = makeBuilder(NAMES.digest);
+  const trigger = b.cron('07:30 Europe/Berlin daily', DIGEST_CRON, [0, 300]);
+  const fetch = b.code('Fetch and format digest', DIGEST_FETCH_CODE, [240, 300], 'runOnceForAllItems', { retry: true });
+  const transport = b.transportSwitch('Digest transport', DIGEST_TRANSPORTS, [480, 300]);
+  const skip = b.noOp('Skip (transport disabled)', [760, 100]);
+  const mail = b.email(
+    'Send digest e-mail',
+    { toEmail: '={{ $env.BOLAGIO_DIGEST_EMAIL_TO }}', subject: '={{ $json.subject }}', emailFormat: 'text', text: '={{ $json.text }}' },
+    [760, 300]
+  );
+  const webhook = b.jsonWebhook('POST to digest webhook', 'BOLAGIO_DIGEST_WEBHOOK_URL', 'message', [760, 500]);
+  const result = b.code('Record delivered windows', DIGEST_RESULT_CODE, [1000, 400]);
+
+  b.connect(trigger, fetch);
+  b.connect(fetch, transport);
+  b.connect(transport, skip, 0);
+  b.connect(transport, mail, 1);
+  b.connect(transport, webhook, 2);
+  b.wireTransportFallback(transport, DIGEST_TRANSPORTS, skip);
+  b.connect(mail, result);
+  b.connect(webhook, result);
+
+  return finish(NAMES.digest, IDS.digest, b.build());
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// W6 · Error Handler — self-contained transport, never calls another workflow,
 //     never points at itself: an error here cannot start a loop.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -1016,15 +1038,15 @@ function buildErrorHandler() {
 // Output
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** For the staging variant (n8n/build-staging.mjs). Exporting changes no output. */
-export { NAMES, IDS, FILES, WORKER, workflowId, credentialPlaceholderId };
+/** For the staging variant (n8n/build-staging.mjs) and the tests. Exporting changes no output. */
+export { NAMES, IDS, FILES, WORKER, PINNED_ORIGIN, CLEANING_ACTIONS, ALERT_TYPES, SILENT_TYPES, FAMILY_ROUTES, DIGEST_CRON, workflowId, credentialPlaceholderId };
 
 export const WORKFLOWS = {
   [FILES.pump]: buildPump,
-  [FILES.guest]: buildGuestMessage,
   [FILES.cleaning]: buildCleaning,
   [FILES.alert]: buildAlert,
-  [FILES.health]: buildHealth,
+  [FILES.watchdog]: buildWatchdog,
+  [FILES.digest]: buildDigest,
   [FILES.error]: buildErrorHandler,
 };
 

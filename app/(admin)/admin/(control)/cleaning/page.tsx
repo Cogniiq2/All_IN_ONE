@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { loadBookingFreshness, loadCleaningBoard } from '@/lib/admin/queries';
 import { FreshnessBanner } from '@/components/admin/freshness-banner';
@@ -18,6 +18,8 @@ export const metadata: Metadata = { title: 'Cleaning' };
  * today second, then what is coming.
  */
 export default async function CleaningPage() {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('view', '/admin/cleaning');
   const [board, operator, freshness] = await Promise.all([loadCleaningBoard(), currentOperator(), loadBookingFreshness()]);
   const mayManage = can(operator?.role, 'manage_cleaning') && !operator?.preview;
 

@@ -7,6 +7,7 @@ import { InboxRow } from '@/components/admin/finance/inbox-row';
 import { RunReconciliationButton } from '@/components/admin/finance/controls';
 import { LEVEL_LABEL } from '@/lib/admin/attention';
 import { formatCents } from '@/lib/finance/money';
+import { requireOperator } from '@/lib/admin/auth';
 
 export const metadata: Metadata = { title: 'To do' };
 
@@ -16,6 +17,8 @@ export const metadata: Metadata = { title: 'To do' };
  * zero is the daily job; the rest of the finance section is reference.
  */
 export default async function FinanceInboxPage() {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance/inbox');
   const result = await loadFinanceInbox();
   return (
     <>

@@ -7,6 +7,7 @@ import { PageHeader, Section, ErrorNotice, EmptyState, Metric, Notice, Dash } fr
 import { Money, Pct, RangeForm } from '@/components/admin/finance/primitives';
 import { PageTabs } from '@/components/admin/shell/page-tabs';
 import { APARTMENT_TABS } from '@/components/admin/shell/nav-items';
+import { requireOperator } from '@/lib/admin/auth';
 
 export const metadata: Metadata = { title: 'Performance' };
 
@@ -29,6 +30,8 @@ export const metadata: Metadata = { title: 'Performance' };
  * see the notice rendered below, and docs/beds24-financial-debug.md §5.
  */
 export default async function PerformancePage({ searchParams }: { searchParams: Params }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('view', '/admin/performance');
   const range = rangeOf(searchParams, 'ytd');
   const result = await loadPerformance(range);
 

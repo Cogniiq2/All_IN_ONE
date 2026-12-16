@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { loadTaxes } from '@/lib/finance/queries';
 import { yearOfParams, type Params } from '@/lib/finance/params';
@@ -18,6 +18,8 @@ export const metadata: Metadata = { title: 'Taxes' };
  * with their variance to the estimate, the calendar. Estimates say so.
  */
 export default async function TaxesPage({ searchParams }: { searchParams: Params }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance/taxes');
   const year = yearOfParams(searchParams);
   const [result, operator] = await Promise.all([loadTaxes(year), currentOperator()]);
   if (!result.ok) return <><PageHeader eyebrow="Money · Tax" title="Company taxes" /><ErrorNotice title="Taxes could not be loaded.">{result.error}</ErrorNotice></>;

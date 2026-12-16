@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { loadImportBatch } from '@/lib/finance/queries';
 import { ADAPTERS } from '@/lib/finance/import/adapters';
@@ -13,6 +13,8 @@ import { PayoutTable, SettlementFigures, SettlementPreviewTable, SettlementTable
 export const metadata: Metadata = { title: 'Import batch' };
 
 export default async function ImportBatchPage({ params }: { params: { id: string } }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', `/admin/finance/imports/${encodeURIComponent(params.id)}`);
   const [result, operator] = await Promise.all([loadImportBatch(params.id), currentOperator()]);
   if (!result.ok) return <><PageHeader eyebrow="Money · Setup" title="Import batch" /><ErrorNotice title="The batch could not be loaded.">{result.error}</ErrorNotice></>;
   if (!result.data) notFound();

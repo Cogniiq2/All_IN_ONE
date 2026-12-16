@@ -1,0 +1,317 @@
+{
+  "name": "BoLaGio STAGING · Digest",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 7 * * *"
+            }
+          ]
+        }
+      },
+      "id": "fcdcbd71-5e58-48f9-9eb9-41210eb4b692",
+      "name": "07:30 Europe/Berlin daily",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ═══ BoLaGio internal API client — identical in every \"BoLaGio ·\" workflow ═══\n// HMAC v2 (docs/n8n-booking-contract.md §2): HMAC-SHA256 over\n//   \"v2:<unix seconds>:<nonce>:<METHOD>:<path?query>:<hex sha256(raw body)>\"\n// headers x-bolagio-timestamp, x-bolagio-nonce, x-bolagio-signature: v2=<hex>.\n// The body string is built once, signed, and sent unchanged. A GET hashes \"\".\n// Requires: NODE_FUNCTION_ALLOW_BUILTIN to include \"crypto\", env access in Code nodes.\nconst crypto = require('crypto');\nconst helpers = this.helpers;\nconst BOLAGIO_STAGING_PINNED_ORIGIN = 'https://bolagio-staging.popovic-lazar0603.workers.dev';\n\nfunction bolagioConfig() {\n  const site = String($env.BOLAGIO_STAGING_SITE_URL || '').replace(new RegExp('/+$'), '');\n  const secret = String($env.BOLAGIO_STAGING_N8N_INTERNAL_SECRET || '');\n  if (!site) throw new Error('BOLAGIO_STAGING_SITE_URL is not set (expected ' + BOLAGIO_STAGING_PINNED_ORIGIN + ')');\n  if (site !== BOLAGIO_STAGING_PINNED_ORIGIN) throw new Error('BOLAGIO_STAGING_SITE_URL is not the pinned origin of this package (' + BOLAGIO_STAGING_PINNED_ORIGIN + ')');\n  if (!secret) throw new Error('BOLAGIO_STAGING_N8N_INTERNAL_SECRET is not set');\n  return { site, secret };\n}\n\nfunction bolagioSignature(secret, timestamp, nonce, method, pathAndQuery, rawBody) {\n  const bodyHash = crypto.createHash('sha256').update(rawBody, 'utf8').digest('hex');\n  const canonical = 'v2:' + timestamp + ':' + nonce + ':' + method + ':' + pathAndQuery + ':' + bodyHash;\n  return 'v2=' + crypto.createHmac('sha256', secret).update(canonical).digest('hex');\n}\n\nasync function bolagioRequest(method, path, rawBody, timeoutMs) {\n  const config = bolagioConfig();\n  const verb = String(method).toUpperCase();\n  const body = verb === 'GET' ? '' : String(rawBody);\n  const timestamp = String(Math.floor(Date.now() / 1000));\n  const nonce = crypto.randomBytes(18).toString('base64url');\n  const headers = {\n    'x-bolagio-timestamp': timestamp,\n    'x-bolagio-nonce': nonce,\n    'x-bolagio-signature': bolagioSignature(config.secret, timestamp, nonce, verb, path, body),\n    accept: 'application/json',\n  };\n  const options = {\n    method: verb,\n    url: config.site + path,\n    headers: headers,\n    returnFullResponse: true,\n    ignoreHttpStatusErrors: true,\n    timeout: timeoutMs || 20000,\n  };\n  if (verb !== 'GET') {\n    headers['content-type'] = 'application/json';\n    options.body = body;\n    options.json = false;\n  }\n  const response = await helpers.httpRequest(options);\n  const status = Number(response.statusCode);\n  let data = response.body;\n  if (typeof data === 'string') {\n    if (data.length === 0) data = null;\n    else { try { data = JSON.parse(data); } catch (err) { data = { raw: data.slice(0, 200) }; } }\n  }\n  if (data === undefined) data = null;\n  return { status: status, data: data };\n}\n\nfunction bolagioExpect(result, path) {\n  if (result.status === 401) throw new Error('BoLaGio ' + path + ': 401 (secret mismatch, clock skew over 120 s, path or body mismatch, or replay)');\n  if (result.status < 200 || result.status >= 300) throw new Error('BoLaGio ' + path + ': HTTP ' + result.status);\n  return result.data;\n}\n// ═══ end of shared client ═══\nfunction resolveTransport() {\n  const value = String($env.BOLAGIO_STAGING_DIGEST_TRANSPORT || 'disabled').trim().toLowerCase();\n  const allowed = [\"disabled\",\"email\",\"webhook\"];\n  if (!allowed.includes(value)) throw new Error('BOLAGIO_STAGING_DIGEST_TRANSPORT has an unsupported value; expected one of ' + allowed.join(', '));\n  return value;\n}\n\n// Fetch and format the aggregate digest (GET /api/internal/digest?period=day|week).\n// Counts, cents and public edition titles only — the endpoint carries no personal\n// data and neither does this text. Each digest names its window (\"day:2026-12-15\");\n// a window already sent is not sent again.\nconst weekday = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', weekday: 'short' }).format(new Date());\nconst periods = weekday === 'Mon' ? ['day', 'week'] : ['day'];\nconst state = $getWorkflowStaticData('global');\nconst sent = Array.isArray(state.bolagioDigestSent) ? state.bolagioDigestSent : [];\nconst transport = resolveTransport();\nconst euro = function (cents) { return (Math.round(Number(cents || 0)) / 100).toFixed(2) + ' EUR'; };\nconst n = function (v) { return String(Number(v || 0)); };\nconst output = [];\n\nfor (const period of periods) {\n  const path = '/api/internal/digest?period=' + period;\n  const d = bolagioExpect(await bolagioRequest('GET', path, '', 30000), path);\n  if (!d || typeof d.key !== 'string') throw new Error('digest without a key');\n  if (sent.includes(d.key)) continue;\n  const lines = ['BoLaGio ' + (period === 'week' ? 'weekly' : 'daily') + ' digest — ' + d.key + ' (' + String($env.BOLAGIO_STAGING_ENVIRONMENT || 'unknown') + ')', 'Window ' + String(d.window && d.window.from) + ' → ' + String(d.window && d.window.to) + ' · figures computed from the ledgers', ''];\n  if (d.bookings) lines.push('Bookings: created ' + n(d.bookings.created) + ' · confirmed ' + n(d.bookings.confirmed) + ' · cancelled ' + n(d.bookings.cancelled));\n  if (d.enquiries) lines.push('Enquiries: received ' + n(d.enquiries.received) + ' · past due ' + n(d.enquiries.pastDue));\n  if (Array.isArray(d.editions)) {\n    lines.push('Atelier, next 30 days: ' + (d.editions.length === 0 ? 'no published edition' : ''));\n    d.editions.forEach(function (e) { lines.push('  ' + String(e.title) + ' — ' + String(e.startsAt).slice(0, 10) + ': ' + n(e.sold) + '/' + n(e.capacity) + ' (' + n(e.occupancyPct) + '%) · ' + euro(e.grossCents)); });\n  }\n  if (d.incidents) lines.push('Incidents: opened ' + n(d.incidents.opened) + ' · resolved ' + n(d.incidents.resolved) + ' · open P0 ' + n(d.incidents.open.P0) + ' / P1 ' + n(d.incidents.open.P1) + ' / P2 ' + n(d.incidents.open.P2) + ' / P3 ' + n(d.incidents.open.P3));\n  if (d.deliveries) lines.push('Guest e-mail: ' + Object.keys(d.deliveries).sort().map(function (k) { return k + ' ' + n(d.deliveries[k]); }).join(' · '));\n  lines.push('Health: ' + String(d.health || 'unknown'));\n  if (Array.isArray(d.notMeasured) && d.notMeasured.length) lines.push('Not measured (not zero): ' + d.notMeasured.join(', '));\n  const text = lines.join('\\n');\n  output.push({ json: { key: d.key, period: period, transport: transport, subject: 'BoLaGio ' + (period === 'week' ? 'weekly' : 'daily') + ' digest ' + d.key, text: text, message: { text: text, content: text, key: d.key } } });\n}\nreturn output;\n"
+      },
+      "id": "de0db01d-93c0-40a4-9675-9357eb93bcb7",
+      "name": "Fetch and format digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "3aaaaf2e-6978-436a-a701-6f5ac95699cc",
+                    "leftValue": "={{ $json.transport }}",
+                    "rightValue": "disabled",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "disabled"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e03ebd27-7074-4342-9d47-6eb0e2128fe0",
+                    "leftValue": "={{ $json.transport }}",
+                    "rightValue": "email",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "email"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e167967b-c127-48a9-bf96-bb3ba9e099a6",
+                    "leftValue": "={{ $json.transport }}",
+                    "rightValue": "webhook",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "webhook"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "40af7021-5038-4557-96fb-2f3123410195",
+      "name": "Digest transport",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "bb3a19f8-793a-41e2-912a-a933f752fd9b",
+      "name": "Skip (transport disabled)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        760,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.BOLAGIO_STAGING_MAIL_FROM }}",
+        "options": {
+          "appendAttribution": false
+        },
+        "toEmail": "={{ $env.BOLAGIO_STAGING_DIGEST_EMAIL_TO }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}"
+      },
+      "id": "04bbe289-eb27-41f2-b698-f52d4cf689c9",
+      "name": "Send digest e-mail",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        760,
+        300
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "EUg5ffe32b8ZSqVu",
+          "name": "BoLaGio STAGING SMTP"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BOLAGIO_STAGING_DIGEST_WEBHOOK_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.message) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "fa9ea4cc-8e40-47b0-ba1f-ba5459532184",
+      "name": "POST to digest webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        760,
+        500
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Error text never carries guest data: e-mail addresses are masked, length capped.\nfunction redact(text) {\n  const raw = text === undefined || text === null ? '' : (typeof text === 'string' ? text : (text.message || JSON.stringify(text)));\n  return String(raw).replace(new RegExp('[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\\\.[A-Za-z]{2,}', 'g'), '[email]').slice(0, 400);\n}\n\n// Remember a delivered window so the same digest is not sent twice; a failed delivery\n// throws, so W6 reports it and the next run (or a manual one) tries again.\nconst items = $input.all();\nconst fetched = $('Fetch and format digest').all();\nconst state = $getWorkflowStaticData('global');\nconst sent = Array.isArray(state.bolagioDigestSent) ? state.bolagioDigestSent : [];\nconst out = [];\nitems.forEach(function (item, index) {\n  const response = item.json || {};\n  const source = (fetched[index] && fetched[index].json) || {};\n  if (response.error !== undefined && response.error !== null) throw new Error('digest delivery failed: ' + redact(response.error));\n  if (source.key) sent.push(source.key);\n  out.push({ json: { key: source.key || null, delivered: true } });\n});\nstate.bolagioDigestSent = sent.slice(-60);\nreturn out;\n"
+      },
+      "id": "a7defb6b-72e6-4cb6-8f31-5af6fe3743e2",
+      "name": "Record delivered windows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "07:30 Europe/Berlin daily": {
+      "main": [
+        [
+          {
+            "node": "Fetch and format digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch and format digest": {
+      "main": [
+        [
+          {
+            "node": "Digest transport",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Digest transport": {
+      "main": [
+        [
+          {
+            "node": "Skip (transport disabled)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send digest e-mail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "POST to digest webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip (transport disabled)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send digest e-mail": {
+      "main": [
+        [
+          {
+            "node": "Record delivered windows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST to digest webhook": {
+      "main": [
+        [
+          {
+            "node": "Record delivered windows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "errorWorkflow": "BQFS4ZlbfoLF8tVa"
+  },
+  "tags": [
+    {
+      "name": "bolagio-staging"
+    }
+  ],
+  "id": "CviOAmu7RCU67o6Z",
+  "active": false,
+  "pinData": {}
+}

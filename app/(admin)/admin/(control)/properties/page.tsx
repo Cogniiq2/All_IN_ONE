@@ -14,6 +14,7 @@ import { RefreshControl } from '@/components/admin/shell/refresh-control';
 import { CopyButton } from '@/components/admin/copy-button';
 import { PageTabs } from '@/components/admin/shell/page-tabs';
 import { APARTMENT_TABS } from '@/components/admin/shell/nav-items';
+import { requireOperator } from '@/lib/admin/auth';
 
 export const metadata: Metadata = { title: 'Properties' };
 
@@ -24,6 +25,8 @@ export const metadata: Metadata = { title: 'Properties' };
  * reviewed migration, never by a click.
  */
 export default async function PropertiesPage() {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('view', '/admin/properties');
   const today = propertyTodayIso();
   const thisMonth = today.slice(0, 7);
   const [units, calendar, attention, month, year] = await Promise.all([

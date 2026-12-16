@@ -12,6 +12,7 @@ import { PageHeader, Section, ErrorNotice, Notice, HealthBadge, Metric } from '@
 import { RefreshControl } from '@/components/admin/shell/refresh-control';
 import { FigureTile, PlainFigure, Money, Pct, Bars, Gauge, Provenance, LedgerRow } from '@/components/admin/finance/primitives';
 import { InboxRow } from '@/components/admin/finance/inbox-row';
+import { requireOperator } from '@/lib/admin/auth';
 
 export const metadata: Metadata = { title: 'Finance' };
 
@@ -22,6 +23,8 @@ export const metadata: Metadata = { title: 'Finance' };
  * provenance and links to the ledger that explains it.
  */
 export default async function FinanceOverviewPage() {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance');
   const today = propertyTodayIso();
   const thisMonth = today.slice(0, 7);
   const nextMonth = addMonths(today, 1).slice(0, 7);

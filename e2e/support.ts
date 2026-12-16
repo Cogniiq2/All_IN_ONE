@@ -7,7 +7,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { simControl } from '../tests/simulators/control.mjs';
@@ -123,14 +123,17 @@ export async function captureViaApi(reference: string): Promise<{ status: number
   return { status: r.status, body: text ? JSON.parse(text) : null };
 }
 
-/** A request the automation platform would make: HMAC-SHA256 over `v1:<ts>:<body>`, as n8n/README.md specifies. */
+/** A request the automation platform would make: HMAC v2 (method, path?query, nonce, body hash), as docs/n8n-booking-contract.md §2 specifies. */
 export async function internal(pathname: string, body: unknown): Promise<{ status: number; body: any }> {
   const raw = JSON.stringify(body);
+  // HMAC v2 (E-11): method, path with query, body hash and a fresh nonce.
   const ts = String(Math.floor(Date.now() / 1000));
-  const mac = createHmac('sha256', state().n8nSecret).update(`v1:${ts}:${raw}`).digest('hex');
+  const nonce = randomUUID().replace(/-/g, '');
+  const bodyHash = createHash('sha256').update(raw).digest('hex');
+  const mac = createHmac('sha256', state().n8nSecret).update(`v2:${ts}:${nonce}:POST:${pathname}:${bodyHash}`).digest('hex');
   const r = await fetch(`${state().app}${pathname}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-bolagio-timestamp': ts, 'x-bolagio-signature': `v1=${mac}` },
+    headers: { 'content-type': 'application/json', 'x-bolagio-timestamp': ts, 'x-bolagio-nonce': nonce, 'x-bolagio-signature': `v2=${mac}` },
     body: raw,
   });
   const text = await r.text();
@@ -365,7 +368,8 @@ export async function operatorSession(context: BrowserContext, role: 'viewer' | 
   const sub = randomUUID();
   sql(`insert into bolagio_operators (auth_user_id, email, display_name, role, active) values ('${sub}', '${email}', '${role} person', '${role}', true)
        on conflict (email) do update set auth_user_id = excluded.auth_user_id, role = excluded.role, active = true`);
-  const token = await signSession({ sub, email }, state().adminSecret);
+  // A session as the code step issues it: the second factor completed (C-01).
+  const token = await signSession({ sub, email, mfa: true }, state().adminSecret);
   await context.addCookies([{ name: 'bolagio_control_session', value: token, url: `${state().app}/admin`, httpOnly: true, sameSite: 'Lax' }]);
   return { email };
 }

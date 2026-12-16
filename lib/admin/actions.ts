@@ -37,8 +37,11 @@ import {
   establishPreviewSession,
   establishSession,
   operatorFor,
+  revokeOperatorSessions,
+  signInLockedOut,
 } from '@/lib/admin/auth';
-import { adminMode, isSecureCookieContext } from '@/lib/admin/config';
+import { adminMode, adminSessionSecret, isSecureCookieContext } from '@/lib/admin/config';
+import { MFA_PENDING_COOKIE, pendingCookieOptions, sealPending } from '@/lib/admin/mfa-seal';
 import { createLogger } from '@/lib/booking/logger';
 import { clientKey, rateLimit } from '@/lib/booking/http';
 import { BookingError } from '@/lib/booking/service';
@@ -66,6 +69,7 @@ const SIGN_IN_MESSAGE: Record<string, string> = {
   unconfigured: 'BoLaGio Control is not configured on this deployment. See docs/admin-control.md.',
   unavailable: 'The identity service could not be reached. Try again in a moment.',
   rate_limited: 'Too many attempts. Wait a minute and try again.',
+  locked: 'Too many failed attempts for this account. Wait fifteen minutes and try again.',
 };
 
 export async function signInAction(formData: FormData): Promise<SignInState> {
@@ -85,7 +89,23 @@ export async function signInAction(formData: FormData): Promise<SignInState> {
   // and nothing else. Neither can be reached from the other's environment.
   const preview = adminMode() === 'preview';
 
+  // C-03: the per-isolate limiter above forgets; the audit log does not.
+  if (!preview && (await signInLockedOut(email))) {
+    await audit({ operator: null, action: 'auth.sign_in', outcome: 'denied:locked', detail: { email } });
+    return { error: SIGN_IN_MESSAGE.locked };
+  }
+
   const result = preview ? await authenticatePreview(email, password) : await authenticate(email, password);
+  if (!result.ok && result.reason === 'mfa_required') {
+    // C-01: no session yet. The password step is sealed into a ten-minute
+    // cookie and the login page asks for the code (lib/admin/mfa-actions.ts).
+    const secret = adminSessionSecret();
+    if (!secret) return { error: SIGN_IN_MESSAGE.unconfigured };
+    const sealed = await sealPending({ ...result.pending, next }, secret);
+    cookies().set(MFA_PENDING_COOKIE, sealed, pendingCookieOptions(isSecureCookieContext()));
+    await audit({ operator: result.operator, action: 'auth.sign_in', outcome: 'mfa_pending', detail: { step: result.pending.step } });
+    redirect(`/admin/login?next=${encodeURIComponent(next)}`);
+  }
   if (!result.ok) {
     // Refusals are audited by reason, never by password. The email is the
     // operator's own business identity, not guest data. (In preview the
@@ -97,16 +117,21 @@ export async function signInAction(formData: FormData): Promise<SignInState> {
   if (preview) {
     await establishPreviewSession(result.operator);
   } else {
-    await establishSession(result.operator);
-    await audit({ operator: result.operator, action: 'auth.sign_in', outcome: 'ok' });
+    // Reached only where MFA is not required (an opted-out local machine, fixtures).
+    const sid = await establishSession(result.operator);
+    await audit({ operator: result.operator, action: 'auth.sign_in', outcome: 'ok', detail: { sid, mfa: false } });
   }
   redirect(next);
 }
 
 export async function signOutAction(): Promise<void> {
   const operator = await currentOperator();
+  // C-04: server-side revocation first, so the cookie being cleared is not
+  // the only thing standing between a copied token and Control.
+  const revoked = await revokeOperatorSessions(operator);
   clearSession();
-  await audit({ operator, action: 'auth.sign_out', outcome: 'ok' });
+  cookies().set(MFA_PENDING_COOKIE, '', { ...pendingCookieOptions(isSecureCookieContext()), maxAge: 0 });
+  await audit({ operator, action: 'auth.sign_out', outcome: 'ok', detail: { revoked } });
   redirect('/admin/login');
 }
 

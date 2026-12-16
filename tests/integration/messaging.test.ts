@@ -20,12 +20,12 @@ beforeEach(async () => { await h.resetDb(); await h.sync(); process.env.APP_ENV 
 
 async function messages(body: Record<string, unknown>) {
   const raw = JSON.stringify(body);
-  return h.call('POST', '/api/internal/messages', raw, await signedHeaders(raw));
+  return h.call('POST', '/api/internal/messages', raw, await signedHeaders(raw, '/api/internal/messages'));
 }
 
 async function outbox(body: Record<string, unknown>) {
   const raw = JSON.stringify(body);
-  return h.call('POST', '/api/internal/outbox', raw, await signedHeaders(raw));
+  return h.call('POST', '/api/internal/outbox', raw, await signedHeaders(raw, '/api/internal/outbox'));
 }
 
 async function confirmed() {

@@ -1,5 +1,12 @@
 # Runbook — BoLaGio's own n8n instance (staging first, production later)
 
+> **Package W1–W6 (2026-12).** The workflows were renamed (*Outbox Event Pump* → *Ops Event
+> Pump* W1, *Operational Alert* → *Alert Router* W3, *Health Poll* → *Watchdog* W4) and *Digest*
+> (W5) was added. **Guest Message is retired** (`n8n/retired/`): the application sends guest
+> e-mail, so every step below that concerns Guest Message, `BOLAGIO_MESSAGING_TRANSPORT` or
+> guest-message deliveries no longer applies. Requests are signed **HMAC v2** and the client
+> refuses any origin but its pinned one. Read `n8n/README.md` §1, §2 and §4b first.
+
 Decision (2026-11-06): the BoLaGio workflows do **not** run on the Cogniiq
 n8n instance. They run on a small server of their own, so nothing about the
 Cogniiq instance is restarted, reconfigured or shared. Supersedes
@@ -24,16 +31,16 @@ Cloudflare worker bolagio-staging  ◀── signed HTTPS polls every 60 s ─�
 
 | Workflow (`n8n/workflows-staging/`) | Role | Import | Active |
 |---|---|---|---|
-| Outbox Event Pump | claims events, routes them, acknowledges | yes | **yes** |
+| Ops Event Pump | claims events, routes them, acknowledges | yes | **yes** |
 | Guest Message | prepare → SMTP → record | yes | called by the pump |
 | Cleaning Routing | the pump hands `cleaning.*` events here; transport `disabled` → acknowledged as skipped | yes | called by the pump |
-| Operational Alert | the pump hands alert events here; transport `disabled` → acknowledged | yes | called by the pump |
+| Alert Router | the pump hands alert events here; transport `disabled` → acknowledged | yes | called by the pump |
 | Error Handler | records a failed execution; sends nothing while alerts are `disabled` | yes | yes |
-| Health Poll | duplicate of what BoLaGio Control already shows | **no** | — |
+| Watchdog | duplicate of what BoLaGio Control already shows | **no** | — |
 
 Four are the minimum: the pump cannot settle a `cleaning.required` or
 `payment.*` alert event without its sub-workflow, and the live test produces
-both. The Error Handler is free and makes failures visible; the Health Poll
+both. The Error Handler is free and makes failures visible; the Watchdog
 adds nothing until alert transports are switched on.
 
 **Version.** The package was written for n8n 1.x. n8n 2.0 changed Code-node
@@ -78,7 +85,7 @@ rehearsal: run the pinned image against the local test stack
    In the editor: five `BoLaGio STAGING · …` workflows, inactive; the
    Execute Workflow nodes show their targets by name; the Send Email node
    shows `BoLaGio STAGING SMTP`.
-9. **Activate (with the go-ahead):** Error Handler, then Outbox Event Pump.
+9. **Activate (with the go-ahead):** Error Handler, then Ops Event Pump.
    Within two minutes the staging preflight shows *Staging n8n pump is
    polling the outbox* → Pass.
 10. **For the live test:** set `BOLAGIO_STAGING_MESSAGING_TRANSPORT=smtp` in

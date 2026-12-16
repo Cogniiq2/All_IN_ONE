@@ -10,6 +10,7 @@ import { PageHeader, ErrorNotice, EmptyState, BookingStateBadge, PaymentStateBad
 import { RefreshControl } from '@/components/admin/shell/refresh-control';
 import { Pagination } from '@/components/admin/bookings/pagination';
 import { CopyButton } from '@/components/admin/copy-button';
+import { requireOperator } from '@/lib/admin/auth';
 
 export const metadata: Metadata = { title: 'Payments' };
 
@@ -21,6 +22,8 @@ export const metadata: Metadata = { title: 'Payments' };
  * arrives here as a verified event.
  */
 export default async function PaymentsPage({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('view', '/admin/payments');
   const posture = adminPosture();
   const q = (typeof searchParams.q === 'string' ? searchParams.q : '').trim().slice(0, 80);
   const pageRaw = Number.parseInt(typeof searchParams.page === 'string' ? searchParams.page : '1', 10);

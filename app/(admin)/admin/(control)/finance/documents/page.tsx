@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { loadDocuments } from '@/lib/finance/queries';
 import { one, pageOf, qs, type Params } from '@/lib/finance/params';
@@ -17,6 +17,8 @@ export const metadata: Metadata = { title: 'Documents' };
 const PAGE_SIZE = 50;
 
 export default async function DocumentsPage({ searchParams }: { searchParams: Params }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance/documents');
   const page = pageOf(searchParams);
   const type = one(searchParams, 'type', 60);
   const q = one(searchParams, 'q', 80);

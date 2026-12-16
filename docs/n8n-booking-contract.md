@@ -36,77 +36,107 @@ guest told they have a room they do not have.
 
 ## 2. Authentication
 
-HMAC-SHA256 over the timestamp and the raw body, with a replay window.
+HMAC-SHA256 over the timestamp, a nonce, the method, the path with its query
+and a hash of the raw body — **v2**. A request is valid within 120 seconds of
+its timestamp and **once**.
 
 Not a bearer token, deliberately. A bearer secret is a replayable password, and
 anything that ever observes one request — a proxy log, an n8n execution
 history, a screenshot in a support ticket — can repeat it forever. For an API
 that *acknowledges* events, a replayed acknowledgement loses an event.
 
+Why v2 replaced v1 (E-11): v1 signed only `timestamp:body`. Every empty-body
+GET therefore carried the same signature for five minutes, whatever its path —
+one captured health poll was a valid request for the guest-contact endpoint.
+v2 binds method, path and query, adds a nonce the application remembers, and
+shortens the window.
+
 ### 2.1 The algorithm
 
 ```
-canonical = "v1:" + timestamp + ":" + rawBody
+bodyHash  = hex( SHA-256( rawBody ) )
+canonical = "v2:" + timestamp + ":" + nonce + ":" + METHOD + ":" + pathAndQuery + ":" + bodyHash
 signature = hex( HMAC-SHA256( N8N_INTERNAL_SECRET, canonical ) )
 ```
 
-* `timestamp` — UNIX **seconds**, decimal, no milliseconds.
+* `timestamp` — UNIX **seconds**, decimal, no milliseconds. Accepted within
+  `min(120, N8N_REPLAY_WINDOW_SECONDS)` seconds of the server clock, either
+  direction.
+* `nonce` — 16–64 characters of `A–Z a–z 0–9 _ -`, fresh per request (n8n uses
+  18 random bytes, base64url). A nonce is accepted **once**; it is remembered
+  for twice the window.
+* `METHOD` — upper case, as sent (`GET`, `POST`).
+* `pathAndQuery` — exactly as requested: `/api/internal/booking?ref=BLG-ABC123`.
+  No scheme, no host.
 * `rawBody` — the exact bytes being sent. For a `GET`, the **empty string**.
 
 Headers:
 
 ```
 x-bolagio-timestamp: 1789123456
-x-bolagio-signature: v1=<64 hex characters>
+x-bolagio-nonce: n8n-0123456789abcdef
+x-bolagio-signature: v2=<64 hex characters>
 content-type: application/json
 ```
+
+**v1 transition.** `x-bolagio-signature: v1=<hex of HMAC over "v1:" + timestamp + ":" + rawBody>`
+is accepted only while `N8N_SIGNATURE_V1_UNTIL` is set to a date in the
+future and at most 30 days ahead; otherwise it is `401 v1_disabled`. The
+application still uses v1 for the outbound gallery-enquiry notification.
 
 ### 2.2 Worked example — verify your implementation against this
 
 ```
 secret     = test-secret
 timestamp  = 1789123456
-body       = {"action":"claim"}
-canonical  = v1:1789123456:{"action":"claim"}
+nonce      = n8n-0123456789abcdef
+request    = GET /api/internal/booking?ref=BLG-ABC123   (empty body)
+bodyHash   = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+canonical  = v2:1789123456:n8n-0123456789abcdef:GET:/api/internal/booking?ref=BLG-ABC123:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 
-signature  = bebf91c99dadd3d299ea3c9a0e4a053be9573e9476a0b8b5565a35b2206a5063
-header     = x-bolagio-signature: v1=bebf91c99dadd3d299ea3c9a0e4a053be9573e9476a0b8b5565a35b2206a5063
+signature  = 85e41a24a002f587b91cdab74f5aa82bce83d760b2aafbfaddc01a9875702d3b
+header     = x-bolagio-signature: v2=85e41a24a002f587b91cdab74f5aa82bce83d760b2aafbfaddc01a9875702d3b
 ```
 
 Check it on a shell before writing any workflow:
 
 ```bash
-printf 'v1:1789123456:{"action":"claim"}' | openssl dgst -sha256 -hmac 'test-secret' -hex
+H=$(printf '' | openssl dgst -sha256 -hex | sed 's/^.* //')
+printf 'v2:1789123456:n8n-0123456789abcdef:GET:/api/internal/booking?ref=BLG-ABC123:%s' "$H" \
+  | openssl dgst -sha256 -hmac 'test-secret' -hex
 ```
+
+The v1 example, for the transition only: `v1:1789123456:{"action":"claim"}`
+with `test-secret` → `bebf91c99dadd3d299ea3c9a0e4a053be9573e9476a0b8b5565a35b2206a5063`.
 
 ### 2.3 In n8n
 
-A **Code** node before the HTTP Request node:
+Use the generated package (`n8n/build.mjs`): its shared client block
+(`═══ BoLaGio internal API client`) is the reference implementation, and
+`tests/n8n-workflows.test.ts` runs it against the application's verifier.
+It also refuses to sign for any origin but its pinned one (`n8n/README.md` §1).
+In outline:
 
 ```javascript
 const crypto = require('crypto');
-
-// The body as a STRING, built once and used for both the signature and the
-// request. Signing one string and sending another is the single most common
-// way to get this wrong.
-const body = JSON.stringify({ action: 'claim', worker: 'n8n-main', limit: 20 });
+// The body as a STRING, built once and used for both the signature and the request.
+const body = JSON.stringify({ action: 'claim', worker: 'n8n-bolagio', limit: 20, audience: 'ops' });
+const path = '/api/internal/outbox';
 const timestamp = Math.floor(Date.now() / 1000).toString();
-
+const nonce = crypto.randomBytes(18).toString('base64url');
+const bodyHash = crypto.createHash('sha256').update(body, 'utf8').digest('hex');
 const signature = crypto
-  .createHmac('sha256', $env.N8N_INTERNAL_SECRET)
-  .update(`v1:${timestamp}:${body}`)
+  .createHmac('sha256', $env.BOLAGIO_N8N_INTERNAL_SECRET)
+  .update(['v2', timestamp, nonce, 'POST', path, bodyHash].join(':'))
   .digest('hex');
-
-return [{ json: { body, timestamp, signature: `v1=${signature}` } }];
+// headers: x-bolagio-timestamp, x-bolagio-nonce, x-bolagio-signature: 'v2=' + signature
 ```
-
-Then in the HTTP Request node set **Body Content Type: Raw/Custom**, body
-`{{ $json.body }}`, and the two headers from `$json`.
 
 > **The mistake to avoid.** If you let n8n serialise a JSON body for you, the
 > bytes it sends may differ from the bytes you signed — key order and
 > whitespace both matter. `{"a":1,"b":2}` and `{"b":2,"a":1}` are the same
 > object and different signatures. Build the string once. Send that string.
+> The same applies to the query: sign exactly the `?…` you request.
 
 ### 2.4 Rejections
 
@@ -117,10 +147,17 @@ The reason is in the BoLaGio logs under `event: "n8n.request"`.
 | Cause | What to check |
 |---|---|
 | `not_configured` | `N8N_INTERNAL_SECRET` is unset on the BoLaGio side |
-| `missing_headers` | one of the two headers is absent |
+| `missing_headers` | a header is absent (v2 needs all three) |
 | `bad_timestamp` | not UNIX seconds (an ISO date is the usual mistake) |
-| `expired` | outside ±`N8N_REPLAY_WINDOW_SECONDS` (default 300). Check the n8n host clock |
-| `bad_signature` | wrong secret, or the body was re-serialised after signing |
+| `bad_nonce` | shorter than 16, longer than 64, or other characters |
+| `expired` | outside the 120 s window. Check the n8n host clock |
+| `replayed` | the nonce was already used — a retry must sign afresh |
+| `bad_signature` | wrong secret, the body re-serialised after signing, or a different method/path/query |
+| `v1_disabled` | a v1 signature outside the dated transition |
+
+`GET /api/internal/health` without any signature header answers the HTTP
+status only (200/503), with an empty body, for uptime monitors; a signature
+that is present but wrong is still `401`.
 
 ---
 
@@ -137,8 +174,17 @@ signature implementation.
 ### 3.1 Claim
 
 ```json
-{ "action": "claim", "worker": "n8n-main", "limit": 20 }
+{ "action": "claim", "worker": "n8n-bolagio", "limit": 20, "audience": "ops" }
 ```
+
+`audience: "ops"` (the only audience) restricts the claim to the types in
+`lib/n8n/audience.ts` — turnovers, incidents, enquiry deadlines, staff alerts
+and the silently-acknowledged informational events. Guest-message events are
+consumed by the application's own sender and are never served to n8n. Until
+the database function `bolagio_claim_outbox_events_for` is deployed, an
+audience claim answers `503` and claims nothing. A claim without `audience`
+is the legacy, unfiltered claim (transitional; the generated package always
+sends `audience`).
 
 ```json
 {

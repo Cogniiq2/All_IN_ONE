@@ -8,6 +8,7 @@ import { PageHeader, Section, ErrorNotice, Notice, When } from '@/components/adm
 import { Money, StateBadge } from '@/components/admin/finance/primitives';
 import { RunTaxEstimatesButton } from '@/components/admin/finance/controls';
 import { QuestionList, StayTaxList, VatBoxes, VatReturnHero } from '@/components/admin/finance/stay-tax-view';
+import { requireOperator } from '@/lib/admin/auth';
 
 export const metadata: Metadata = { title: 'VAT return' };
 
@@ -20,6 +21,8 @@ export const metadata: Metadata = { title: 'VAT return' };
  * source of every number. Nothing is filed from here.
  */
 export default async function VatPage({ searchParams }: { searchParams: Params }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance/vat');
   const key = one(searchParams, 'period', 10);
   const period = key && /^\d{4}(-Q[1-4]|-\d{2})?$/.test(key) ? key : null;
   const [result, ledger] = await Promise.all([loadVatReturn(period), loadVat(period)]);

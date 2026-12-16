@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { formatInvoiceNumber } from '@/lib/invoicing/contract';
 import Link from 'next/link';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { loadInvoices } from '@/lib/finance/queries';
 import { PageHeader, Section, ErrorNotice, Notice, When } from '@/components/admin/primitives';
@@ -11,6 +11,8 @@ import { CreateDraftButton } from '@/components/admin/finance/controls';
 export const metadata: Metadata = { title: 'Invoices' };
 
 export default async function InvoicesPage() {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance/invoices');
   const [result, operator] = await Promise.all([loadInvoices(), currentOperator()]);
   if (!result.ok) return <><PageHeader eyebrow="Money · Income" title="Invoices" /><ErrorNotice title="Invoices could not be loaded.">{result.error}</ErrorNotice></>;
   const inv = result.data;

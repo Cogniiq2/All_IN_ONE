@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { loadBookingComFinance } from '@/lib/finance/queries';
 import { isUuid, one, presetsFor, qs, rangeOf, type Params } from '@/lib/finance/params';
@@ -28,6 +28,8 @@ const STATES: Array<{ value: SettlementReconState; label: string }> = [
  * this page feeds them.
  */
 export default async function BookingComFinancePage({ searchParams }: { searchParams: Params }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance/booking-com');
   const range = rangeOf(searchParams, 'ytd');
   const basis = one(searchParams, 'basis', 10) === 'checkout' ? 'checkout' : 'payout';
   const unit = one(searchParams, 'unit', 40);

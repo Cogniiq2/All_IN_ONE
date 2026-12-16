@@ -2,13 +2,14 @@
  * The n8n outbox endpoint.
  *
  *   POST /api/internal/outbox   { action: "claim" | "ack" | "fail", … }
+ *                               claim: { worker, limit?, audience?: "ops" }
  *
  * One route rather than three, because n8n's HTTP node is easier to configure
  * once with a body that varies than three times with paths that vary — and
  * because it means one signature verification to implement on that side.
  *
  * ── Authentication ───────────────────────────────────────────────────────
- * HMAC-SHA256 over `v1:<timestamp>:<raw body>`, with a replay window. Not a
+ * HMAC v2 over method, path?query, body hash, timestamp and nonce (lib/n8n/signing.ts), with a 120 s replay window and a nonce cache. Not a
  * bearer secret: this endpoint acknowledges events, and a replayable password
  * means a captured acknowledgement can be replayed to lose an event. The exact
  * algorithm, with a worked example, is in docs/n8n-booking-contract.md.
@@ -24,7 +25,7 @@ import { createLogger } from '@/lib/booking/logger';
 import { bookingErrorResponse, bookingJson, requireBackend } from '@/lib/booking/http';
 import { BookingError } from '@/lib/booking/service';
 import { verifyN8nSignature } from '@/lib/n8n/signing';
-import { acknowledgeEvent, claimEvents, failEvent } from '@/lib/n8n/internal-api';
+import { acknowledgeEvent, claimEvents, ClaimAudienceUnavailableError, failEvent } from '@/lib/n8n/internal-api';
 import { observeIntegration } from '@/lib/booking/commands';
 
 export const dynamic = 'force-dynamic';
@@ -40,7 +41,7 @@ export async function POST(request: NextRequest) {
   const raw = await request.text();
   if (raw.length > MAX_BODY_BYTES) return new Response(null, { status: 413 });
 
-  const verified = await verifyN8nSignature(request.headers, raw);
+  const verified = await verifyN8nSignature(request, raw);
   if (!verified.ok) {
     logger.warn('n8n.request', { outcome: 'unauthorised', reason: verified.reason });
     // 401 with no body. A caller without the secret learns nothing — not the
@@ -63,7 +64,26 @@ export async function POST(request: NextRequest) {
     switch (body.action) {
       case 'claim': {
         const limit = typeof body.limit === 'number' ? Math.min(50, Math.max(1, body.limit)) : 20;
-        const events = await claimEvents(worker, limit, logger);
+        /*
+         * `audience: "ops"` claims only staff-facing operational events
+         * (lib/n8n/audience.ts) — what the W1 Ops Event Pump sends. Without it
+         * the claim is the legacy unfiltered one, kept only until the
+         * application's own sender consumes the guest-message events; any
+         * other value is refused.
+         */
+        if (body.audience !== undefined && body.audience !== 'ops') throw new BookingError('invalid_input');
+        const audience = body.audience === 'ops' ? 'ops' : undefined;
+        let events;
+        try {
+          events = await claimEvents(worker, limit, logger, audience);
+        } catch (cause) {
+          if (cause instanceof ClaimAudienceUnavailableError) {
+            // Fail closed: nothing is claimed rather than everything.
+            logger.warn('outbox.claim', { worker, outcome: 'audience_unavailable' });
+            return bookingJson({ error: 'audience_unavailable' }, logger, 503);
+          }
+          throw cause;
+        }
         observeIntegration('n8n', 'last_claim', `${worker}: ${events.length}`);
         return bookingJson({ events }, logger);
       }

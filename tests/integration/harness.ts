@@ -387,8 +387,12 @@ export async function approveOrder(h: Harness, reference: string, webhook = true
 }
 
 /** Sign an internal-API request the way n8n does. */
-export async function signedHeaders(body: string, secret = N8N_SECRET): Promise<Record<string, string>> {
-  const { sign } = await import('@/lib/n8n/signing');
-  const ts = String(Math.floor(Date.now() / 1000));
-  return { 'x-bolagio-timestamp': ts, 'x-bolagio-signature': `v1=${await sign(secret, ts, body)}` };
+/**
+ * HMAC v2 headers for an internal route (E-11): the signature binds the
+ * method, the exact path with its query, the body hash and a fresh nonce,
+ * so each call signs the request it is about to make.
+ */
+export async function signedHeaders(body: string, pathAndQuery: string, method = 'POST', secret = N8N_SECRET): Promise<Record<string, string>> {
+  const { v2Headers } = await import('@/lib/n8n/hmac');
+  return v2Headers(secret, method, pathAndQuery, body);
 }

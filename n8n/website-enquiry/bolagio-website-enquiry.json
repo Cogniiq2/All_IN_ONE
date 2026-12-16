@@ -414,7 +414,8 @@
     "saveDataSuccessExecution": "none",
     "saveDataErrorExecution": "all",
     "saveManualExecutions": false,
-    "callerPolicy": "workflowsFromSameOwner"
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "A2cTUS2WXAeObiEM"
   },
   "pinData": {},
   "meta": {

@@ -62,8 +62,19 @@ export function parseCsv(text: string, delimiter?: string): ParsedCsv {
   return { delimiter: delim, headers, rows, rowNumbers, malformed };
 }
 
+/** A plain decimal (`-12,50`, `3.5`, `-7`): safe in any spreadsheet, and must stay a number. */
+const PLAIN_NUMBER = /^-?\d+(?:[.,]\d+)?$/;
+
+/**
+ * One CSV cell (C-08). A text value a spreadsheet would run as a formula —
+ * starting with `=`, `+`, `-`, `@`, a tab or a CR — is prefixed with an
+ * apostrophe, so a counterparty or a bank reference text is data, never
+ * code (OWASP "CSV injection"). A plain signed decimal is left alone: the
+ * ledger's negative amounts must still open as numbers.
+ */
 export function csvEscape(value: unknown): string {
-  const s = value === null || value === undefined ? '' : String(value);
+  let s = value === null || value === undefined ? '' : String(value);
+  if (/^[=+\-@\t\r]/.test(s) && !PLAIN_NUMBER.test(s)) s = `'${s}`;
   return /[";\n\r,]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

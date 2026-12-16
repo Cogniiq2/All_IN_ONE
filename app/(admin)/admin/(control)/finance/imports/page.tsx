@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { loadImports } from '@/lib/finance/queries';
 import { ADAPTERS } from '@/lib/finance/import/adapters';
@@ -11,6 +11,8 @@ import { ImportForm } from '@/components/admin/finance/import-form';
 export const metadata: Metadata = { title: 'Imports' };
 
 export default async function ImportsPage() {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance/imports');
   const [result, operator] = await Promise.all([loadImports(), currentOperator()]);
   const mayEdit = can(operator?.role, 'finance.edit') && !operator?.preview;
   return (

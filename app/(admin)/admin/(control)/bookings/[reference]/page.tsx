@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { getBookingDetail } from '@/lib/admin/queries';
 import { assessBooking } from '@/lib/admin/attention';
@@ -49,6 +49,8 @@ function Fact({ label, value, yesTone = 'positive', noTone = 'neutral' }: { labe
  * holds, the facts derived from it, and the record of how it got there.
  */
 export default async function BookingDetailPage({ params }: { params: { reference: string } }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('view', `/admin/bookings/${encodeURIComponent(params.reference)}`);
   const reference = decodeURIComponent(params.reference).toUpperCase();
   if (!isBookingReference(reference)) notFound();
 

@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
   const logger = createLogger(request);
 
   const bearer = verifySharedSecret(request, opsToken());
-  const signed = bearer ? { ok: true as const } : await verifyN8nSignature(request.headers, '');
+  const signed = bearer ? { ok: true as const } : await verifyN8nSignature(request, '');
   if (!signed.ok) {
     logger.warn('n8n.request', { outcome: 'unauthorised', reason: signed.reason });
     return new Response(null, { status: 401, headers: NO_STORE });

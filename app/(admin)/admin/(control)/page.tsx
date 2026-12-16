@@ -16,6 +16,7 @@ import { isPaidSide } from '@/lib/booking/states';
 import { PageHeader, Section, Metric, DegradedNotice, ErrorNotice, EmptyState, BookingStateBadge } from '@/components/admin/primitives';
 import { RefreshControl } from '@/components/admin/shell/refresh-control';
 import { AttentionRow, AllClear } from '@/components/admin/attention/attention-list';
+import { requireOperator } from '@/lib/admin/auth';
 
 export const metadata: Metadata = { title: 'Overview' };
 
@@ -26,6 +27,8 @@ export const metadata: Metadata = { title: 'Overview' };
  * is derived from synchronised reservations. Nothing is estimated.
  */
 export default async function OverviewPage() {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('view', '/admin');
   const today = propertyTodayIso();
   const posture = adminPosture();
   const thisMonth = today.slice(0, 7);

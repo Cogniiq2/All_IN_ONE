@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { loadAlerts, loadAudit, loadQueues, loadRecentJobs, loadRecentOperations, loadRecentOutbox, loadSystemHealth } from '@/lib/admin/queries';
 import { codeTitle } from '@/lib/admin/presentation';
@@ -30,6 +30,8 @@ const QUEUE_LABEL: Record<string, string> = {
  * green. Configuration appears as states, never as values.
  */
 export default async function SystemPage() {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('view', '/admin/system');
   const [health, queues, jobs, outbox, operations, audit, operator, alerts, finance] = await Promise.all([
     loadSystemHealth(),
     loadQueues(),

@@ -1,0 +1,443 @@
+{
+  "name": "BoLaGio STAGING · Ops Event Pump",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 60
+            }
+          ]
+        }
+      },
+      "id": "7815e663-e205-4f8b-97a8-c196bad27357",
+      "name": "Every 60 seconds",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ═══ BoLaGio internal API client — identical in every \"BoLaGio ·\" workflow ═══\n// HMAC v2 (docs/n8n-booking-contract.md §2): HMAC-SHA256 over\n//   \"v2:<unix seconds>:<nonce>:<METHOD>:<path?query>:<hex sha256(raw body)>\"\n// headers x-bolagio-timestamp, x-bolagio-nonce, x-bolagio-signature: v2=<hex>.\n// The body string is built once, signed, and sent unchanged. A GET hashes \"\".\n// Requires: NODE_FUNCTION_ALLOW_BUILTIN to include \"crypto\", env access in Code nodes.\nconst crypto = require('crypto');\nconst helpers = this.helpers;\nconst BOLAGIO_STAGING_PINNED_ORIGIN = 'https://bolagio-staging.popovic-lazar0603.workers.dev';\n\nfunction bolagioConfig() {\n  const site = String($env.BOLAGIO_STAGING_SITE_URL || '').replace(new RegExp('/+$'), '');\n  const secret = String($env.BOLAGIO_STAGING_N8N_INTERNAL_SECRET || '');\n  if (!site) throw new Error('BOLAGIO_STAGING_SITE_URL is not set (expected ' + BOLAGIO_STAGING_PINNED_ORIGIN + ')');\n  if (site !== BOLAGIO_STAGING_PINNED_ORIGIN) throw new Error('BOLAGIO_STAGING_SITE_URL is not the pinned origin of this package (' + BOLAGIO_STAGING_PINNED_ORIGIN + ')');\n  if (!secret) throw new Error('BOLAGIO_STAGING_N8N_INTERNAL_SECRET is not set');\n  return { site, secret };\n}\n\nfunction bolagioSignature(secret, timestamp, nonce, method, pathAndQuery, rawBody) {\n  const bodyHash = crypto.createHash('sha256').update(rawBody, 'utf8').digest('hex');\n  const canonical = 'v2:' + timestamp + ':' + nonce + ':' + method + ':' + pathAndQuery + ':' + bodyHash;\n  return 'v2=' + crypto.createHmac('sha256', secret).update(canonical).digest('hex');\n}\n\nasync function bolagioRequest(method, path, rawBody, timeoutMs) {\n  const config = bolagioConfig();\n  const verb = String(method).toUpperCase();\n  const body = verb === 'GET' ? '' : String(rawBody);\n  const timestamp = String(Math.floor(Date.now() / 1000));\n  const nonce = crypto.randomBytes(18).toString('base64url');\n  const headers = {\n    'x-bolagio-timestamp': timestamp,\n    'x-bolagio-nonce': nonce,\n    'x-bolagio-signature': bolagioSignature(config.secret, timestamp, nonce, verb, path, body),\n    accept: 'application/json',\n  };\n  const options = {\n    method: verb,\n    url: config.site + path,\n    headers: headers,\n    returnFullResponse: true,\n    ignoreHttpStatusErrors: true,\n    timeout: timeoutMs || 20000,\n  };\n  if (verb !== 'GET') {\n    headers['content-type'] = 'application/json';\n    options.body = body;\n    options.json = false;\n  }\n  const response = await helpers.httpRequest(options);\n  const status = Number(response.statusCode);\n  let data = response.body;\n  if (typeof data === 'string') {\n    if (data.length === 0) data = null;\n    else { try { data = JSON.parse(data); } catch (err) { data = { raw: data.slice(0, 200) }; } }\n  }\n  if (data === undefined) data = null;\n  return { status: status, data: data };\n}\n\nfunction bolagioExpect(result, path) {\n  if (result.status === 401) throw new Error('BoLaGio ' + path + ': 401 (secret mismatch, clock skew over 120 s, path or body mismatch, or replay)');\n  if (result.status < 200 || result.status >= 300) throw new Error('BoLaGio ' + path + ': HTTP ' + result.status);\n  return result.data;\n}\n// ═══ end of shared client ═══\n\n// Claim a batch of OPS events. The claim is a five-minute LEASE, not a removal: an\n// execution that dies mid-batch leaves rows whose lease lapses, and the next claim\n// picks them up. audience 'ops' makes the backend serve turnovers, incidents, enquiry\n// deadlines and staff alerts ONLY — guest-message events never reach n8n.\nconst WORKER = 'n8n-bolagio-staging';\nconst body = JSON.stringify({ action: 'claim', worker: WORKER, limit: 20, audience: 'ops' });\nconst claimed = bolagioExpect(await bolagioRequest('POST', '/api/internal/outbox', body), '/api/internal/outbox');\nconst events = claimed && Array.isArray(claimed.events) ? claimed.events : [];\n// One item per event; no events → no items → the rest of the workflow does not run.\nreturn events.map(function (event) {\n  return { json: {\n    eventId: String(event.id),\n    type: String(event.type),\n    version: Number(event.version),\n    reference: event.reference === undefined ? null : event.reference,\n    occurredAt: event.occurredAt,\n    attempt: Number(event.attempt || 1),\n    payload: event.payload && typeof event.payload === 'object' ? event.payload : {},\n    worker: WORKER,\n  } };\n});\n"
+      },
+      "id": "85c9a576-2007-40ba-8273-5ae49b9d0e35",
+      "name": "Claim ops events",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "454bcf51-ffb6-4445-a60e-0e9b7abb1527",
+      "name": "Loop over events",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "7f2ea633-b86d-415c-a5ee-625f53cac4db",
+      "name": "Batch complete",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        720,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Decide what an event means. Only known (type, version 1) pairs of the ops audience\n// get a route; everything else — a guest-message event included, should the API ever\n// serve one — is refused explicitly and dead-letters visibly.\nconst CLEANING_ACTIONS = {\n  \"cleaning.required\": \"upsert\",\n  \"cleaning.rescheduled\": \"upsert\",\n  \"cleaning.cancelled\": \"cancel\"\n};\nconst ALERT_TYPES = [\"booking.paid_unfinalized\",\"booking.manual_review_required\",\"booking.release_failed\",\"booking.cancellation_requested\",\"payment.refunded\",\"payment.failed\",\"invoice.required\",\"enquiry.sla_due\"];\nconst SILENT_TYPES = [\"booking.held\",\"payment.order_created\",\"payment.completed\",\"booking.cancelled\",\"booking.expired\"];\nconst FAMILY_ROUTES = {\"incident\":\"alert\",\"turnover\":\"cleaning\"};\n\nconst event = $input.item.json;\nconst type = String(event.type || '');\nconst family = type.split('.')[0];\nlet route = 'unsupported';\nlet cleaningAction = null;\n\nif (event.version === 1) {\n  if (Object.prototype.hasOwnProperty.call(CLEANING_ACTIONS, type)) { cleaningAction = CLEANING_ACTIONS[type]; route = 'cleaning'; }\n  else if (ALERT_TYPES.includes(type)) route = 'alert';\n  else if (SILENT_TYPES.includes(type)) route = 'silent';\n  else if (Object.prototype.hasOwnProperty.call(FAMILY_ROUTES, family) && new RegExp('^[a-z]+\\\\.[a-z_]+$').test(type)) {\n    route = FAMILY_ROUTES[family];\n    if (route === 'cleaning') cleaningAction = type.endsWith('.cancelled') ? 'cancel' : 'upsert';\n  }\n}\n\nreturn { json: Object.assign({}, event, { route: route, cleaningAction: cleaningAction }) };\n"
+      },
+      "id": "e033cd8e-ab5a-4111-bd17-b6df79b513fa",
+      "name": "Classify event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "45dc8b26-0cdb-4250-89c4-6047949625a8",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "cleaning",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "cleaning"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "097f3ff7-3a28-4e9e-a74d-b4aa7d73aa31",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "alert",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "alert"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "73d4aa65-986b-42f0-9769-30dd0717f1a5",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "silent",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "silent"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "04b1ed9e-7bd3-4f6c-9ba6-00f372521707",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "unsupported",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "unsupported"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "7a27a14c-49be-429f-94f3-4b86b2808bc9",
+      "name": "Route by type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        960,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "UNl6xKRxPKrDMROP"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "24811784-a7d5-47cc-bb37-b3cde24a7833",
+      "name": "Cleaning Routing",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1260,
+        140
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "pt1NDRwFPbt7uO7m"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "8e23b86c-de66-4ec7-be46-fca06c49841c",
+      "name": "Alert Router",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1260,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Acknowledged without side effects: the event is informational for n8n.\nconst event = $input.first().json;\nreturn [{ json: { eventId: event.eventId, ok: true, outcome: 'silent', type: event.type } }];\n"
+      },
+      "id": "5d8bf83b-e5ad-44be-a141-fce44e8fe76a",
+      "name": "Handled silently",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1260,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Refused on purpose. The backend retries with backoff and dead-letters after eight\n// attempts, where an operator sees \"unsupported type/version\" in the ops queue.\nconst event = $input.first().json;\nreturn [{ json: { eventId: event.eventId, ok: false, error: 'unsupported type/version', type: event.type, version: event.version } }];\n"
+      },
+      "id": "761130ea-3411-43bc-9c6d-0288552a4331",
+      "name": "Reject unsupported event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1260,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ═══ BoLaGio internal API client — identical in every \"BoLaGio ·\" workflow ═══\n// HMAC v2 (docs/n8n-booking-contract.md §2): HMAC-SHA256 over\n//   \"v2:<unix seconds>:<nonce>:<METHOD>:<path?query>:<hex sha256(raw body)>\"\n// headers x-bolagio-timestamp, x-bolagio-nonce, x-bolagio-signature: v2=<hex>.\n// The body string is built once, signed, and sent unchanged. A GET hashes \"\".\n// Requires: NODE_FUNCTION_ALLOW_BUILTIN to include \"crypto\", env access in Code nodes.\nconst crypto = require('crypto');\nconst helpers = this.helpers;\nconst BOLAGIO_STAGING_PINNED_ORIGIN = 'https://bolagio-staging.popovic-lazar0603.workers.dev';\n\nfunction bolagioConfig() {\n  const site = String($env.BOLAGIO_STAGING_SITE_URL || '').replace(new RegExp('/+$'), '');\n  const secret = String($env.BOLAGIO_STAGING_N8N_INTERNAL_SECRET || '');\n  if (!site) throw new Error('BOLAGIO_STAGING_SITE_URL is not set (expected ' + BOLAGIO_STAGING_PINNED_ORIGIN + ')');\n  if (site !== BOLAGIO_STAGING_PINNED_ORIGIN) throw new Error('BOLAGIO_STAGING_SITE_URL is not the pinned origin of this package (' + BOLAGIO_STAGING_PINNED_ORIGIN + ')');\n  if (!secret) throw new Error('BOLAGIO_STAGING_N8N_INTERNAL_SECRET is not set');\n  return { site, secret };\n}\n\nfunction bolagioSignature(secret, timestamp, nonce, method, pathAndQuery, rawBody) {\n  const bodyHash = crypto.createHash('sha256').update(rawBody, 'utf8').digest('hex');\n  const canonical = 'v2:' + timestamp + ':' + nonce + ':' + method + ':' + pathAndQuery + ':' + bodyHash;\n  return 'v2=' + crypto.createHmac('sha256', secret).update(canonical).digest('hex');\n}\n\nasync function bolagioRequest(method, path, rawBody, timeoutMs) {\n  const config = bolagioConfig();\n  const verb = String(method).toUpperCase();\n  const body = verb === 'GET' ? '' : String(rawBody);\n  const timestamp = String(Math.floor(Date.now() / 1000));\n  const nonce = crypto.randomBytes(18).toString('base64url');\n  const headers = {\n    'x-bolagio-timestamp': timestamp,\n    'x-bolagio-nonce': nonce,\n    'x-bolagio-signature': bolagioSignature(config.secret, timestamp, nonce, verb, path, body),\n    accept: 'application/json',\n  };\n  const options = {\n    method: verb,\n    url: config.site + path,\n    headers: headers,\n    returnFullResponse: true,\n    ignoreHttpStatusErrors: true,\n    timeout: timeoutMs || 20000,\n  };\n  if (verb !== 'GET') {\n    headers['content-type'] = 'application/json';\n    options.body = body;\n    options.json = false;\n  }\n  const response = await helpers.httpRequest(options);\n  const status = Number(response.statusCode);\n  let data = response.body;\n  if (typeof data === 'string') {\n    if (data.length === 0) data = null;\n    else { try { data = JSON.parse(data); } catch (err) { data = { raw: data.slice(0, 200) }; } }\n  }\n  if (data === undefined) data = null;\n  return { status: status, data: data };\n}\n\nfunction bolagioExpect(result, path) {\n  if (result.status === 401) throw new Error('BoLaGio ' + path + ': 401 (secret mismatch, clock skew over 120 s, path or body mismatch, or replay)');\n  if (result.status < 200 || result.status >= 300) throw new Error('BoLaGio ' + path + ': HTTP ' + result.status);\n  return result.data;\n}\n// ═══ end of shared client ═══\n// Error text never carries guest data: e-mail addresses are masked, length capped.\nfunction redact(text) {\n  const raw = text === undefined || text === null ? '' : (typeof text === 'string' ? text : (text.message || JSON.stringify(text)));\n  return String(raw).replace(new RegExp('[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\\\.[A-Za-z]{2,}', 'g'), '[email]').slice(0, 400);\n}\n\n// Settle the event this loop iteration handled: ack when the handler reported ok,\n// otherwise fail with its error (the backend schedules the retry).\nconst WORKER = 'n8n-bolagio-staging';\nconst current = $('Classify event').first().json;\nconst result = $input.first().json || {};\nconst eventId = String(result.eventId || current.eventId);\nconst ok = result.ok === true;\n\nif (ok) {\n  const body = JSON.stringify({ action: 'ack', worker: WORKER, eventId: eventId });\n  const data = bolagioExpect(await bolagioRequest('POST', '/api/internal/outbox', body), '/api/internal/outbox');\n  return [{ json: { eventId: eventId, settled: 'ack', acknowledged: data ? data.acknowledged === true : false, type: current.type } }];\n}\n\nconst error = redact(result.error || 'handler returned no result');\nconst body = JSON.stringify({ action: 'fail', worker: WORKER, eventId: eventId, error: error });\nconst data = bolagioExpect(await bolagioRequest('POST', '/api/internal/outbox', body), '/api/internal/outbox');\nreturn [{ json: { eventId: eventId, settled: 'fail', recorded: data ? data.recorded === true : false, error: error, type: current.type } }];\n"
+      },
+      "id": "b2b4d594-498d-491a-9895-124982f0aabc",
+      "name": "Settle event (ack or fail)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        380
+      ]
+    }
+  ],
+  "connections": {
+    "Every 60 seconds": {
+      "main": [
+        [
+          {
+            "node": "Claim ops events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim ops events": {
+      "main": [
+        [
+          {
+            "node": "Loop over events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop over events": {
+      "main": [
+        [
+          {
+            "node": "Batch complete",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Classify event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify event": {
+      "main": [
+        [
+          {
+            "node": "Route by type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by type": {
+      "main": [
+        [
+          {
+            "node": "Cleaning Routing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Router",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handled silently",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject unsupported event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject unsupported event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cleaning Routing": {
+      "main": [
+        [
+          {
+            "node": "Settle event (ack or fail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Router": {
+      "main": [
+        [
+          {
+            "node": "Settle event (ack or fail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handled silently": {
+      "main": [
+        [
+          {
+            "node": "Settle event (ack or fail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reject unsupported event": {
+      "main": [
+        [
+          {
+            "node": "Settle event (ack or fail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settle event (ack or fail)": {
+      "main": [
+        [
+          {
+            "node": "Loop over events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "errorWorkflow": "BQFS4ZlbfoLF8tVa"
+  },
+  "tags": [
+    {
+      "name": "bolagio-staging"
+    }
+  ],
+  "id": "Fch9tgNKnehTkeyR",
+  "active": false,
+  "pinData": {}
+}

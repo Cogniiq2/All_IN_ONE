@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { adminMode } from '@/lib/admin/config';
 import { can } from '@/lib/admin/permissions';
 import { commercialPolicyEnabled } from '@/lib/booking/config';
@@ -90,6 +90,8 @@ function VersionDetail({ record }: { record: PolicyRecord }) {
  * says plainly which of them is off.
  */
 export default async function CommercialPage() {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('commercial.view', '/admin/commercial');
   const operator = await currentOperator();
   const role = operator?.role;
   const preview = operator?.preview ?? false;

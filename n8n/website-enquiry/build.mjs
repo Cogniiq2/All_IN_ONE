@@ -18,11 +18,14 @@
  *
  * Success is answered only after Microsoft Graph accepted the message for delivery.
  * Successful executions are not saved (no guest data in the execution log).
+ * A failed execution is reported by W6 "BoLaGio · Error Handler" (n8n/build.mjs) — import that
+ * package first, or n8n will not find the error workflow (E-07).
  */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { IDS } from '../build.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(here, 'bolagio-website-enquiry.json');
@@ -197,6 +200,7 @@ export function buildWorkflow() {
       saveDataErrorExecution: 'all',
       saveManualExecutions: false,
       callerPolicy: 'workflowsFromSameOwner',
+      errorWorkflow: IDS.error,
     },
     pinData: {},
     meta: { templateCredsSetupCompleted: false },

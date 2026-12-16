@@ -25,6 +25,13 @@
  *   ATELIER_RESEND_API_KEY, ATELIER_EMAIL_FROM, ATELIER_EMAIL_REPLY_TO,
  *   ATELIER_NOTIFY_EMAIL             operator inbox for enquiries/reviews
  *   ATELIER_CRON_SECRET              bearer for /api/atelier/cron/*
+ *   ATELIER_TICKET_LINK_SECRET       HMAC key for signed ticket links (≥ 32
+ *                                    characters, distinct from every other
+ *                                    secret). Optional; a feature that signs
+ *                                    links refuses to run without it.
+ *   ATELIER_RESEND_WEBHOOK_SECRET    signing secret (whsec_…) of the Resend
+ *                                    delivery-status webhook. Optional; the
+ *                                    webhook refuses every request without it.
  *   ATELIER_PLACEHOLDER_MEDIA        "true" shows labelled placeholders
  *                                    (refused in production)
  *   ATELIER_PREVIEW                  "true" renders labelled DEMONSTRATION data
@@ -35,6 +42,10 @@
  *                                    so preview data can never sit next to real
  *                                    data, and every write still fails (there is
  *                                    no database to write to). Never sells.
+ *
+ * A full secret key (`sk_live_…`) is refused in production (A-18): the
+ * Atelier needs a restricted key (`rk_live_…`) with Checkout Sessions and
+ * Refunds write only, so a leaked key cannot read or move anything else.
  *
  * Contradictions REFUSE sales (never warn-and-continue), as in
  * lib/config/environment.ts.
@@ -70,6 +81,10 @@ export interface AtelierConfig {
     allowedRecipients: string[] | null;
   };
   cronSecret?: string;
+  /** For signed ticket links. Undefined when absent or unusable: the caller fails closed. */
+  ticketLinkSecret?: string;
+  /** For verifying Resend's delivery webhook. Undefined when absent or unusable: the webhook refuses. */
+  resendWebhookSecret?: string;
   refundsEnabled: boolean;
   placeholderMedia: boolean;
   /**
@@ -157,6 +172,10 @@ export function atelierConfig(source: AtelierEnvSource = process.env): AtelierCo
   else if (!secretKey) stripeProblem = 'ATELIER_STRIPE_SECRET_KEY is missing';
   else if (keyMode(secretKey, ['rk', 'sk']) !== mode) stripeProblem = 'ATELIER_STRIPE_SECRET_KEY does not match ATELIER_STRIPE_MODE';
   else if (!webhookSecret?.startsWith('whsec_')) stripeProblem = 'ATELIER_STRIPE_WEBHOOK_SECRET is missing';
+  // A-18: production takes a restricted key only. (Prefix built from parts so no key-shaped literal sits in the source.)
+  if (environment === 'production' && secretKey?.startsWith(['sk', 'live', ''].join('_'))) {
+    refusals.push('ATELIER_STRIPE_SECRET_KEY is a full secret key in production; use a restricted key');
+  }
   if (mode === 'live' && environment !== 'production') refusals.push('ATELIER_STRIPE_MODE=live outside production');
   if (mode === 'test' && environment === 'production') refusals.push('ATELIER_STRIPE_MODE=test in production');
   if (sim && !simulatorUrl) refusals.push('ATELIER_STRIPE_SIMULATOR_URL is set outside APP_ENV=local test mode');
@@ -179,6 +198,23 @@ export function atelierConfig(source: AtelierEnvSource = process.env): AtelierCo
   }
 
   const databaseConfigured = Boolean(dbUrl && dbKey);
+
+  // ── Optional secrets: usable, or absent. Never half-valid. ───────────────
+  const cronSecret = read(source, 'ATELIER_CRON_SECRET');
+  const ticketRaw = read(source, 'ATELIER_TICKET_LINK_SECRET');
+  let ticketLinkSecret: string | undefined;
+  if (ticketRaw) {
+    if (ticketRaw.length < 32) refusals.push('ATELIER_TICKET_LINK_SECRET is shorter than 32 characters');
+    else if ([cronSecret, dbKey, secretKey, webhookSecret].includes(ticketRaw)) refusals.push('ATELIER_TICKET_LINK_SECRET reuses another secret');
+    else ticketLinkSecret = ticketRaw;
+  }
+  const resendHookRaw = read(source, 'ATELIER_RESEND_WEBHOOK_SECRET');
+  let resendWebhookSecret: string | undefined;
+  if (resendHookRaw) {
+    if (!resendHookRaw.startsWith('whsec_') || resendHookRaw.length < 16) refusals.push('ATELIER_RESEND_WEBHOOK_SECRET is not a whsec_ signing secret');
+    else if (resendHookRaw === webhookSecret) refusals.push('ATELIER_RESEND_WEBHOOK_SECRET equals ATELIER_STRIPE_WEBHOOK_SECRET');
+    else resendWebhookSecret = resendHookRaw;
+  }
 
   // ── Preview: demonstration data, reachable only where nothing is real ───
   const previewRequested = read(source, 'ATELIER_PREVIEW') === 'true';
@@ -213,7 +249,9 @@ export function atelierConfig(source: AtelierEnvSource = process.env): AtelierCo
       simulatorUrl: emailSimulatorUrl,
       allowedRecipients,
     },
-    cronSecret: read(source, 'ATELIER_CRON_SECRET'),
+    cronSecret,
+    ticketLinkSecret,
+    resendWebhookSecret,
     refundsEnabled: !preview && read(source, 'ATELIER_REFUNDS_ENABLED') === 'true',
     placeholderMedia: (placeholderMedia || preview) && environment !== 'production',
     preview,
