@@ -61,6 +61,7 @@ ATELIER_PGRST_PORT="${BOLAGIO_STACK_ATELIER_PGRST_PORT:-56438}"
 ATELIER_MIGRATIONS=(
   supabase/atelier/migrations/20261216120000_atelier_core.sql
   supabase/atelier/migrations/20261216130000_atelier_admin.sql
+  supabase/atelier/migrations/20261217120000_atelier_operations.sql
 )
 
 PGBIN="${PGBIN:-$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)}"
@@ -89,6 +90,7 @@ MIGRATIONS=(
   supabase/migrations/20261014120000_channel_turnovers.sql
   supabase/migrations/20261214120000_commercial_policies.sql
   supabase/migrations/20261215120000_payment_provider_neutrality.sql
+  supabase/migrations/20261217120000_operations_platform.sql
 )
 
 admin_url() { echo "postgres://postgres@/postgres?host=$(realpath "$SOCK")&port=$PG_PORT"; }

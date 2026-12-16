@@ -71,5 +71,30 @@ begin
     raise exception 'verify: a migration set a VAT rate';
   end if;
 
+  -- 6. 20261217120000 operations (checked when applied).
+  if to_regprocedure('atelier.record_private_enquiry(jsonb)') is not null then
+    if has_table_privilege('service_role', 'atelier.ops_events', 'UPDATE') or has_table_privilege('service_role', 'atelier.ops_events', 'DELETE')
+       or has_table_privilege('service_role', 'atelier.audit_log', 'UPDATE') or has_table_privilege('service_role', 'atelier.audit_log', 'DELETE') then
+      raise exception 'verify: the ops event ledger or the audit log is not append-only for service_role';
+    end if;
+    if pg_get_functiondef('atelier.confirm_order_paid(text,integer,text,text,boolean)'::regprocedure) not like '%edition_not_published%' then
+      raise exception 'verify: confirm_order_paid does not refuse an unpublished edition (A-01)';
+    end if;
+    if pg_get_functiondef('atelier.record_refund(text,text,integer,text,text)'::regprocedure) not like '%regression_refused%' then
+      raise exception 'verify: record_refund is not monotonic (A-11)';
+    end if;
+    if pg_get_constraintdef((select oid from pg_constraint where conname = 'email_outbox_status_check' and conrelid = 'atelier.email_outbox'::regclass)) not like '%dead%' then
+      raise exception 'verify: email_outbox has no dead status';
+    end if;
+    if not exists (select 1 from pg_indexes where schemaname = 'atelier' and indexname = 'private_enquiries_dedupe_key_idx') then
+      raise exception 'verify: private enquiries are not unique per dedupe key (A-16)';
+    end if;
+    if exists (select 1 from atelier.orders o where o.status in ('paid','partially_refunded','refund_pending','refunded')
+                and exists (select 1 from atelier.tickets t where t.order_id = o.id)
+                and exists (select 1 from atelier.editions e where e.id = o.edition_id and e.status = 'draft')) then
+      raise exception 'verify: tickets exist for an order on a draft edition';
+    end if;
+  end if;
+
   raise notice 'atelier verify: ok';
 end $$;

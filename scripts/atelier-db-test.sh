@@ -11,7 +11,11 @@
 #   3. tests/sql/atelier/core.sql                 (security, payment, capacity,
 #                                                  check-in, refund assertions)
 #   4. tests/sql/atelier/race.sh                  (concurrent oversell race)
-#   5. rollback refuses while orders exist; then rollback on an empty schema,
+#   5. tests/sql/atelier/admin.sql, tests/sql/atelier/operations.sql (A-01,
+#      A-10–A-16, outbox delivery, grants), tests/sql/atelier/race-cancel.sh
+#      (a payment racing an edition cancellation)
+#   6. lossless rollbacks of 20261216130000 and 20261217120000, re-applied
+#   7. rollback refuses while orders exist; then rollback on an empty schema,
 #      re-apply, verify again
 # Set DATABASE_URL to use your own server; otherwise a throwaway cluster.
 # ════════════════════════════════════════════════════════════════════════════
@@ -21,6 +25,7 @@ cd "$(dirname "$0")/.."
 ATELIER_MIGRATIONS=(
   supabase/atelier/migrations/20261216120000_atelier_core.sql
   supabase/atelier/migrations/20261216130000_atelier_admin.sql
+  supabase/atelier/migrations/20261217120000_atelier_operations.sql
 )
 
 if [ -z "${DATABASE_URL:-}" ]; then
@@ -59,6 +64,23 @@ echo "── verify"; psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/atelier/ops/v
 echo "── core"; psql "$DB" -q -v ON_ERROR_STOP=1 -f tests/sql/atelier/core.sql 2>&1 | grep -vE "^$"
 echo "── race"; tests/sql/atelier/race.sh "$DB"
 echo "── admin"; psql "$DB" -q -v ON_ERROR_STOP=1 -f tests/sql/atelier/admin.sql 2>&1 | grep -vE "^$"
+echo "── operations"; psql "$DB" -q -v ON_ERROR_STOP=1 -f tests/sql/atelier/operations.sql 2>&1 | sed -n 's/^.*NOTICE:  //p; s/^.*ERROR:/ERROR:/p'
+echo "── race: payment vs cancellation"; tests/sql/atelier/race-cancel.sh "$DB"
+
+echo "── operations rollback (behaviour goes, records stay), then re-apply twice"
+counts="select (select count(*) from atelier.ops_events) || '/' || (select count(*) from atelier.private_enquiries) || '/' || (select count(*) from atelier.email_outbox) || '/' || (select count(*) from atelier.edition_costs) || '/' || (select count(*) from atelier.orders)"
+before="$(psql "$DB" -qtA -c "$counts")"
+psql "$DB" -1 -q -v ON_ERROR_STOP=1 -f supabase/atelier/ops/rollback_20261217120000.sql
+[ "$(psql "$DB" -qtA -c "$counts")" = "$before" ] || { echo "OPERATIONS ROLLBACK LOST ROWS" >&2; exit 1; }
+[ "$(psql "$DB" -qtA -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'atelier' and p.proname in ('notify_waitlist_batch','queue_reminders','record_private_enquiry','record_ops_event')")" = "0" ] || { echo "OPERATIONS ROLLBACK INCOMPLETE" >&2; exit 1; }
+[ "$(psql "$DB" -qtA -c "select pg_get_functiondef('atelier.confirm_order_paid(text,integer,text,text,boolean)'::regprocedure) not like '%edition_not_published%'")" = "t" ] || { echo "OPERATIONS ROLLBACK DID NOT RESTORE confirm_order_paid" >&2; exit 1; }
+psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/atelier/ops/verify.sql 2>&1 | grep -E "atelier verify|ERROR"
+psql "$DB" -q -v ON_ERROR_STOP=1 -c "set client_min_messages = warning" -f supabase/atelier/migrations/20261217120000_atelier_operations.sql
+psql "$DB" -q -v ON_ERROR_STOP=1 -c "set client_min_messages = warning" -f supabase/atelier/migrations/20261217120000_atelier_operations.sql
+[ "$(psql "$DB" -qtA -c "$counts")" = "$before" ] || { echo "OPERATIONS RE-APPLY CHANGED ROWS" >&2; exit 1; }
+[ "$(psql "$DB" -qtA -c "set role service_role; select created from atelier.record_private_enquiry('{\"kind\":\"corporate_atelier\",\"group_size\":14,\"name\":\"Team Lead\",\"email\":\"team@example.invalid\",\"dedupe_key\":\"sha256:ops-private-0001\"}'::jsonb)")" = "f" ] || { echo "OPERATIONS RE-APPLY LOST THE ENQUIRY LEDGER" >&2; exit 1; }
+psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/atelier/ops/verify.sql 2>&1 | grep -E "atelier verify|ERROR"
+echo "operations rollback: lossless, re-applied"
 
 echo "── admin rollback (keeps every row), then re-apply"
 before="$(psql "$DB" -qtA -c "select count(*) from atelier.orders")"
@@ -76,6 +98,7 @@ psql "$DB" -qtA -c "select 'orders kept: ' || count(*) from atelier.orders"
 
 echo "── rollback on an empty schema, re-apply, verify"
 psql "$DB" -q -v ON_ERROR_STOP=1 -c "truncate atelier.tickets, atelier.refunds, atelier.email_outbox, atelier.checkins, atelier.orders cascade;"
+psql "$DB" -1 -q -v ON_ERROR_STOP=1 -f supabase/atelier/ops/rollback_20261217120000.sql
 psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/atelier/ops/rollback_20261216130000.sql
 psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/atelier/ops/rollback_20261216120000.sql
 apply
