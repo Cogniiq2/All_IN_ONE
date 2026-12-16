@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
   const raw = await request.text();
   if (raw.length > MAX_BODY_BYTES) return new Response(null, { status: 413 });
 
-  const verified = await verifyN8nSignature(request.headers, raw);
+  const verified = await verifyN8nSignature(request, raw);
   if (!verified.ok) {
     logger.warn('n8n.request', { outcome: 'unauthorised', reason: verified.reason });
     return new Response(null, { status: 401 });

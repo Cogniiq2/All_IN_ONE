@@ -47,6 +47,8 @@ import type { BookingLogger } from '@/lib/booking/logger';
 import { findIntentByReference, findUnitBySlug } from '@/lib/booking/repository';
 import { nightsBetween } from '@/lib/booking/stay-rules';
 import { HOUSE_RULES, PROPERTY_TIMEZONE } from '@/lib/booking/property-config';
+import { supabaseAdmin } from '@/lib/supabase/server';
+import { OPS_EVENT_FAMILIES, OPS_EVENT_TYPES, type ClaimAudience } from '@/lib/n8n/audience';
 
 export interface ClaimedEvent {
   id: string;
@@ -84,11 +86,43 @@ function toClaimed(row: OutboxEventRow): ClaimedEvent {
 export async function claimEvents(
   worker: string,
   limit: number,
-  logger: BookingLogger
+  logger: BookingLogger,
+  audience?: ClaimAudience
 ): Promise<ClaimedEvent[]> {
-  const rows = await claimOutboxEvents(worker, limit);
-  logger.info('outbox.claim', { worker, count: rows.length });
+  const rows = audience === 'ops' ? await claimOpsOutboxEvents(worker, limit) : await claimOutboxEvents(worker, limit);
+  logger.info('outbox.claim', { worker, count: rows.length, outcome: audience ?? 'all' });
   return rows.map(toClaimed);
+}
+
+/** The schema does not yet have the filtered claim function (awaiting WP-A's migration). */
+export class ClaimAudienceUnavailableError extends Error {
+  constructor() {
+    super('filtered outbox claim is not available on this database');
+    this.name = 'ClaimAudienceUnavailableError';
+  }
+}
+
+/**
+ * Claim ONLY ops-audience events (lib/n8n/audience.ts), filtered in the
+ * database under the same lease and `SKIP LOCKED` as the unfiltered claim.
+ *
+ * Fails closed: if the filtered function does not exist, nothing is claimed
+ * — it never falls back to the unfiltered claim, which would hand n8n
+ * guest-message events.
+ */
+async function claimOpsOutboxEvents(worker: string, limit: number, leaseSeconds = 300): Promise<OutboxEventRow[]> {
+  const { data, error } = await supabaseAdmin().rpc('bolagio_claim_outbox_events_for', {
+    p_worker: worker,
+    p_limit: limit,
+    p_lease_seconds: leaseSeconds,
+    p_event_types: [...OPS_EVENT_TYPES],
+    p_event_families: [...OPS_EVENT_FAMILIES],
+  });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') throw new ClaimAudienceUnavailableError();
+    throw error;
+  }
+  return (data ?? []) as OutboxEventRow[];
 }
 
 export async function acknowledgeEvent(

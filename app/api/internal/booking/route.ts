@@ -14,9 +14,10 @@
  * not have to be.
  *
  * ── Authentication ───────────────────────────────────────────────────────
- * The same HMAC as the outbox endpoint. A GET has no body, so the canonical
- * string signs the empty string — see docs/n8n-booking-contract.md for the
- * worked example.
+ * The same HMAC v2 as the outbox endpoint: the signature binds GET, this
+ * path WITH its `?ref=` query, and the hash of the empty body, so a signature
+ * captured from any other request (the health poll included) is refused here.
+ * See docs/n8n-booking-contract.md for the worked example.
  *
  * Read-only. There is no PATCH, no PUT and no DELETE here, and no action this
  * route can take on a booking.
@@ -36,8 +37,8 @@ export const runtime = 'nodejs';
 export async function GET(request: NextRequest) {
   const logger = createLogger(request);
 
-  // A GET has no body; the canonical string signs the empty string.
-  const verified = await verifyN8nSignature(request.headers, '');
+  // A GET has no body; the canonical string hashes the empty string and binds the query.
+  const verified = await verifyN8nSignature(request, '');
   if (!verified.ok) {
     logger.warn('n8n.request', { outcome: 'unauthorised', reason: verified.reason });
     return new Response(null, { status: 401 });
