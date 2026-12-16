@@ -18,6 +18,10 @@
  *   ATELIER_STRIPE_SIMULATOR_URL     honoured only under APP_ENV=local + test
  *   ATELIER_REFUNDS_ENABLED          "true" to let Control execute refunds
  *   ATELIER_EMAIL_TRANSPORT          resend | disabled (default disabled)
+ *   ATELIER_EMAIL_ALLOWED_RECIPIENTS outside production (no simulator): REQUIRED
+ *                                    with resend; comma-separated addresses or
+ *                                    @domain entries. Anything else is suppressed.
+ *                                    Refused in production.
  *   ATELIER_RESEND_API_KEY, ATELIER_EMAIL_FROM, ATELIER_EMAIL_REPLY_TO,
  *   ATELIER_NOTIFY_EMAIL             operator inbox for enquiries/reviews
  *   ATELIER_CRON_SECRET              bearer for /api/atelier/cron/*
@@ -51,6 +55,11 @@ export interface AtelierConfig {
     notify?: string;
     /** Local test stack only: a Resend-shaped simulator. */
     simulatorUrl?: string;
+    /**
+     * Outside production: the only recipients email may reach (exact
+     * addresses or "@domain"). null = unrestricted (production, simulator).
+     */
+    allowedRecipients: string[] | null;
   };
   cronSecret?: string;
   refundsEnabled: boolean;
@@ -99,10 +108,17 @@ export function atelierConfig(source: AtelierEnvSource = process.env): AtelierCo
   const simulatorUrl = sim && environment === 'local' && mode === 'test' ? sim : undefined;
 
   const transportRaw = read(source, 'ATELIER_EMAIL_TRANSPORT');
-  const transport = transportRaw === 'resend' ? 'resend' : 'disabled';
+  let transport: 'resend' | 'disabled' = transportRaw === 'resend' ? 'resend' : 'disabled';
   // A Resend-shaped simulator for the local test stack only (tests/simulators/mail-sim.mjs).
   const mailSim = read(source, 'ATELIER_EMAIL_SIMULATOR_URL');
   const emailSimulatorUrl = mailSim && environment === 'local' ? mailSim : undefined;
+  // Staging must never email a real guest: outside production, real sending
+  // needs an explicit recipient allowlist, or the transport stays disabled.
+  const allowRaw = read(source, 'ATELIER_EMAIL_ALLOWED_RECIPIENTS');
+  const allowList = allowRaw
+    ? allowRaw.split(',').map((e) => e.trim().toLowerCase()).filter((e) => /^[^\s@,]*@[^\s@,]+\.[^\s@,]+$/.test(e))
+    : [];
+  let allowedRecipients: string[] | null = null;
 
   const salesRequested = read(source, 'ATELIER_SALES_ENABLED') === 'true';
   const placeholderMedia = read(source, 'ATELIER_PLACEHOLDER_MEDIA') === 'true';
@@ -133,6 +149,17 @@ export function atelierConfig(source: AtelierEnvSource = process.env): AtelierCo
 
   if (mailSim && !emailSimulatorUrl) refusals.push('ATELIER_EMAIL_SIMULATOR_URL is set outside APP_ENV=local');
 
+  if (environment === 'production') {
+    if (allowRaw) refusals.push('ATELIER_EMAIL_ALLOWED_RECIPIENTS is set in production');
+  } else if (transport === 'resend' && !emailSimulatorUrl) {
+    if (allowList.length === 0) {
+      refusals.push('ATELIER_EMAIL_TRANSPORT=resend outside production without ATELIER_EMAIL_ALLOWED_RECIPIENTS');
+      transport = 'disabled';
+    } else {
+      allowedRecipients = allowList;
+    }
+  }
+
   if (placeholderMedia && environment === 'production') {
     refusals.push('ATELIER_PLACEHOLDER_MEDIA=true in production');
   }
@@ -154,6 +181,7 @@ export function atelierConfig(source: AtelierEnvSource = process.env): AtelierCo
       replyTo: read(source, 'ATELIER_EMAIL_REPLY_TO'),
       notify: read(source, 'ATELIER_NOTIFY_EMAIL'),
       simulatorUrl: emailSimulatorUrl,
+      allowedRecipients,
     },
     cronSecret: read(source, 'ATELIER_CRON_SECRET'),
     refundsEnabled: read(source, 'ATELIER_REFUNDS_ENABLED') === 'true',

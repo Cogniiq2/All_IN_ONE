@@ -74,4 +74,26 @@ describe('Atelier sales gate', () => {
     expect(c.refundsEnabled).toBe(false);
     expect(c.email.transport).toBe('disabled');
   });
+
+  it('never lets staging email anyone outside the allowlist', () => {
+    const resend = { ...base, ATELIER_EMAIL_TRANSPORT: 'resend', ATELIER_SALES_ENABLED: 'true' };
+    const bare = atelierConfig(resend);
+    expect(bare.email.transport).toBe('disabled');
+    expect(bare.salesPermitted).toBe(false);
+    expect(bare.refusals).toContain('ATELIER_EMAIL_TRANSPORT=resend outside production without ATELIER_EMAIL_ALLOWED_RECIPIENTS');
+
+    const listed = atelierConfig({ ...resend, ATELIER_EMAIL_ALLOWED_RECIPIENTS: ' Owner@Example.com, @test.example , not-an-address' });
+    expect(listed.email.transport).toBe('resend');
+    expect(listed.email.allowedRecipients).toEqual(['owner@example.com', '@test.example']);
+    expect(listed.salesPermitted).toBe(true);
+
+    const garbage = atelierConfig({ ...resend, ATELIER_EMAIL_ALLOWED_RECIPIENTS: 'nobody, ,' });
+    expect(garbage.email.transport).toBe('disabled');
+  });
+
+  it('sends to every guest in production, and refuses a leftover allowlist there', () => {
+    const prod = { ...base, APP_ENV: 'production', ATELIER_STRIPE_MODE: 'live', ATELIER_STRIPE_SECRET_KEY: k('rk', 'live', 'atelierkey'), ATELIER_EMAIL_TRANSPORT: 'resend' };
+    expect(atelierConfig(prod).email.allowedRecipients).toBeNull();
+    expect(atelierConfig({ ...prod, ATELIER_EMAIL_ALLOWED_RECIPIENTS: 'owner@example.com' }).refusals).toContain('ATELIER_EMAIL_ALLOWED_RECIPIENTS is set in production');
+  });
 });

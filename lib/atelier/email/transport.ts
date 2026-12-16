@@ -22,9 +22,19 @@ export interface OutgoingEmail {
 
 export type SendResult = { sent: true; providerId: string } | { sent: false; reason: string; retry: boolean };
 
+/** Outside production only listed recipients may be reached (config.ts). */
+export function recipientAllowed(allowed: string[] | null, to: string): boolean {
+  if (allowed === null) return true;
+  const addr = to.trim().toLowerCase();
+  const at = addr.lastIndexOf('@');
+  if (at < 1) return false;
+  return allowed.some((entry) => (entry.startsWith('@') ? addr.slice(at) === entry : addr === entry));
+}
+
 export async function sendEmail(config: AtelierConfig['email'], mail: OutgoingEmail): Promise<SendResult> {
   if (config.transport !== 'resend') return { sent: false, reason: 'transport_disabled', retry: true };
   if (!config.resendApiKey || !config.from) return { sent: false, reason: 'transport_not_configured', retry: true };
+  if (!recipientAllowed(config.allowedRecipients, mail.to)) return { sent: false, reason: 'recipient_not_allowed', retry: false };
 
   let res: Response;
   try {

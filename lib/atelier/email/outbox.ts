@@ -68,7 +68,7 @@ export async function deliverPendingEmails(opts: { limit?: number } = {}): Promi
       if (counts) failed += 1; else deferred += 1;
       await db
         .from('email_outbox')
-        .update({ status: result.retry ? 'pending' : 'failed', attempts: claimed.attempts + (counts ? 1 : 0), last_error: result.reason })
+        .update({ status: result.reason === 'recipient_not_allowed' ? 'suppressed' : result.retry ? 'pending' : 'failed', attempts: claimed.attempts + (counts ? 1 : 0), last_error: result.reason })
         .eq('id', id);
     }
   }

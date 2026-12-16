@@ -43,6 +43,9 @@ Claude does none of it without explicit approval (Phase F).
    done
    curl -s -w " %{http_code}\n" -X POST "$URL/rest/v1/rpc/create_order_with_hold" -H "apikey: $ANON" \
      -H "Authorization: Bearer $ANON" -H "Content-Profile: atelier" -H "content-type: application/json" -d '{}'
+   # GraphQL (pg_graphql) must not see the schema either: expect no "atelier" type in the answer.
+   curl -s -X POST "$URL/graphql/v1" -H "apikey: $ANON" -H "Authorization: Bearer $ANON" \
+     -H "content-type: application/json" -d '{"query":"{ __schema { queryType { fields { name } } } }"}'
    ```
 
    Record the output in §evidence. A single `200` is a NO-GO.
@@ -97,7 +100,10 @@ reverse:
 - The sender and reply-to addresses are the owners' choice; the code invents none. Until they exist,
   `ATELIER_EMAIL_TRANSPORT=disabled` and emails stay queued in the outbox.
 - An API key restricted to *sending* for that domain.
-- On staging, send only to authorised test mailboxes.
+- On staging, send only to authorised test mailboxes. This is enforced in code: outside production,
+  `ATELIER_EMAIL_TRANSPORT=resend` needs `ATELIER_EMAIL_ALLOWED_RECIPIENTS` (exact addresses or `@domain`
+  entries). Without it the transport stays disabled and sales close. A recipient outside the list is
+  `suppressed` in the outbox, never sent. Setting the list in production is refused.
 
 ### 4. Scheduled calls — Owner
 
@@ -127,6 +133,7 @@ All are server-side; none is `NEXT_PUBLIC`. Secrets are set as **secrets**, neve
 | `ATELIER_EMAIL_TRANSPORT` | var | `resend` once the domain is verified | same |
 | `ATELIER_RESEND_API_KEY` | secret | | |
 | `ATELIER_EMAIL_FROM`, `ATELIER_EMAIL_REPLY_TO`, `ATELIER_NOTIFY_EMAIL` | var | owners' addresses | owners' addresses |
+| `ATELIER_EMAIL_ALLOWED_RECIPIENTS` | var | **required** with `resend`: the authorised test mailboxes | must be unset; refused |
 | `ATELIER_CRON_SECRET` | secret | random, ≥ 32 chars | a different one |
 | `ATELIER_REFUNDS_ENABLED` | var | `true` for the sandbox test | `true` only after the sandbox refund test passed |
 | `ATELIER_PLACEHOLDER_MEDIA` | var | `true` allowed (labelled) | must be unset; refused |

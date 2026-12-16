@@ -36,3 +36,26 @@ describe('Atelier emails', () => {
     expect(m.html).toContain('amount_mismatch');
   });
 });
+
+describe('staging recipient allowlist', () => {
+  it('matches exact addresses and @domain entries, case-insensitively', async () => {
+    const { recipientAllowed } = await import('@/lib/atelier/email/transport');
+    const list = ['owner@example.com', '@test.example'];
+    expect(recipientAllowed(null, 'anyone@guest.de')).toBe(true);
+    expect(recipientAllowed(list, 'OWNER@example.com')).toBe(true);
+    expect(recipientAllowed(list, 'qa@test.example')).toBe(true);
+    expect(recipientAllowed(list, 'qa@sub.test.example')).toBe(false);
+    expect(recipientAllowed(list, 'owner@example.com.evil.de')).toBe(false);
+    expect(recipientAllowed(list, 'guest@gmail.com')).toBe(false);
+    expect(recipientAllowed(list, '@test.example')).toBe(false);
+  });
+
+  it('suppresses a recipient outside the list without calling the provider', async () => {
+    const { sendEmail } = await import('@/lib/atelier/email/transport');
+    const result = await sendEmail(
+      { transport: 'resend', resendApiKey: ['re', 'test', 'x'].join('_'), from: 'Atelier <atelier@test.example>', allowedRecipients: ['@test.example'] },
+      { to: 'real.guest@gmail.com', subject: 's', html: 'h', text: 't', idempotencyKey: 'k' },
+    );
+    expect(result).toEqual({ sent: false, reason: 'recipient_not_allowed', retry: false });
+  });
+});
