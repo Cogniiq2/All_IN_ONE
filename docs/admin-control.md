@@ -26,10 +26,22 @@ to Beds24 or PayPal from a browser.
 | `/admin/bookings/[reference]` | One booking: facts, lifecycle, payment, channel state, reconciliation, cancellation, guest messages, technical detail. |
 | `/admin/operations` | The attention inbox, ordered by cost of ignoring. |
 | `/admin/cleaning` | The turnover board: one turnover per booked departure from every channel (migration 20261014) — overdue, today, upcoming, recently done — each with the departing and arriving guest, party, bedroom setup, same-day flag and a Pending / In progress / Done status. Departures the derivation has not reached yet are listed separately. |
-| `/admin/automations` | Guest-message delivery ledger, automation outbox, last-heard-from signals per provider. Requeue controls. |
+| `/admin/automations` | **Automation Center** (scheduler jobs with heartbeat state, outbox backlog and dead letters for both divisions, n8n W1–W6 with what each may and may not do, digest preview), then the guest-message delivery ledger, automation outbox, last-heard-from signals per provider. Requeue controls. While `wrangler.jsonc` has no cron trigger every job reads "Scheduler not enabled — awaiting infrastructure (Cloudflare Workers Paid)", never "late". |
+| `/admin/enquiries` | Enquiries inbox (`enquiries.view`): filters division / status / owner / overdue, each row with reference `ENQ-XXXX-XXXX` and one-line summary, overdue first. |
+| `/admin/enquiries/[reference]` | One enquiry: timeline (received, mails with delivery state, notes, status/owner/follow-up changes) and, with `enquiries.edit`, set status (lost needs `lost_reason`), owner, follow-up date (Berlin time), add note — server actions with audit entry. |
 | `/admin/properties` | One card per apartment: tonight's state, current and next guest, booked revenue this month and year to date, ADR, next-60-day bookings and channel split, booking-system link freshness; ids and configuration folded away. Read-only. |
 | `/admin/payments` | Local payment records beside their bookings; recent webhook events. |
-| `/admin/system` | Measured health, queues, recent jobs/operations/outbox, operator audit. |
+| `/admin/system` | Measured health, queues, recent jobs/operations/outbox, operator audit. Tabs to the sub-pages below; `?tab=<name>` redirects to them. |
+| `/admin/system/health` | Health cards from the live health collectors. Unknown and awaiting-infrastructure are grey and never count as healthy. |
+| `/admin/system/incidents` | Open and recent incidents, P0/P1 first; acknowledge / resolve (`ops.resolve`; money incidents need a verification note). |
+| `/admin/system/inbound` | Inbound provider events (Stripe both accounts, PayPal, Beds24, Resend): type, received, verification, applied. Explicit columns only — never a raw body. |
+| `/admin/system/communications` | Mail ledger of both divisions with delivery state, and whether that state came from the provider or was derived from the send status. Addresses masked. |
+| `/admin/system/emails` | Email gallery: every `EMAIL_PREVIEWS` entry, DE/EN, desktop/mobile, rendered in `<iframe sandbox="" srcdoc>`, plus the plain-text version. Sends nothing. |
+| `/admin/system/audit` | Operator audit log, read-only. |
+| `/admin/system/version` | Deployed version from `lib/ops/version.ts`. |
+| `/admin/atelier/orders` | Atelier orders (`atelier.view`), filter by status incl. "needs a person" (requires_review, partially refunded with remainder, refund pending). |
+| `/admin/atelier/orders/[orderNumber]` | One order `ATL-XXXX-XXXX`: timeline (checkout, webhook-verified payment, tickets, mails, check-ins, refunds — succeeded only on Stripe's confirmation — reviews). No "mark as paid", no "re-run fulfilment", no state override; the existing gated refund action only. |
+| `/admin/atelier/editions/[id]` | Now also **Profitability**: verified payments − Stripe-confirmed refunds − verified fees − actual `edition_costs`, integer cents. Estimated fees and budget lines are shown, never subtracted. |
 | `/admin/finance` … | **Finance & Tax** (18 sections: overview, inbox, revenue, expenses, transactions, documents, VAT, taxes, P&L, cash flow, properties, reconciliation, Booking.com, minibar, invoices, imports, accountant, settings). Requires `finance.view`. See `docs/finance/architecture.md`. |
 
 Every `/admin` response carries `X-Robots-Tag: noindex, nofollow, noarchive`,
@@ -109,6 +121,9 @@ interface has no browser-side Supabase client.
 | Change a turnover's status or assignee | | ✓ | ✓ |
 | Requeue a failed delivery or dead-lettered event | | ✓ | ✓ |
 | Manage operators (reserved; no UI yet) | | | ✓ |
+| Read enquiries (`enquiries.view`; also allowed for the preview viewer) | ✓ | ✓ | ✓ |
+| Set enquiry status, owner, follow-up; add notes (`enquiries.edit`) | | ✓ | ✓ |
+| Acknowledge / resolve incidents (`ops.resolve`) | | ✓ | ✓ |
 | Read finance (`finance.view`) | ✓ | ✓ | ✓ |
 | Post expenses, upload documents, record minibar, stage/commit imports (`finance.edit`) | | ✓ | ✓ |
 | Reclassify, reverse, confirm matches, hand a period to review (`finance.review`) | | ✓ | ✓ |
@@ -310,7 +325,7 @@ anything from `lib/admin/` or `components/admin/`.
 
 ## Navigation (19 Oct 2026)
 
-Six destinations — **Today** (`/admin`), **Calendar**, **Reservations**, **Cleaning**, **Money**
+Seven destinations (Enquiries added Dec 2026) — **Today** (`/admin`), **Calendar**, **Reservations**, **Enquiries**, **Cleaning**, **Money**
 (`/admin/finance`), **Apartments** (`/admin/properties`, with a **Performance** tab) — plus the
 **Needs you** signal (`/admin/operations`, with its count) and **Search** (⌘K / Ctrl K) above them.
 **Behind the scenes** (folded): Direct bookings, Payments, Automations, System. Money groups its 18
@@ -332,3 +347,28 @@ Money (finance roles only: guest paid, VAT, commission, what stays — the stay-
 (channel, numbers with copy, booked, last update). Full data comes from the server action
 `lib/admin/stay-sheet.ts` (operator session required; read-only). ← / → walk the stays, Esc closes, and
 `?stay=` makes an open stay a link. The legend lists only the kinds on screen.
+
+---
+
+## Operations screens and their data (Dec 2026)
+
+Read functions live in `lib/admin/ops-data.ts` (server-only), pure mapping in `lib/admin/{load-state,
+enquiries,communications,inbound,atelier-orders,automation-center,needs-person}.ts` (unit tests:
+`tests/admin-ops-model.test.ts`), demo rows in `lib/admin/dev/ops-fixtures.ts`, server actions in
+`lib/admin/ops-actions.ts`. Every screen reads through an explicit load state:
+
+| Mode | What the screens show |
+|---|---|
+| `fixture` / `preview` (and `ATELIER_PREVIEW` for Atelier screens) | Synthetic rows, `example.invalid` addresses, fictional names, labelled "Preview · demo data / Vorschau · Beispieldaten". Every action is refused: "Preview — read-only. Nothing was changed." |
+| `supabase` | Server-side service-role reads. A missing table, column or function (`PGRST205`, `PGRST202`, `PGRST204`, `42P01`, `42703`, `42883`) shows **awaiting infrastructure** with what is missing — never an error page, never an empty list that reads as healthy. |
+| `unconfigured` | **Unknown**. |
+
+The overview's **Needs a person now** (open incidents P0/P1 first, enquiries past follow-up, Atelier orders
+in review, partly refunded orders with a remainder, outbox dead letters) is all-clear only when every count
+was measured and is zero (O-01); the "Needs you" nav count shows "Not fully measured" instead of a number
+when a source could not be read.
+
+Known gaps: no Stripe fee storage, so live payment fees read "not verified"; no edition-cost entry UI
+(costs are read from `atelier.edition_costs`); Atelier private enquiries stay in the Atelier tab, not in
+the enquiries inbox; the follow-up update is last-write-wins; `SCHEDULER_TRIGGER_ENABLED` in
+`lib/admin/automation-center.ts` is pinned to `wrangler.jsonc` by a test and must change with it.

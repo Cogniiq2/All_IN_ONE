@@ -21,7 +21,7 @@ const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : us
  * list itself is plain links with `aria-current`, so keyboard and assistive
  * users get exactly what the marker shows.
  */
-export function SidebarNav({ attentionCount, onNavigate }: { attentionCount: number; onNavigate?: () => void }) {
+export function SidebarNav({ attentionCount, onNavigate }: { attentionCount: number | null; onNavigate?: () => void }) {
   const pathname = usePathname();
   const navRef = useRef<HTMLElement>(null);
   const [marker, setMarker] = useState<{ y: number; visible: boolean }>({ y: 0, visible: false });
@@ -72,13 +72,13 @@ export function SidebarNav({ attentionCount, onNavigate }: { attentionCount: num
       <Link
         href={ATTENTION_ITEM.href}
         className="bc-nav-attention"
-        data-state={attentionCount > 0 ? 'alert' : 'clear'}
+        data-state={attentionCount === null ? 'unknown' : attentionCount > 0 ? 'alert' : 'clear'}
         aria-current={attentionActive ? 'page' : undefined}
         onClick={onNavigate}
       >
         <span className="bc-nav-attention-dot" aria-hidden="true" />
-        <span>{attentionCount > 0 ? ATTENTION_ITEM.label : 'All clear'}</span>
-        {attentionCount > 0 && (
+        <span>{attentionCount === null ? 'Not fully measured' : attentionCount > 0 ? ATTENTION_ITEM.label : 'All clear'}</span>
+        {attentionCount !== null && attentionCount > 0 && (
           <span className="bc-nav-count" data-tone="critical" aria-label={`${attentionCount} items need attention`}>
             {attentionCount > 99 ? '99+' : attentionCount}
           </span>

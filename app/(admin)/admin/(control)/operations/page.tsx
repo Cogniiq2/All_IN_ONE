@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { cachedAttention } from '@/lib/admin/request-cache';
 import { countByLevel } from '@/lib/admin/attention';
-import { PageHeader, ErrorNotice, DegradedNotice } from '@/components/admin/primitives';
+import { PageHeader, ErrorNotice, DegradedNotice, Notice } from '@/components/admin/primitives';
 import { RefreshControl } from '@/components/admin/shell/refresh-control';
 import { AttentionGroups, AllClear } from '@/components/admin/attention/attention-list';
 import { requireOperator } from '@/lib/admin/auth';
@@ -44,7 +44,14 @@ export default async function OperationsPage() {
               <DegradedNotice what={`Could not read: ${result.data.degraded.join(', ')}.`} />
             </div>
           )}
-          {items.length === 0 ? <AllClear /> : <AttentionGroups items={items} />}
+          {/* O-01: "All clear" only when every source was read; a partial read is never green. */}
+          {items.length > 0 ? (
+            <AttentionGroups items={items} />
+          ) : result.data.degraded.length > 0 ? (
+            <Notice tone="neutral">Nothing was found in the sources that could be read. The rest is unknown, so this is not an all clear.</Notice>
+          ) : (
+            <AllClear />
+          )}
         </>
       )}
     </>

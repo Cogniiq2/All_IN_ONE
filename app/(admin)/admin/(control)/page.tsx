@@ -13,10 +13,14 @@ import { tonightSnapshot, upcomingStays, windowStats } from '@/lib/admin/overvie
 import { compactUnitName, formatIsoDate, formatLongDay, formatStay, percent, pluralNights, propertyTodayIso } from '@/lib/admin/format';
 import { isBookingState, reservationClassPresentation, sourcePresentation } from '@/lib/admin/presentation';
 import { isPaidSide } from '@/lib/booking/states';
-import { PageHeader, Section, Metric, DegradedNotice, ErrorNotice, EmptyState, BookingStateBadge } from '@/components/admin/primitives';
+import { PageHeader, Section, Metric, DegradedNotice, ErrorNotice, EmptyState, BookingStateBadge, Notice } from '@/components/admin/primitives';
 import { RefreshControl } from '@/components/admin/shell/refresh-control';
 import { AttentionRow, AllClear } from '@/components/admin/attention/attention-list';
 import { requireOperator } from '@/lib/admin/auth';
+import { loadNeedsPerson } from '@/lib/admin/ops-data';
+import { allClear, needsPersonRows } from '@/lib/admin/needs-person';
+import { formatCents } from '@/lib/finance/money';
+import { NeedsPersonList } from '@/components/admin/ops/needs-person';
 
 export const metadata: Metadata = { title: 'Overview' };
 
@@ -33,7 +37,7 @@ export default async function OverviewPage() {
   const posture = adminPosture();
   const thisMonth = today.slice(0, 7);
   const nextMonth = addMonths(today, 1).slice(0, 7);
-  const [attention, board, calendar, month, next, sync, cleaning, freshness] = await Promise.all([
+  const [attention, board, calendar, month, next, sync, cleaning, freshness, needs] = await Promise.all([
     cachedAttention(),
     loadToday(today),
     loadCalendar(addDays(today, -1), addDays(today, 31), today),
@@ -42,7 +46,9 @@ export default async function OverviewPage() {
     loadReservationFreshness(),
     loadCleaningBoard(),
     loadBookingFreshness(),
+    loadNeedsPerson(),
   ]);
+  const needsRows = needsPersonRows(needs, (cents) => formatCents(cents));
   const loadedAt = board.loadedAt;
 
   const chips: { label: string; tone: string }[] = [];
@@ -123,7 +129,15 @@ export default async function OverviewPage() {
         {!attention.ok ? (
           <ErrorNotice title="The attention list could not be loaded.">{attention.error}</ErrorNotice>
         ) : items.length === 0 ? (
-          <AllClear />
+          // O-01: "All clear" only when every source was read and nothing below needs a person.
+          attention.data.degraded.length === 0 && allClear(needsRows) ? (
+            <AllClear />
+          ) : (
+            <Notice tone="neutral">
+              Nothing in the booking core, the payment inbox, the automation outbox or the reconciliation queue needs a person.
+              {attention.data.degraded.length > 0 ? ` Not read: ${attention.data.degraded.join(', ')}.` : ''} Not an all clear: see below.
+            </Notice>
+          )
         ) : (
           <>
             {attention.data.degraded.length > 0 && (
@@ -138,6 +152,19 @@ export default async function OverviewPage() {
             </div>
           </>
         )}
+      </section>
+
+      {/* ── Operations: incidents, enquiries, Atelier, outbox ─────── */}
+      <section aria-labelledby="needs-person-title" className="mt-8">
+        <div className="bc-section-head" style={{ borderBottom: 'none', marginBottom: 12, paddingBottom: 0 }}>
+          <h2 id="needs-person-title" className="bc-h2">
+            Needs a person now
+            <span className="bc-meta" style={{ fontWeight: 400, marginLeft: 10 }}>
+              incidents · enquiries · Atelier · outbox
+            </span>
+          </h2>
+        </div>
+        <NeedsPersonList rows={needsRows} />
       </section>
 
       {/* ── Today ────────────────────────────────────────────────── */}

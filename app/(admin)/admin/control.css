@@ -6137,3 +6137,141 @@ button.bc-bar:active {
     animation: none !important;
   }
 }
+
+/* ── Operations screens (System sections, Enquiries, Atelier orders, Automations) ──
+   Tabs that outgrow a phone scroll inside their own strip; the page never widens. */
+.bc-page-tabs {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.bc-page-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.bc-page-tabs a {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* Link-based segmented filters: the current one carries the raised surface the thumb would. */
+.bc-ops-seg [aria-current='true'] {
+  background: hsl(var(--bc-surface));
+  box-shadow: 0 1px 2px hsl(var(--bc-ink) / 0.08), 0 0 0 1px hsl(var(--bc-line));
+}
+
+.bc-ops-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin-bottom: 18px;
+  min-width: 0;
+}
+
+.bc-ops-wrap {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.bc-ops-cards {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+}
+
+.bc-ops-card {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid hsl(var(--bc-line));
+  border-radius: var(--radius-md);
+  background: hsl(var(--bc-surface));
+}
+
+.bc-ops-card[data-tone] {
+  box-shadow: inset 3px 0 0 hsl(var(--tone));
+}
+
+.bc-ops-card[aria-current='true'] {
+  border-color: hsl(var(--bc-accent));
+}
+
+.bc-ops-count {
+  min-width: 2.2ch;
+  font-family: var(--font-serif), 'Playfair Display', Georgia, serif;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--tone, var(--bc-text)));
+}
+
+.bc-ops-count[data-tone='muted'] {
+  color: hsl(var(--bc-text-3));
+}
+
+.bc-ops-timeline .bc-tl-item {
+  min-width: 0;
+}
+
+.bc-ops-frame-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.bc-ops-mail-frame {
+  display: block;
+  height: 760px;
+  border: 1px solid hsl(var(--bc-line));
+  border-radius: var(--radius-sm);
+  background: hsl(var(--bc-surface));
+}
+
+.bc-ops-pre {
+  margin-top: 10px;
+  max-height: 520px;
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid hsl(var(--bc-line));
+  border-radius: var(--radius-sm);
+  background: hsl(var(--bc-surface-2));
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bc-nav-attention[data-state='unknown'] .bc-nav-attention-dot {
+  background: hsl(var(--bc-nav-text) / 0.45);
+}
+
+/* Ops tables that stack on a phone: header hidden, each cell labelled. */
+@media (max-width: 720px) {
+  .bc-ops-stack thead {
+    display: none;
+  }
+  .bc-ops-stack tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 12px 14px;
+    border-bottom: 1px solid hsl(var(--bc-line));
+  }
+  .bc-ops-stack tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .bc-ops-stack td {
+    display: block;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+  .bc-ops-stack td[data-label]::before {
+    content: attr(data-label) ' · ';
+    color: hsl(var(--bc-text-3));
+    font-size: 12px;
+  }
+}

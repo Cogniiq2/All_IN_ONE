@@ -7,6 +7,7 @@ import { listAdminEditions, listFormatsAdmin, outboxBacklog, searchOrders } from
 import { formatEuro } from '@/lib/atelier/money';
 import { PageHeader, Section, EmptyState, ErrorNotice, Metric } from '@/components/admin/primitives';
 import { DrainOutboxButton, EditionForm } from '@/components/admin/atelier/controls';
+import { loadAtelierOrders } from '@/lib/admin/ops-data';
 
 export const metadata: Metadata = { title: 'Atelier' };
 export const dynamic = 'force-dynamic';
@@ -39,6 +40,9 @@ export default async function AtelierPage({ searchParams }: { searchParams: { q?
   const sold = upcoming.reduce((n, e) => n + e.figures.seatsSold, 0);
   const capacity = upcoming.filter((e) => e.status === 'published').reduce((n, e) => n + e.capacity, 0);
   const review = data.reduce((n, e) => n + e.figures.requiresReview + e.figures.refundsInFlight, 0);
+  // A-10: a partly refunded order whose remainder is still owed needs a person too.
+  const orders = await loadAtelierOrders();
+  const partial = orders.state === 'ok' ? orders.data.filter((o) => o.status === 'partially_refunded' && o.remainderCents > 0).length : null;
 
   return (
     <>
@@ -48,7 +52,15 @@ export default async function AtelierPage({ searchParams }: { searchParams: { q?
       <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
         <Metric label="Upcoming evenings" value={upcoming.length} />
         <Metric label="Seats sold (upcoming)" value={capacity ? `${sold} / ${capacity}` : sold} />
-        <Metric label="Needs a person" value={review} note={review ? 'orders in review or refunds in flight' : undefined} />
+        <Metric
+          label="Needs a person"
+          value={partial === null ? review : review + partial}
+          note={
+            <Link href="/admin/atelier/orders?status=attention">
+              {partial === null ? 'orders in review or refunds in flight; partial refunds not measured' : review + partial ? `${review} in review or refunds in flight · ${partial} partly refunded` : 'see orders'}
+            </Link>
+          }
+        />
         <Metric label="Emails queued" value={backlog.pending} note={backlog.failed ? `${backlog.failed} failed` : undefined} />
       </div>
 
@@ -67,7 +79,7 @@ export default async function AtelierPage({ searchParams }: { searchParams: { q?
               <tbody>
                 {found.map((o) => (
                   <tr key={o.id}>
-                    <td><Link href={`/admin/atelier/editions/${o.editionId}#orders`}>{o.orderNumber}</Link></td>
+                    <td><Link href={`/admin/atelier/orders/${o.orderNumber}`}>{o.orderNumber}</Link></td>
                     <td>{o.name}<div className="bc-meta">{o.email}</div></td>
                     <td>{o.quantity}</td>
                     <td><span className="bc-badge">{o.status}</span></td>

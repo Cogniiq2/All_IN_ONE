@@ -14,8 +14,12 @@ import { runLivePreflight } from '@/lib/booking/live-test';
 import { cookies } from 'next/headers';
 import { isBookingTester, testerGateApplies } from '@/lib/booking/tester';
 import { loadFinanceHealth } from '@/lib/finance/queries';
+import { redirect } from 'next/navigation';
+import { SystemTabs } from '@/components/admin/ops/ops';
 
 export const metadata: Metadata = { title: 'System' };
+
+const SYSTEM_SUBPAGES = new Set(['health', 'incidents', 'inbound', 'communications', 'emails', 'audit', 'version']);
 
 const QUEUE_LABEL: Record<string, string> = {
   outbox: 'Automation outbox',
@@ -29,9 +33,15 @@ const QUEUE_LABEL: Record<string, string> = {
  * was not; a subsystem nothing can measure is "Not instrumented", never
  * green. Configuration appears as states, never as values.
  */
-export default async function SystemPage() {
+export default async function SystemPage({ searchParams = {} }: { searchParams?: Record<string, string | string[] | undefined> }) {
   // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
   await requireOperator('view', '/admin/system');
+  // Deep links from incident pages and the digest (`/admin/system?tab=incidents&incident=…`).
+  const tab = typeof searchParams.tab === 'string' ? searchParams.tab : null;
+  if (tab && SYSTEM_SUBPAGES.has(tab)) {
+    const incident = typeof searchParams.incident === 'string' && /^[0-9a-f-]{36}$/i.test(searchParams.incident) ? `?incident=${searchParams.incident}` : '';
+    redirect(`/admin/system/${tab}${tab === 'incidents' ? incident : ''}`);
+  }
   const [health, queues, jobs, outbox, operations, audit, operator, alerts, finance] = await Promise.all([
     loadSystemHealth(),
     loadQueues(),
@@ -50,6 +60,7 @@ export default async function SystemPage() {
 
   return (
     <>
+      <SystemTabs />
       <PageHeader eyebrow="Behind the scenes" title="System" description="What is measured, what is configured, and what nothing measures yet." actions={<RefreshControl loadedAt={health.loadedAt} every={120} />} />
 
       {mayTest && (
@@ -66,7 +77,12 @@ export default async function SystemPage() {
           </div>
         ) : alerts.data.alerts.length === 0 ? (
           <div className="pt-3">
-            <Notice tone="positive" icon="check">Nothing is alerting. {alerts.data.notInstrumented.length > 0 ? `Not measured: ${alerts.data.notInstrumented.join(', ')}.` : ''}</Notice>
+            {/* O-01: "nothing alerting" is green only when everything was measured. */}
+            {alerts.data.notInstrumented.length > 0 ? (
+              <Notice tone="neutral">No measured check is alerting. Not measured, so not known to be healthy: {alerts.data.notInstrumented.join(', ')}.</Notice>
+            ) : (
+              <Notice tone="positive" icon="check">Nothing is alerting.</Notice>
+            )}
           </div>
         ) : (
           <div className="bc-rows">

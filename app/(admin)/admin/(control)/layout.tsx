@@ -16,7 +16,9 @@ export default async function ControlLayout({ children }: { children: React.Reac
   const posture = adminPosture();
 
   const [attention, units] = await Promise.all([cachedAttention(), cachedUnits()]);
-  const attentionCount = attention.ok ? attention.data.items.filter((i) => i.level === 'critical' || i.level === 'high').length : 0;
+  // O-01: a failed or partial read is not "0 items" — the signal says it does not know.
+  const urgent = attention.ok ? attention.data.items.filter((i) => i.level === 'critical' || i.level === 'high').length : 0;
+  const attentionCount = !attention.ok || (urgent === 0 && attention.data.degraded.length > 0) ? null : urgent;
   const properties = units.ok ? units.data.map((u) => ({ slug: u.slug, name: u.displayName })) : [];
 
   return (
