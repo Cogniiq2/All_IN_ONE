@@ -357,6 +357,11 @@ describe('status classification', () => {
     expect(classifyStatus('black')).toBe('blocked');
   });
 
+  it('an Airbnb inquiry is provisional: never a stay, never occupancy', () => {
+    expect(classifyStatus('inquiry')).toBe('provisional');
+    expect(classifyStatus('Inquiry')).toBe('provisional');
+  });
+
   it('never treats a status it has not met as a stay', () => {
     expect(classifyStatus('something_new')).toBe('unknown');
     expect(classifyStatus(undefined)).toBe('unknown');

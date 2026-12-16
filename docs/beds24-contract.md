@@ -40,7 +40,9 @@ Protection, Booking.com auto-replenishment, Auto Actions (absent on
   calendar; every release is verified against the calendar.
 * An offers response with no offer is `availability_conflict`, never "free".
 * A calendar gap is unavailable, never available.
-* No Beds24 message reaches a guest; no response body is logged.
+* No Beds24 message reaches a guest from the booking adapter; no response body is logged.
+  The one exception is the separate, switched-off-by-default channel messaging pass
+  (`POST /bookings/messages`, docs/channel-guest-messages.md).
 
 ## 3. Reconciliation helpers
 

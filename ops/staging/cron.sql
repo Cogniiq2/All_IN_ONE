@@ -33,7 +33,7 @@ alter database postgres set app.site_url = :'site_url';
 
 -- unschedule if exists (cron.unschedule raises on an unknown name, hence the lookup)
 select cron.unschedule(jobid) from cron.job
- where jobname in ('bolagio-reconcile', 'bolagio-inventory-sync', 'bolagio-reservation-sync');
+ where jobname in ('bolagio-reconcile', 'bolagio-inventory-sync', 'bolagio-reservation-sync', 'bolagio-channel-messages');
 
 select cron.schedule('bolagio-reconcile', '*/3 * * * *', $$
   select net.http_post(
@@ -80,6 +80,21 @@ select cron.schedule('bolagio-reservation-sync', '7 * * * *', $$
                                   'x-bolagio-signature', current_setting('app.booking_sync_secret')),
     body    := '{}'::jsonb,
     timeout_milliseconds := 120000);
+$$);
+
+-- ── Guest messages for channel (Airbnb) reservations ───────────────────────
+--
+-- Every 15 minutes. Harmless while CHANNEL_MESSAGING_ENABLED is not 'true':
+-- the route answers {"enabled":false} and touches nothing. When on, the
+-- database decides what is due and only sends 09:00–21:00 in the unit's
+-- clock. docs/channel-guest-messages.md.
+select cron.schedule('bolagio-channel-messages', '*/15 * * * *', $$
+  select net.http_post(
+    url     := current_setting('app.site_url') || '/api/internal/channel-messages',
+    headers := jsonb_build_object('content-type','application/json',
+                                  'x-bolagio-signature', current_setting('app.booking_sync_secret')),
+    body    := '{}'::jsonb,
+    timeout_milliseconds := 60000);
 $$);
 
 \echo '── scheduled jobs (the secret is not in the command text) ──'

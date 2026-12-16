@@ -20,6 +20,7 @@ limit re-reading unchanged answers.
 | operations | same request, after the reconcile | (same) | `operations` | derive turnovers from confirmed stays; emit time-driven guest events once |
 | inventory sync | `POST /api/booking/sync` | every 30 min | `inventory_sync` | release holds whose lease (plus grace) ran out and have no payment evidence; refresh the availability cache from Beds24 |
 | reservation import | `POST /api/booking/reservations/sync` | **hourly** (`7 * * * *`) | `reservation_sync` | read Beds24's reservations (GET only) into `bolagio_reservations`: Booking.com, Airbnb, manual. Never writes to Beds24. See docs/beds24-reservations.md |
+| channel guest messages | `POST /api/internal/channel-messages` | every 15 min | `channel_messages` | plan, claim and post due guest messages for channel (Airbnb) reservations into the Beds24/channel thread. **Off** unless `CHANNEL_MESSAGING_ENABLED=true`; daytime only. See docs/channel-guest-messages.md |
 
 All three take `x-bolagio-signature: <BOOKING_SYNC_SECRET>` — a plain shared
 secret, because they carry no data and no authority: a forged call can only

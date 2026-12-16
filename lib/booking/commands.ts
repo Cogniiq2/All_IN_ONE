@@ -462,7 +462,7 @@ export async function failReconciliationJob(id: string, errorText: string): Prom
 
 /* ── Scheduler heartbeat ───────────────────────────────────────────────── */
 
-export type SchedulerJob = 'reconcile' | 'inventory_sync' | 'operations' | 'reservation_sync';
+export type SchedulerJob = 'reconcile' | 'inventory_sync' | 'operations' | 'reservation_sync' | 'channel_messages';
 
 /**
  * Record one scheduled invocation, whatever its outcome.

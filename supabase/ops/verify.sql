@@ -236,6 +236,20 @@ do $$ begin
 end $$;
 
 \echo ''
+\echo '── 20261216 channel guest messages (verified when applied) ──'
+do $$ begin
+  if to_regclass('public.bolagio_channel_message_deliveries') is null then
+    raise notice 'info — 20261216120000_channel_guest_messages not applied: its assertions skipped';
+    return;
+  end if;
+  perform pg_temp.v_assert((select relrowsecurity from pg_class where oid = 'public.bolagio_channel_message_deliveries'::regclass), '20261216 RLS on bolagio_channel_message_deliveries');
+  perform pg_temp.v_assert(not has_table_privilege('anon', 'public.bolagio_channel_message_deliveries', 'select'), '20261216 anon cannot read the channel message ledger');
+  perform pg_temp.v_assert(has_function_privilege('service_role', 'bolagio_claim_channel_messages(integer,integer,timestamptz,time,time)', 'execute') and not has_function_privilege('anon', 'bolagio_claim_channel_messages(integer,integer,timestamptz,time,time)', 'execute'), '20261216 bolagio_claim_channel_messages: service_role, not anon');
+  perform pg_temp.v_assert(not exists (select 1 from bolagio_channel_message_deliveries d join bolagio_reservations s on s.id = d.reservation_id where d.status in ('pending','sending') and s.status_class <> 'active' and d.claim_expires_at > now()), '20261216 no message is being sent for an inactive stay');
+  perform pg_temp.v_assert(pg_get_constraintdef((select oid from pg_constraint where conname = 'bolagio_scheduler_runs_job_check')) like '%channel_messages%', '20261216 scheduler accepts channel_messages');
+end $$;
+
+\echo ''
 \echo '── Operational snapshot (informational) ────────────────────────────────'
 select * from bolagio_ops_queues order by 1,2;
 select job, ok, finished_at, error from bolagio_scheduler_status order by job;

@@ -53,6 +53,8 @@ export type BookingLogEvent =
   | 'payment.refund'
   | 'booking.cancel'
   | 'message.delivery'
+  /** Channel (Airbnb/Booking.com) guest message pass. Ids, kinds, outcomes only; never a text. */
+  | 'channel.message'
   | 'integration.observe'
   | 'turnover.status'
   | 'turnover.assign'

@@ -298,7 +298,7 @@ export interface Beds24Booking {
  * and `confirmed` after payment, because `new` blocks inventory in every
  * documented configuration, and `cancelled` to release.
  */
-export type Beds24BookingStatus = 'new' | 'request' | 'confirmed' | 'cancelled' | 'black';
+export type Beds24BookingStatus = 'new' | 'request' | 'confirmed' | 'cancelled' | 'black' | 'inquiry';
 
 /** The webhook body Beds24 posts on a booking change. */
 export interface Beds24WebhookPayload {

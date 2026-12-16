@@ -172,7 +172,8 @@ for f in supabase/migrations/20260916120000_booking_foundation.sql \
          supabase/migrations/20261012120000_booking_bedroom_package.sql \
          supabase/migrations/20261014120000_channel_turnovers.sql \
          supabase/migrations/20261214120000_commercial_policies.sql \
-         supabase/migrations/20261215120000_payment_provider_neutrality.sql; do
+         supabase/migrations/20261215120000_payment_provider_neutrality.sql \
+         supabase/migrations/20261216120000_channel_guest_messages.sql; do
   psql "$T" -1 -v ON_ERROR_STOP=1 -q -f "$f" >/dev/null 2>&1 || { echo "FAILED — $f did not apply"; FAILED=1; }
 done
 psql "$T" -v ON_ERROR_STOP=1 -q -f supabase/ops/verify.sql 2>&1 | grep -E "FAILED|passed" | tail -1

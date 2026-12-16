@@ -120,6 +120,10 @@ export function classifyStatus(status: string | undefined): ReservationClass {
       // Requested, not accepted. Whether a request blocks inventory is a
       // per-property setting; it is never a stay that has happened.
       return 'provisional';
+    case 'inquiry':
+      // An Airbnb enquiry Beds24 imported: a question, not a booking. Never a
+      // stay, never occupancy, never a guest message or a cleaning.
+      return 'provisional';
     case 'cancelled':
     case 'canceled':
       return 'cancelled';
