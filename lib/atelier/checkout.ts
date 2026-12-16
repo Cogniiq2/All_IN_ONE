@@ -10,6 +10,7 @@ import {
   getSetting,
 } from './repository';
 import { createCheckoutSession } from './stripe';
+import { termsHref } from './terms';
 import { AtelierError } from './types';
 
 /**
@@ -49,8 +50,9 @@ export async function startCheckout(body: unknown, baseUrl: string): Promise<{ u
   }
   if (input.quantity > edition.maxPerOrder) throw new AtelierError('quantity_limit');
 
-  const termsVersion = await getSetting<string>('sales.terms_version');
-  if (!termsVersion || typeof termsVersion !== 'string') throw new AtelierError('terms_not_configured');
+  const [termsVersion, termsUrl] = await Promise.all([getSetting<string>('sales.terms_version'), getSetting<string>('sales.terms_url')]);
+  // No sale against conditions the guest cannot read (lib/atelier/terms.ts).
+  if (!termsVersion || typeof termsVersion !== 'string' || !termsHref(termsUrl)) throw new AtelierError('terms_not_configured');
 
   const order = await createOrderWithHold({
     editionId: edition.id,

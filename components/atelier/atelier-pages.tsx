@@ -143,7 +143,7 @@ export function EditionView({ edition, data }: { edition: PublicEdition; data: A
 }
 
 /* ── /atelier/checkout/[slug] ──────────────────────────────────────────── */
-export function CheckoutView({ edition, salesOpen }: { edition: PublicEdition; salesOpen: boolean }) {
+export function CheckoutView({ edition, salesOpen, termsHref }: { edition: PublicEdition; salesOpen: boolean; termsHref: string | null }) {
   const { l, t } = useAtelierLocale();
   const bookable = deriveAvailability(edition).bookable;
   return (
@@ -155,7 +155,7 @@ export function CheckoutView({ edition, salesOpen }: { edition: PublicEdition; s
       />
       <Section compact>
         <div className="container-luxury max-w-[640px]">
-          <CheckoutForm edition={edition} salesOpen={salesOpen && bookable} />
+          <CheckoutForm edition={edition} salesOpen={salesOpen && bookable && termsHref !== null} termsHref={termsHref ?? ''} />
         </div>
       </Section>
     </>

@@ -61,7 +61,7 @@ export default async function EditionPage({ params }: { params: { id: string } }
         <Metric label="Checked in" value={f.checkedIn} />
         <Metric label="Gross received" value={formatEuro(f.grossCents, 'de')} note={`${f.ordersPaid} paid order(s)`} />
         <Metric label="Refunded" value={formatEuro(f.refundedCents, 'de')} note={f.refundsInFlight ? `${f.refundsInFlight} in flight` : undefined} />
-        <Metric label="Net" value={formatEuro(f.netCents, 'de')} note={`of which VAT ${formatEuro(f.vatContainedCents, 'de')} (at each order’s rate)`} />
+        <Metric label="Kept after refunds" value={formatEuro(f.netCents, 'de')} note={`of which VAT ${formatEuro(f.vatContainedCents, 'de')} (at each order’s rate)`} />
       </div>
 
       <Section title="Status" id="status">

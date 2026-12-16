@@ -85,7 +85,7 @@ export default async function AtelierPage({ searchParams }: { searchParams: { q?
         ) : (
           <div className="bc-table-wrap">
             <table className="bc-table">
-              <thead><tr><th>Evening</th><th>When</th><th>Status</th><th>Seats</th><th>Price</th><th>Net revenue</th></tr></thead>
+              <thead><tr><th>Evening</th><th>When</th><th>Status</th><th>Seats</th><th>Price</th><th>Kept after refunds</th></tr></thead>
               <tbody>
                 {data.map((e) => (
                   <tr key={e.id}>

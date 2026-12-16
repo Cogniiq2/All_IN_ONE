@@ -201,7 +201,7 @@ export function EnquiryForm({ enabled, prices }: { enabled: boolean; prices: Rec
 
 /* ── Checkout ──────────────────────────────────────────────────────────── */
 
-export function CheckoutForm({ edition, salesOpen }: { edition: PublicEdition; salesOpen: boolean }) {
+export function CheckoutForm({ edition, salesOpen, termsHref }: { edition: PublicEdition; salesOpen: boolean; termsHref: string }) {
   const { l, t } = useAtelierLocale();
   const id = useId();
   const max = Math.max(1, Math.min(edition.maxPerOrder, edition.remaining));
@@ -271,7 +271,13 @@ export function CheckoutForm({ edition, salesOpen }: { edition: PublicEdition; s
       <p className="-mt-3 text-right text-[13px] text-muted-foreground">{t(C.formats.perPerson)}: {formatEuro(edition.priceCents, l)}</p>
       <label className="flex items-start gap-3 text-[14px]">
         <input type="checkbox" name="terms" required className="mt-1 h-4 w-4 shrink-0" />
-        <span>{t(C.checkout.terms)}</span>
+        <span>
+          {t(C.checkout.terms.before)}
+          <a href={termsHref} target="_blank" rel="noopener" className="underline underline-offset-2">
+            {t(C.checkout.terms.link)}
+          </a>
+          {t(C.checkout.terms.after)}
+        </span>
       </label>
       <p className="text-[13px] text-muted-foreground">{t(C.checkout.withdrawal)}</p>
       <label className="flex items-start gap-3 text-[14px] text-muted-foreground">

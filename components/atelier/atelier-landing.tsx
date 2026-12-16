@@ -31,7 +31,11 @@ export function AtelierLanding({ data }: { data: AtelierPublicData }) {
   return (
     <>
       {/* ── Hero ─────────────────────────────────────────────────────────── */}
-      <section className="pt-32 pb-16 sm:pt-40 lg:pb-24" style={{ background: 'hsl(var(--ink))' }}>
+      {/* Slides under the fixed, transparent navbar (as the homepage hero does). */}
+      <section
+        className="-mt-[70px] pt-48 pb-16 sm:pt-56 lg:-mt-[84px] lg:pt-60 lg:pb-24"
+        style={{ background: 'hsl(var(--ink))' }}
+      >
         <div className="container-luxury grid gap-12 lg:grid-cols-[1.25fr_1fr] lg:items-end">
           <Reveal>
             <p className="eyebrow-on-dark">{t(C.chapter)} · {C.subtitle}</p>

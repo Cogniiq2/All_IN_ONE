@@ -142,8 +142,9 @@ export const atelierCopy = {
     email: { de: 'E-Mail für die Tickets', en: 'Email for your tickets' },
     total: { de: 'Gesamt', en: 'Total' },
     terms: {
-      de: 'Ich habe die Ticketbedingungen gelesen und akzeptiere sie.',
-      en: 'I have read and accept the ticket conditions.',
+      before: { de: 'Ich habe die ', en: 'I have read and accept the ' },
+      link: { de: 'Ticketbedingungen', en: 'ticket conditions' },
+      after: { de: ' gelesen und akzeptiere sie.', en: '.' },
     },
     // LEGAL REVIEW REQUIRED before sales (docs/atelier/operations.md §legal):
     // whether a guided painting evening falls under § 312g Abs. 2 Nr. 9 BGB.

@@ -10,5 +10,5 @@ export default async function AtelierCheckoutPage({ params }: { params: { slug: 
   const data = await loadAtelierPublic();
   const edition = data.editions.find((e) => e.slug === params.slug);
   if (!edition) notFound();
-  return <CheckoutView edition={edition} salesOpen={data.salesOpen} />;
+  return <CheckoutView edition={edition} salesOpen={data.salesOpen} termsHref={data.termsHref} />;
 }

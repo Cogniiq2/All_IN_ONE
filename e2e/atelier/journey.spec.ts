@@ -36,6 +36,8 @@ test('discovery → checkout → payment → tickets → confirmation email', as
   await page.getByLabel('Nachname').fill('Mustermann');
   await page.getByLabel('E-Mail für die Tickets').fill('erika@example.com');
   await page.getByRole('checkbox', { name: /Ticketbedingungen/ }).check();
+  // The conditions being accepted are one click away.
+  await expect(page.getByRole('link', { name: 'Ticketbedingungen' })).toHaveAttribute('href', '/agb');
   await page.getByRole('button', { name: 'Zahlungspflichtig buchen' }).click();
 
   // The browser is on the (simulated) hosted Stripe Checkout page.

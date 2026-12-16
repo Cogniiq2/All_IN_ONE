@@ -41,6 +41,8 @@ app/                      App Router routes. Each route: page.tsx (server, metad
                           Own layout + scoped stylesheet; auth in (control)/layout.tsx.
                           Never linked from the public site. See docs/admin-control.md.
     (control)/finance/    Finance & Tax operating system (docs/finance/*.md)
+    (control)/atelier/    Atelier operations: evenings, door check-in, refunds, enquiries
+  (site)/atelier/         BoLaGio Atelier (Drink & Paint with Galerie 26) — docs/atelier/
   globals.css             Design tokens (HSL custom properties) + base layer
   sitemap.ts, robots.ts, icon.png, apple-icon.png, opengraph-image.tsx, not-found.tsx
   _archive/               Private folder — NOT routed, not compiled into the site
@@ -54,6 +56,10 @@ components/
   ui-kit/                 section / reveal / cta primitives (BoLaGio-specific)
   ui/                     shadcn/ui primitives — generated, edit sparingly
 lib/
+  atelier/                Atelier ticketing: own Supabase project, own Stripe account + endpoint
+                          (/api/atelier/webhooks/stripe), own email. Imports nothing from
+                          booking/payments/finance/supabase and vice versa (tests/atelier/isolation.test.ts).
+                          Public launch switch: ATELIER_SITE.announced in lib/atelier/content.ts
   admin/                  BoLaGio Control: auth, session, permissions, DTOs, queries,
                           presentation, attention model, server actions (see docs/admin-control.md)
   config/environment.ts   local|preview|staging|production, fail-closed contradiction checks
@@ -87,7 +93,12 @@ Legal and public routes already exist — preserve them.
 Internal (authenticated, noindex, not in the sitemap): `/admin` · `/admin/calendar` ·
 `/admin/bookings` · `/admin/bookings/[reference]` · `/admin/operations` · `/admin/properties` ·
 `/admin/payments` · `/admin/system` · `/admin/login` · `/admin/finance` and its 18 sections
-(Finance & Tax — see `docs/finance/architecture.md`; never linked from the public site).
+(Finance & Tax — see `docs/finance/architecture.md`; never linked from the public site) ·
+`/admin/atelier` with `editions/[id]`, `check-in`, `enquiries`.
+
+Atelier (noindex, outside the sitemap and unlinked until `ATELIER_SITE.announced`): `/atelier` ·
+`/atelier/events` · `/atelier/events/[slug]` · `/atelier/checkout/[slug]` (+ `success`, `cancelled`) ·
+`/atelier/private-events` · `/atelier/faq` · `/atelier/gutscheine` (vouchers: disabled by design).
 
 ### Commands
 
@@ -102,6 +113,7 @@ npm run cf:deploy   # build + deploy to Cloudflare (the PREVIEW worker; producti
 npm test            # vitest
 ./scripts/db-test.sh      # real Postgres: constraints, triggers, SKIP LOCKED, the race
 ./scripts/db-ops-check.sh # preflight → migrate → verify → rollback → re-apply
+./scripts/atelier-db-test.sh  # Atelier DB: verify, security, race, admin, lossless rollbacks
 ```
 
 Note: `next.config.js` sets `eslint.ignoreDuringBuilds: true`, so a green `build` does **not**
@@ -132,6 +144,13 @@ supabase/ops/                           preflight, verify, per-migration rollbac
                                         shared-project hardening/preflight/verify
 supabase/seed/bolagio_booking_units.sql units + Beds24 mapping (is_bookable stays false)
 ```
+
+`supabase/atelier/` is a **different database**: the Atelier's own Supabase project (schema `atelier`,
+no grants to anon/authenticated, functions SECURITY INVOKER + service_role only). Its migrations,
+rollbacks and `ops/verify.sql` are tested by `./scripts/atelier-db-test.sh` and loaded into the local
+stack's second database; they are never applied to the accommodation project. See
+`docs/atelier/security-audit.md` and `docs/atelier/operations.md`. Atelier sales stay closed
+(`ATELIER_SALES_ENABLED`, published ticket conditions) until the owners approve the launch.
 
 Rules: never edit a migration that has been applied — add a new one, with a matching
 `supabase/ops/rollback_<date>.sql`. Register every new migration in `scripts/db-test.sh`,

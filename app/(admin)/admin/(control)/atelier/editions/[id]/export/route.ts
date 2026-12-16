@@ -43,7 +43,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
       .order('paid_at');
     if (error) return new Response(null, { status: 500 });
     csv = toCsv(
-      ['Order', 'Status', 'Seats', 'Unit price', 'Total', 'Received', 'Refunded', 'Net', 'VAT rate %', 'VAT contained', 'Currency', 'Paid at', 'Mode', 'Stripe payment', 'First name', 'Last name', 'Email', 'Marketing consent'],
+      ['Order', 'Status', 'Seats', 'Unit price', 'Total', 'Received', 'Refunded', 'Kept after refunds', 'VAT rate %', 'VAT contained', 'Currency', 'Paid at', 'Mode', 'Stripe payment', 'First name', 'Last name', 'Email', 'Marketing consent'],
       (data ?? []).map((o) => {
         const received = o.amount_received_cents ?? 0;
         const net = received - o.refunded_cents;

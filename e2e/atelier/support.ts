@@ -38,7 +38,8 @@ export function resetAtelier(over: { capacity?: number; maxPerOrder?: number; ed
   asql(`truncate atelier.checkins, atelier.refunds, atelier.tickets, atelier.email_outbox, atelier.stripe_events,
         atelier.waitlist, atelier.private_enquiries, atelier.audit_log, atelier.orders, atelier.edition_people,
         atelier.editions cascade`);
-  asql(`insert into atelier.settings(key, value) values ('sales.terms_version', '"e2e-terms-1"')
+  // Fixture terms: a real site page stands in for the Atelier ticket conditions.
+  asql(`insert into atelier.settings(key, value) values ('sales.terms_version', '"e2e-terms-1"'), ('sales.terms_url', '"/agb"')
         on conflict (key) do update set value = excluded.value`);
   asql(`truncate atelier.media cascade`);
   if (over.edition === false) return;
