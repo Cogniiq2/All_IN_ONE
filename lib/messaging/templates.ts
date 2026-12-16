@@ -19,7 +19,10 @@
  * ── Versioning ──────────────────────────────────────────────────────────
  * `id` and `version` are written to the delivery ledger with every send, so
  * "which wording did this guest receive" is a query, not a guess. Changing
- * copy means bumping `version`.
+ * copy means bumping `version`. Version 4 (confirmation) / 2 (others): the
+ * message is sent as HTML on the shared email layout (lib/messaging/email.ts,
+ * copy in MESSAGE_EMAIL_COPY below) with a matching structured text part; the
+ * `text` here stays the required-variable contract and the wording reference.
  *
  * This module is import-safe from anywhere: data and types only.
  * ══════════════════════════════════════════════════════════════════════════
@@ -99,7 +102,7 @@ export const MESSAGE_TEMPLATES: readonly MessageTemplate[] = [
     id: 'booking_confirmation.de',
     kind: 'booking_confirmation',
     locale: 'de',
-    version: '3',
+    version: '4',
     required: [...CORE, 'nights', 'totalAmount', 'checkInTime', 'checkOutTime', ...CONTRACT_TERMS],
     subject: 'Ihre Buchung {{reference}} bei {{brandName}} ist bestätigt',
     text: `Guten Tag {{firstName}},
@@ -135,7 +138,7 @@ Herzliche Grüße
     id: 'booking_confirmation.en',
     kind: 'booking_confirmation',
     locale: 'en',
-    version: '3',
+    version: '4',
     required: [...CORE, 'nights', 'totalAmount', 'checkInTime', 'checkOutTime', ...CONTRACT_TERMS],
     subject: 'Your booking {{reference}} at {{brandName}} is confirmed',
     text: `Dear {{firstName}},
@@ -173,7 +176,7 @@ Kind regards
     id: 'prearrival.de',
     kind: 'prearrival',
     locale: 'de',
-    version: '1',
+    version: '2',
     required: [...CORE, 'checkInTime', 'contactPhone'],
     subject: 'Ihre Anreise bei {{brandName}} – {{reference}}',
     text: `Guten Tag {{firstName}},
@@ -194,7 +197,7 @@ Herzliche Grüße
     id: 'prearrival.en',
     kind: 'prearrival',
     locale: 'en',
-    version: '1',
+    version: '2',
     required: [...CORE, 'checkInTime', 'contactPhone'],
     subject: 'Your arrival at {{brandName}} – {{reference}}',
     text: `Dear {{firstName}},
@@ -217,7 +220,7 @@ Kind regards
     id: 'checkin.de',
     kind: 'checkin',
     locale: 'de',
-    version: '1',
+    version: '2',
     required: [...CORE, 'checkInTime', 'contactPhone'],
     subject: 'Heute Anreise – {{unitName}} ({{reference}})',
     text: `Guten Tag {{firstName}},
@@ -235,7 +238,7 @@ Herzliche Grüße
     id: 'checkin.en',
     kind: 'checkin',
     locale: 'en',
-    version: '1',
+    version: '2',
     required: [...CORE, 'checkInTime', 'contactPhone'],
     subject: 'Arriving today – {{unitName}} ({{reference}})',
     text: `Dear {{firstName}},
@@ -255,7 +258,7 @@ Kind regards
     id: 'checkout.de',
     kind: 'checkout',
     locale: 'de',
-    version: '1',
+    version: '2',
     required: [...CORE, 'checkOutTime'],
     subject: 'Ihre Abreise am {{checkOutDate}} – {{reference}}',
     text: `Guten Tag {{firstName}},
@@ -273,7 +276,7 @@ Herzliche Grüße
     id: 'checkout.en',
     kind: 'checkout',
     locale: 'en',
-    version: '1',
+    version: '2',
     required: [...CORE, 'checkOutTime'],
     subject: 'Your departure on {{checkOutDate}} – {{reference}}',
     text: `Dear {{firstName}},
@@ -293,7 +296,7 @@ Kind regards
     id: 'review_request.de',
     kind: 'review_request',
     locale: 'de',
-    version: '1',
+    version: '2',
     required: [...CORE],
     subject: 'Wie war Ihr Aufenthalt bei {{brandName}}?',
     text: `Guten Tag {{firstName}},
@@ -311,7 +314,7 @@ Herzliche Grüße
     id: 'review_request.en',
     kind: 'review_request',
     locale: 'en',
-    version: '1',
+    version: '2',
     required: [...CORE],
     subject: 'How was your stay at {{brandName}}?',
     text: `Dear {{firstName}},
@@ -330,3 +333,172 @@ Kind regards
 export function findTemplate(kind: MessageKind, locale: MessageLocale): MessageTemplate | undefined {
   return MESSAGE_TEMPLATES.find((t) => t.kind === kind && t.locale === locale);
 }
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * HTML EMAIL COPY — the same messages on the shared layout (lib/email).
+ *
+ * Rendered by lib/messaging/email.ts from the SAME validated variables as the
+ * text templates above: a message that would fail to render as text never
+ * renders as HTML either. Copy only states what the variables carry.
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+export interface Localized { de: string; en: string }
+
+export const MESSAGE_EMAIL_COPY = {
+  labels: {
+    reference: { de: 'Referenz', en: 'Reference' },
+    apartment: { de: 'Unterkunft', en: 'Apartment' },
+    arrival: { de: 'Anreise', en: 'Arrival' },
+    departure: { de: 'Abreise', en: 'Departure' },
+    nights: { de: 'Nächte', en: 'Nights' },
+    guests: { de: 'Gäste', en: 'Guests' },
+    totalPaid: { de: 'Gesamtbetrag', en: 'Total' },
+    contractingParty: { de: 'Ihr Vertragspartner', en: 'Your contracting party' },
+    cancellation: { de: 'Stornierungsbedingungen', en: 'Cancellation terms' },
+    withdrawal: { de: 'Widerrufsrecht', en: 'Right of withdrawal' },
+    legal: { de: 'Bedingungen', en: 'Terms' },
+    nextSteps: { de: 'Wie es weitergeht', en: 'What happens next' },
+    amount: { de: 'Betrag', en: 'Amount' },
+    refund: { de: 'Erstattung', en: 'Refund' },
+    holdUntil: { de: 'Reserviert bis', en: 'Held until' },
+  },
+  from: (t: string): Localized => ({ de: `ab ${t} Uhr`, en: `from ${t}` }),
+  until: (t: string): Localized => ({ de: `bis ${t} Uhr`, en: `by ${t}` }),
+  paidVia: { de: 'per PayPal bezahlt', en: 'paid via PayPal' },
+  adults: (n: number, c: number): Localized => ({
+    de: `${n} ${n === 1 ? 'Erwachsene/r' : 'Erwachsene'}${c > 0 ? `, ${c} ${c === 1 ? 'Kind' : 'Kinder'}` : ''}`,
+    en: `${n} ${n === 1 ? 'adult' : 'adults'}${c > 0 ? `, ${c} ${c === 1 ? 'child' : 'children'}` : ''}`,
+  }),
+  termsLinks: {
+    de: ['Es gelten unsere ', 'Allgemeinen Geschäftsbedingungen', '. Informationen zum Datenschutz finden Sie in unserer ', 'Datenschutzerklärung', '.'],
+    en: ['Our ', 'terms and conditions', ' apply. Information on data protection is in our ', 'privacy notice', '.'],
+  },
+  booking_confirmation: {
+    headline: { de: 'Ihre Buchung ist bestätigt.', en: 'Your booking is confirmed.' },
+    lead: { de: 'vielen Dank für Ihre Buchung. Ihre Reservierung ist bestätigt.', en: 'Thank you for your booking. Your reservation is confirmed.' },
+    next: { de: 'Wir melden uns kurz vor Ihrer Anreise mit allen Details zum Check-in.', en: 'We will be in touch shortly before your arrival with the check-in details.' },
+  },
+  prearrival: {
+    headline: { de: 'Ihre Anreise steht bevor.', en: 'Your arrival is coming up.' },
+    lead: (unit: string): Localized => ({ de: `Ihre Anreise in ${unit} steht bevor.`, en: `Your stay at ${unit} is coming up.` }),
+    access: {
+      de: 'Die Details zum Zugang erhalten Sie von uns persönlich vor Ihrer Ankunft.',
+      en: 'We will send you the access details personally before you arrive.',
+    },
+    eta: (email: string, phone: string): Localized => ({
+      de: `Wenn Sie Ihre voraussichtliche Ankunftszeit kennen, teilen Sie sie uns gern mit – per E-Mail an ${email} oder telefonisch unter ${phone}.`,
+      en: `If you already know your approximate arrival time, let us know at ${email} or by phone on ${phone}.`,
+    }),
+  },
+  checkin: {
+    headline: { de: 'Heute ist Ihr Anreisetag.', en: 'Today is your arrival day.' },
+    lead: (unit: string, t: string): Localized => ({
+      de: `heute ist Ihr Anreisetag in ${unit}. Der Check-in ist ab ${t} Uhr möglich.`,
+      en: `Today is your arrival day at ${unit}. Check-in is possible from ${t}.`,
+    }),
+    help: (phone: string, email: string): Localized => ({
+      de: `Sollte etwas nicht wie erwartet sein, erreichen Sie uns unter ${phone} oder ${email}.`,
+      en: `If anything is not as expected, reach us on ${phone} or at ${email}.`,
+    }),
+  },
+  checkout: {
+    headline: { de: 'Ihre Abreise.', en: 'Your departure.' },
+    lead: (unit: string, d: string, t: string): Localized => ({
+      de: `Ihre Abreise aus ${unit} ist am ${d}. Wir bitten Sie, das Apartment bis ${t} Uhr zu verlassen.`,
+      en: `Your departure from ${unit} is on ${d}. We kindly ask you to leave the apartment by ${t}.`,
+    }),
+    hope: { de: 'Wir hoffen, Sie hatten einen angenehmen Aufenthalt.', en: 'We hope you enjoyed your stay.' },
+  },
+  review_request: {
+    headline: { de: 'Wie war Ihr Aufenthalt?', en: 'How was your stay?' },
+    lead: (unit: string): Localized => ({ de: `vielen Dank, dass Sie in ${unit} zu Gast waren.`, en: `Thank you for staying at ${unit}.` }),
+    ask: (email: string): Localized => ({
+      de: `Wenn Sie einen Moment haben: Eine kurze Rückmeldung an ${email} hilft uns, den nächsten Aufenthalt noch besser zu machen.`,
+      en: `If you have a moment, a short note to ${email} helps us make the next stay even better.`,
+    }),
+  },
+} as const;
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * LIFECYCLE MESSAGES — ready for registration, NOT yet sendable.
+ *
+ * `bolagio_message_deliveries.kind` has a CHECK constraint (migration
+ * 20260921120000) that admits only MESSAGE_KINDS, and prepareGuestMessage
+ * sends only for `confirmed` bookings. These six therefore live outside
+ * MESSAGE_KINDS until the ledger admits them (see lib/messaging/lifecycle.ts
+ * for exactly what the database and the outbox need).
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+export const LIFECYCLE_KINDS = ['payment_pending', 'hold_expired', 'cancellation_confirmed', 'refund_initiated', 'refund_completed', 'refund_failed'] as const;
+export type LifecycleKind = (typeof LIFECYCLE_KINDS)[number];
+
+export const LIFECYCLE_TEMPLATE_VERSION = '1';
+
+export const LIFECYCLE_COPY = {
+  payment_pending: {
+    subject: (ref: string): Localized => ({ de: `Ihre Zahlung ist noch offen – ${ref}`, en: `Your payment is still open – ${ref}` }),
+    headline: { de: 'Ihre Zahlung ist noch nicht abgeschlossen.', en: 'Your payment is not complete yet.' },
+    lead: {
+      de: 'Ihre Buchung ist noch nicht bestätigt, weil die Zahlung noch nicht abgeschlossen ist.',
+      en: 'Your booking is not confirmed yet because the payment has not been completed.',
+    },
+    hold: (until: string): Localized => ({ de: `Wir halten die Unterkunft bis ${until} für Sie frei.`, en: `We are holding the apartment for you until ${until}.` }),
+    resume: { de: 'Zahlung abschließen', en: 'Complete payment' },
+    noAction: {
+      de: 'Möchten Sie nicht buchen, müssen Sie nichts tun; die Reservierung verfällt dann von selbst.',
+      en: 'If you do not wish to book, there is nothing you need to do; the reservation then lapses on its own.',
+    },
+  },
+  hold_expired: {
+    subject: (ref: string): Localized => ({ de: `Ihre Reservierung ist abgelaufen – ${ref}`, en: `Your reservation has lapsed – ${ref}` }),
+    headline: { de: 'Ihre Reservierung ist abgelaufen.', en: 'Your reservation has lapsed.' },
+    lead: {
+      de: 'Ihre vorläufige Reservierung ist abgelaufen, weil die Zahlung nicht rechtzeitig abgeschlossen wurde. Es ist keine Buchung zustande gekommen.',
+      en: 'Your provisional reservation has lapsed because the payment was not completed in time. No booking has been made.',
+    },
+    noCharge: { de: 'Es wurde nichts berechnet.', en: 'Nothing has been charged.' },
+    again: {
+      de: 'Möchten Sie es erneut versuchen, antworten Sie einfach auf diese E-Mail – wir prüfen die Verfügbarkeit gern für Sie.',
+      en: 'If you would like to try again, simply reply to this email – we will gladly check availability for you.',
+    },
+  },
+  cancellation_confirmed: {
+    subject: (ref: string): Localized => ({ de: `Ihre Stornierung ist bestätigt – ${ref}`, en: `Your cancellation is confirmed – ${ref}` }),
+    headline: { de: 'Ihre Stornierung ist bestätigt.', en: 'Your cancellation is confirmed.' },
+    lead: { de: 'wir bestätigen die Stornierung Ihrer Buchung.', en: 'We confirm the cancellation of your booking.' },
+    refund: (amount: string): Localized => ({
+      de: `Die Erstattung von ${amount} veranlassen wir. Sie erhalten eine Bestätigung, sobald sie durchgeführt ist.`,
+      en: `We are arranging the refund of ${amount}. You will receive a confirmation as soon as it has been made.`,
+    }),
+    noRefund: {
+      de: 'Nach den bei der Buchung vereinbarten Stornierungsbedingungen ist keine Erstattung vorgesehen.',
+      en: 'Under the cancellation terms agreed at booking, no refund is provided.',
+    },
+  },
+  refund_initiated: {
+    subject: (ref: string): Localized => ({ de: `Ihre Erstattung ist veranlasst – ${ref}`, en: `Your refund has been initiated – ${ref}` }),
+    headline: { de: 'Ihre Erstattung ist veranlasst.', en: 'Your refund has been initiated.' },
+    lead: (amount: string): Localized => ({
+      de: `wir haben die Erstattung von ${amount} veranlasst. Sobald der Zahlungsdienstleister sie bestätigt, erhalten Sie eine weitere E-Mail.`,
+      en: `We have initiated the refund of ${amount}. As soon as the payment provider confirms it, you will receive another email.`,
+    }),
+  },
+  refund_completed: {
+    subject: (ref: string): Localized => ({ de: `Erstattung durchgeführt – ${ref}`, en: `Refund completed – ${ref}` }),
+    headline: { de: 'Ihre Erstattung ist durchgeführt.', en: 'Your refund has been made.' },
+    lead: (amount: string): Localized => ({ de: `wir haben ${amount} auf Ihr Zahlungsmittel erstattet.`, en: `We have refunded ${amount} to your payment method.` }),
+    timing: {
+      de: 'Je nach Zahlungsmittel kann es einige Werktage dauern, bis die Gutschrift sichtbar ist.',
+      en: 'Depending on your payment method, it can take a few working days for the credit to appear.',
+    },
+  },
+  refund_failed: {
+    subject: (ref: string): Localized => ({ de: `Ihre Erstattung – ${ref}`, en: `Your refund – ${ref}` }),
+    headline: { de: 'Wir melden uns persönlich.', en: 'We will be in touch personally.' },
+    lead: {
+      de: 'wir konnten Ihre Erstattung nicht automatisch durchführen. Wir kümmern uns darum und melden uns persönlich bei Ihnen.',
+      en: 'We could not complete your refund automatically. We are taking care of it and will contact you personally.',
+    },
+  },
+} as const;
