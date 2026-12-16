@@ -28,7 +28,8 @@ export async function sendEmail(config: AtelierConfig['email'], mail: OutgoingEm
 
   let res: Response;
   try {
-    res = await fetch('https://api.resend.com/emails', {
+    // config.ts honours the simulator on APP_ENV=local only.
+    res = await fetch(`${config.simulatorUrl ?? 'https://api.resend.com'}/emails`, {
       method: 'POST',
       headers: {
         authorization: `Bearer ${config.resendApiKey}`,

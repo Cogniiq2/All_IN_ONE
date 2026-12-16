@@ -1,6 +1,7 @@
 import Stripe from 'stripe';
 import { describe, expect, it, vi } from 'vitest';
 import { checkoutSessionParams, verifyAtelierWebhook } from '@/lib/atelier/stripe';
+import { isStripeCheckoutUrl } from '@/lib/atelier/checkout';
 import { handleAtelierEvent, UnboundPaymentError, type WebhookDeps } from '@/lib/atelier/webhook';
 
 const SECRET = ['whsec', 'atelier', 'unit'].join('_');
@@ -47,6 +48,27 @@ describe('Checkout Session parameters', () => {
     expect(meta).not.toContain('guest@example.de');
     expect(meta).not.toMatch(/BLG-/);
     expect((params as Record<string, unknown>).payment_method_types).toBeUndefined();
+  });
+});
+
+describe('Checkout redirect target', () => {
+  it('accepts only Stripe-hosted Checkout in a deployment', () => {
+    expect(isStripeCheckoutUrl('https://checkout.stripe.com/c/pay/cs_test_a1')).toBe(true);
+    for (const bad of [
+      'http://checkout.stripe.com/c/pay/cs_test_a1',
+      'https://checkout.stripe.com.evil.example/c/pay',
+      'https://evil.example/?u=https://checkout.stripe.com',
+      'https://user:pw@checkout.stripe.com/c/pay',
+      'javascript:alert(1)',
+      'not a url',
+    ]) expect(isStripeCheckoutUrl(bad), bad).toBe(false);
+  });
+  it('accepts the simulator page only when the simulator is configured', () => {
+    const sim = 'http://127.0.0.1:4555';
+    expect(isStripeCheckoutUrl('http://127.0.0.1:4555/__sim/checkout/cs_test_1', sim)).toBe(true);
+    expect(isStripeCheckoutUrl('http://127.0.0.1:4556/__sim/checkout/cs_test_1', sim)).toBe(false);
+    expect(isStripeCheckoutUrl('http://127.0.0.1:4555/__sim/checkout/cs_test_1')).toBe(false);
+    expect(isStripeCheckoutUrl('https://checkout.stripe.com/c/pay/x', sim)).toBe(false);
   });
 });
 

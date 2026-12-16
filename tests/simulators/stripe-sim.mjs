@@ -29,7 +29,10 @@
  *   POST /__sim/mode     { op, mode }
  *   POST /__sim/confirm  { paymentIntentId, outcome: 'authorised'|'declined' }
  *                        what Stripe.js `confirmPayment` does in the browser
- *   POST /__sim/webhook  { type, paymentIntentId?, refundId?, chargeId?, count?, tamper?, staleSeconds?, livemode? }
+ *   POST /__sim/webhook  { type, paymentIntentId?, sessionId?, refundId?, chargeId?, count?, tamper?, staleSeconds?, livemode? }
+ *   POST /__sim/redeliver { eventId }       Stripe's retry of the same event id
+ *   POST /__sim/expire   { sessionId }         Checkout Session expiry (+ webhook)
+ *   GET  /__sim/checkout/<id>                   the hosted Checkout page (Pay / Decline / Back)
  *   GET  /__sim/state
  *   GET  /__sim/calls
  *
@@ -54,6 +57,7 @@ export function createStripeSim() {
       intents: new Map(),
       charges: new Map(),
       refunds: new Map(),
+      sessions: new Map(),
       idempotency: new Map(),
       events: new Map(),
       deliveries: [],
@@ -116,6 +120,16 @@ export function createStripeSim() {
     return { id: r.id, object: 'refund', amount: r.amount, currency: r.currency, charge: r.charge, payment_intent: r.payment_intent, status: r.status, created: r.created, metadata: r.metadata ?? {} };
   }
 
+  function sessionView(cs) {
+    return {
+      id: cs.id, object: 'checkout.session', mode: cs.mode, status: cs.status, payment_status: cs.payment_status,
+      amount_total: cs.amount_total, amount_subtotal: cs.amount_total, currency: cs.currency, livemode: state.config.livemode,
+      client_reference_id: cs.client_reference_id, customer_email: cs.customer_email, metadata: cs.metadata,
+      payment_intent: cs.payment_intent, expires_at: cs.expires_at, success_url: cs.success_url, cancel_url: cs.cancel_url,
+      url: cs.status === 'open' ? cs.url : null, created: cs.created,
+    };
+  }
+
   /* ── Webhooks ───────────────────────────────────────────────────────── */
 
   function buildEvent(type, object, livemode = state.config.livemode) {
@@ -162,6 +176,7 @@ export function createStripeSim() {
     const idemKey = req.headers['idempotency-key'] ?? null;
     state.calls.push({ method: req.method, path: url.pathname, idempotencyKey: idemKey, form, query, at: Date.now() });
 
+    if (url.pathname.startsWith('/__sim/checkout/')) return hostedCheckout(url, req, res, body);
     if (url.pathname.startsWith('/__sim/')) return control(url, res, body);
 
     const auth = req.headers.authorization ?? '';
@@ -240,10 +255,57 @@ export function createStripeSim() {
       }
     }
 
+    // Stripe Checkout (the Atelier's surface). The session's hosted page is
+    // served by this simulator at /__sim/checkout/<id>; "Pay" there does what
+    // Stripe does: a captured PaymentIntent, then checkout.session.completed.
+    if (url.pathname === '/v1/checkout/sessions' && req.method === 'POST') {
+      const mode = state.modes.create;
+      if (failure(mode, req, res)) return;
+      if (form.mode !== 'payment') return stripeError(res, 400, 'invalid_request_error', 'parameter_invalid_empty', { param: 'mode' });
+      const items = Array.isArray(form.line_items) ? form.line_items : Object.values(form.line_items ?? {});
+      if (items.length === 0) return stripeError(res, 400, 'invalid_request_error', 'parameter_missing', { param: 'line_items' });
+      let total = 0;
+      let currency = null;
+      for (const item of items) {
+        const unit = Number(item?.price_data?.unit_amount);
+        const qty = Number(item?.quantity);
+        if (!Number.isInteger(unit) || unit <= 0 || !Number.isInteger(qty) || qty <= 0) return stripeError(res, 400, 'invalid_request_error', 'parameter_invalid_integer');
+        total += unit * qty;
+        currency = String(item.price_data.currency ?? '').toLowerCase();
+      }
+      const expiresAt = Number(form.expires_at);
+      if (form.expires_at !== undefined && (!Number.isInteger(expiresAt) || expiresAt < now() + 30 * 60 - 5)) {
+        return stripeError(res, 400, 'invalid_request_error', 'parameter_invalid_integer', { param: 'expires_at' });
+      }
+      const id = nextId('cs_test_');
+      const host = req.headers.host ?? '127.0.0.1';
+      const cs = {
+        id, mode: form.mode, status: 'open', payment_status: 'unpaid', amount_total: total, currency,
+        client_reference_id: form.client_reference_id ?? null, customer_email: form.customer_email ?? null,
+        metadata: form.metadata ?? {}, payment_intent_data: form.payment_intent_data ?? {},
+        payment_intent: null, expires_at: form.expires_at === undefined ? now() + 24 * 3600 : expiresAt,
+        success_url: form.success_url, cancel_url: form.cancel_url,
+        allowed_payment_method_types: form.allowed_payment_method_types ?? null,
+        url: `http://${host}/__sim/checkout/${id}`, created: now(),
+      };
+      state.sessions.set(id, cs);
+      remember(200, () => sessionView(cs));
+      if (mode === 'response_lost') return req.socket.destroy();
+      return json(res, 200, sessionView(cs));
+    }
+    const csMatch = /^\/v1\/checkout\/sessions\/([^/]+)$/.exec(url.pathname);
+    if (csMatch && req.method === 'GET') {
+      if (failure(state.modes.retrieve, req, res)) return;
+      const cs = state.sessions.get(decodeURIComponent(csMatch[1]));
+      if (!cs) return stripeError(res, 404, 'invalid_request_error', 'resource_missing');
+      return json(res, 200, sessionView(cs));
+    }
+
     if (url.pathname === '/v1/refunds' && req.method === 'POST') {
       const mode = state.modes.refund;
       if (failure(mode, req, res)) return;
-      const charge = state.charges.get(form.charge);
+      const byIntent = form.payment_intent ? state.intents.get(form.payment_intent) : null;
+      const charge = state.charges.get(form.charge ?? byIntent?.latest_charge);
       if (!charge) return stripeError(res, 404, 'invalid_request_error', 'resource_missing');
       const amount = form.amount === undefined ? charge.amount : Number(form.amount);
       const already = Array.from(state.refunds.values()).filter((r) => r.charge === charge.id && r.status !== 'failed').reduce((n, r) => n + r.amount, 0);
@@ -257,6 +319,44 @@ export function createStripeSim() {
     }
 
     return stripeError(res, 404, 'invalid_request_error', 'resource_missing');
+  }
+
+  /** The hosted Checkout page: what the buyer sees at session.url. */
+  function hostedCheckout(url, req, res, body) {
+    const m = /^\/__sim\/checkout\/([^/]+)(\/pay|\/decline|\/cancel)?$/.exec(url.pathname);
+    const cs = m ? state.sessions.get(decodeURIComponent(m[1])) : null;
+    if (!cs) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('no such session'); }
+    const action = m[2];
+    if (!action) {
+      const page = `<!doctype html><meta charset="utf-8"><title>Simulated Stripe Checkout</title>
+<body style="font:16px system-ui;max-width:28rem;margin:4rem auto">
+<p data-sim="label">SIMULATED STRIPE CHECKOUT — local tests only</p>
+<p>${cs.status} · ${(cs.amount_total / 100).toFixed(2)} ${cs.currency.toUpperCase()}</p>
+<form method="post" action="/__sim/checkout/${cs.id}/pay"><button>Pay</button></form>
+<form method="post" action="/__sim/checkout/${cs.id}/decline"><button>Decline card</button></form>
+<form method="post" action="/__sim/checkout/${cs.id}/cancel"><button>Back</button></form></body>`;
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      return res.end(page);
+    }
+    if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
+    const redirect = (to) => { res.writeHead(303, { location: to }); res.end(); };
+    if (action === '/cancel') return redirect(cs.cancel_url);
+    if (cs.status !== 'open' || cs.expires_at <= now()) { res.writeHead(409, { 'content-type': 'text/plain' }); return res.end('session is not open'); }
+    if (action === '/decline') { res.writeHead(402, { 'content-type': 'text/plain' }); return res.end('card declined (simulated); the session stays open'); }
+    const pi = {
+      id: nextId('pi_'), status: 'succeeded', amount: cs.amount_total, amount_received: cs.amount_total, currency: cs.currency,
+      client_secret: null, metadata: cs.payment_intent_data.metadata ?? {}, description: cs.payment_intent_data.description ?? null,
+      allowed_payment_method_types: cs.allowed_payment_method_types, latest_charge: null, created: now(),
+    };
+    const charge = { id: nextId('ch_'), amount: pi.amount, currency: pi.currency, payment_intent: pi.id };
+    pi.latest_charge = charge.id;
+    state.intents.set(pi.id, pi);
+    state.charges.set(charge.id, charge);
+    cs.status = 'complete';
+    cs.payment_status = 'paid';
+    cs.payment_intent = pi.id;
+    auto('checkout.session.completed', sessionView(cs));
+    return redirect(String(cs.success_url).replace('{CHECKOUT_SESSION_ID}', cs.id));
   }
 
   async function control(url, res, body) {
@@ -289,9 +389,27 @@ export function createStripeSim() {
         }
         return json(res, 200, { ok: true, paymentIntent: intentView(pi) });
       }
+      case '/__sim/expire': {
+        const cs = state.sessions.get(parsed.sessionId);
+        if (!cs) return json(res, 404, { error: 'no such session' });
+        if (cs.status !== 'open') return json(res, 409, { error: `cannot expire from ${cs.status}` });
+        cs.status = 'expired';
+        const event = buildEvent('checkout.session.expired', sessionView(cs));
+        return json(res, 200, { ok: true, delivery: await deliver(event) });
+      }
+      case '/__sim/redeliver': {
+        // Stripe's own retry: the SAME event (same id), signed afresh.
+        const event = state.events.get(parsed.eventId);
+        if (!event) return json(res, 404, { error: 'no such event' });
+        return json(res, 200, { ok: true, delivery: await deliver(event) });
+      }
       case '/__sim/webhook': {
         let object;
-        if (parsed.refundId) {
+        if (parsed.sessionId) {
+          const cs = state.sessions.get(parsed.sessionId);
+          if (!cs) return json(res, 404, { error: 'no such session' });
+          object = sessionView(cs);
+        } else if (parsed.refundId) {
           const r = state.refunds.get(parsed.refundId);
           if (!r) return json(res, 404, { error: 'no such refund' });
           object = refundView(r);
@@ -321,6 +439,7 @@ export function createStripeSim() {
           intents: Array.from(state.intents.values()).map((pi) => intentView(pi)),
           charges: Array.from(state.charges.values()),
           refunds: Array.from(state.refunds.values()).map(refundView),
+          sessions: Array.from(state.sessions.values()).map(sessionView),
           events: Array.from(state.events.values()).map((e) => ({ id: e.id, type: e.type })),
           deliveries: state.deliveries,
         });

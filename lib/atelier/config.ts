@@ -49,6 +49,8 @@ export interface AtelierConfig {
     from?: string;
     replyTo?: string;
     notify?: string;
+    /** Local test stack only: a Resend-shaped simulator. */
+    simulatorUrl?: string;
   };
   cronSecret?: string;
   refundsEnabled: boolean;
@@ -98,6 +100,9 @@ export function atelierConfig(source: AtelierEnvSource = process.env): AtelierCo
 
   const transportRaw = read(source, 'ATELIER_EMAIL_TRANSPORT');
   const transport = transportRaw === 'resend' ? 'resend' : 'disabled';
+  // A Resend-shaped simulator for the local test stack only (tests/simulators/mail-sim.mjs).
+  const mailSim = read(source, 'ATELIER_EMAIL_SIMULATOR_URL');
+  const emailSimulatorUrl = mailSim && environment === 'local' ? mailSim : undefined;
 
   const salesRequested = read(source, 'ATELIER_SALES_ENABLED') === 'true';
   const placeholderMedia = read(source, 'ATELIER_PLACEHOLDER_MEDIA') === 'true';
@@ -126,6 +131,8 @@ export function atelierConfig(source: AtelierEnvSource = process.env): AtelierCo
   if (mode === 'test' && environment === 'production') refusals.push('ATELIER_STRIPE_MODE=test in production');
   if (sim && !simulatorUrl) refusals.push('ATELIER_STRIPE_SIMULATOR_URL is set outside APP_ENV=local test mode');
 
+  if (mailSim && !emailSimulatorUrl) refusals.push('ATELIER_EMAIL_SIMULATOR_URL is set outside APP_ENV=local');
+
   if (placeholderMedia && environment === 'production') {
     refusals.push('ATELIER_PLACEHOLDER_MEDIA=true in production');
   }
@@ -146,6 +153,7 @@ export function atelierConfig(source: AtelierEnvSource = process.env): AtelierCo
       from: read(source, 'ATELIER_EMAIL_FROM'),
       replyTo: read(source, 'ATELIER_EMAIL_REPLY_TO'),
       notify: read(source, 'ATELIER_NOTIFY_EMAIL'),
+      simulatorUrl: emailSimulatorUrl,
     },
     cronSecret: read(source, 'ATELIER_CRON_SECRET'),
     refundsEnabled: read(source, 'ATELIER_REFUNDS_ENABLED') === 'true',

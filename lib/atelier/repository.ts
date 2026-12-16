@@ -231,12 +231,26 @@ export async function claimStripeEvent(id: string, type: string, livemode: boole
   const { error: insertError } = await db.from('stripe_events').insert({ event_id: id, type, livemode });
   if (!insertError) return true;
   if (insertError.code !== '23505') raise(insertError);
-  const staleBefore = new Date(Date.now() - 5 * 60_000).toISOString();
+  // Compare-and-set on the row as observed. NOT an `or=(status…)` filter: on
+  // an UPDATE, PostgREST evaluates such a logic filter against the updated
+  // row too, so a filter on the column being set never matches (found by the
+  // e2e journey; see docs/atelier/security-audit.md).
+  const { data: row, error: readError } = await db
+    .from('stripe_events')
+    .select('status, updated_at')
+    .eq('event_id', id)
+    .maybeSingle();
+  if (readError) raise(readError);
+  if (!row) return false;
+  const staleBefore = Date.now() - 5 * 60_000;
+  const reclaimable = row.status === 'failed' || (row.status === 'processing' && Date.parse(row.updated_at) < staleBefore);
+  if (!reclaimable) return false;
   const { data, error } = await db
     .from('stripe_events')
     .update({ status: 'processing', updated_at: new Date().toISOString(), last_error: null })
     .eq('event_id', id)
-    .or(`status.eq.failed,and(status.eq.processing,updated_at.lt.${staleBefore})`)
+    .eq('status', row.status)
+    .eq('updated_at', row.updated_at)
     .select('event_id');
   if (error) raise(error);
   return (data ?? []).length === 1;

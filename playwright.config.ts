@@ -45,6 +45,7 @@ export default defineConfig({
   projects: [
     { name: 'guest', testMatch: /guest\/.*\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'guest-mobile', testMatch: /guest\/mobile\.spec\.ts/, use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' } },
+    { name: 'atelier', testMatch: /atelier\/.*\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'admin', testMatch: /admin\/.*\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
   ],
 });

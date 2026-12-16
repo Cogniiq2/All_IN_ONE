@@ -22,3 +22,6 @@ declare module '../tests/simulators/beds24-sim.mjs' {
 declare module '../tests/simulators/stripe-sim.mjs' {
   export function startStripeSim(port?: number): Promise<{ url: string; close(): Promise<void> }>;
 }
+declare module '../tests/simulators/mail-sim.mjs' {
+  export function startMailSim(port?: number): Promise<{ url: string; close(): Promise<void> }>;
+}

@@ -25,7 +25,7 @@ export async function deliverPendingEmails(opts: { limit?: number } = {}): Promi
   const staleBefore = new Date(Date.now() - 10 * 60_000).toISOString();
   const { data: candidates, error } = await db
     .from('email_outbox')
-    .select('id')
+    .select('id, status, claimed_at')
     .or(`status.eq.pending,status.eq.failed,and(status.eq.sending,claimed_at.lt.${staleBefore})`)
     .lt('attempts', MAX_ATTEMPTS)
     .order('created_at')
@@ -33,14 +33,19 @@ export async function deliverPendingEmails(opts: { limit?: number } = {}): Promi
   if (error) throw new Error(`outbox read: ${error.message}`);
 
   let sent = 0, deferred = 0, failed = 0;
-  for (const { id } of (candidates ?? []) as Row[]) {
-    const { data: claimed } = await db
+  for (const { id, status, claimed_at } of (candidates ?? []) as Row[]) {
+    // Compare-and-set on the observed status (and claim time): a concurrent
+    // drain that claimed first changes both, so this update matches nothing.
+    // Not an `or=(status…)` filter — PostgREST evaluates a logic filter on an
+    // UPDATE against the updated row as well, so it would never match.
+    let claim = db
       .from('email_outbox')
       .update({ status: 'sending', claimed_at: new Date().toISOString() })
       .eq('id', id)
-      .or(`status.eq.pending,status.eq.failed,and(status.eq.sending,claimed_at.lt.${staleBefore})`)
-      .select('*')
-      .maybeSingle();
+      .eq('status', status);
+    claim = claimed_at === null ? claim.is('claimed_at', null) : claim.eq('claimed_at', claimed_at);
+    const { data: claimed, error: claimError } = await claim.select('*').maybeSingle();
+    if (claimError) throw new Error(`outbox claim: ${claimError.message}`);
     if (!claimed) continue;
 
     let mail: OutgoingEmail | null;

@@ -94,6 +94,30 @@ export async function startCheckout(body: unknown, baseUrl: string): Promise<{ u
     throw new AtelierError('payment_unavailable');
   }
 
+  if (!isStripeCheckoutUrl(session.url, config.stripe.simulatorUrl)) {
+    await cancelPendingOrderById(order.id).catch(() => undefined);
+    console.error('[atelier] checkout session URL is not a Stripe Checkout URL');
+    throw new AtelierError('payment_unavailable');
+  }
+
   await attachCheckoutSession(order.id, session.id);
   return { url: session.url, orderNumber: order.order_number };
+}
+
+/**
+ * The browser is only ever sent to Stripe's own hosted Checkout — or, on a
+ * local test stack, to the simulator's page. Anything else is refused.
+ */
+export function isStripeCheckoutUrl(raw: string, simulatorUrl?: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (simulatorUrl) {
+    const sim = new URL(simulatorUrl);
+    return u.origin === sim.origin && u.pathname.startsWith('/__sim/checkout/');
+  }
+  return u.protocol === 'https:' && u.hostname === 'checkout.stripe.com' && !u.username && !u.password;
 }

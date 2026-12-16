@@ -17,6 +17,10 @@ const PORT = Number(process.env.E2E_PORT ?? 3100);
 const PAYPAL_PORT = 56441;
 const BEDS24_PORT = 56442;
 const STRIPE_PORT = 56443;
+// The Atelier's OWN Stripe account (decision A-1) and a Resend-shaped mail endpoint.
+const ATELIER_STRIPE_PORT = 56444;
+const MAIL_PORT = 56445;
+const ATELIER_WEBHOOK_SECRET = ['whsec', 'e2e', 'atelier'].join('_');
 // Assembled so no key-shaped literal exists in the source.
 const STRIPE_WEBHOOK_SECRET = ['whsec', 'e2e', 'simulator'].join('_');
 
@@ -26,6 +30,10 @@ export const E2E = {
   beds24: `http://127.0.0.1:${BEDS24_PORT}`,
   stripe: `http://127.0.0.1:${STRIPE_PORT}`,
   stripeWebhookSecret: STRIPE_WEBHOOK_SECRET,
+  atelierStripe: `http://127.0.0.1:${ATELIER_STRIPE_PORT}`,
+  atelierWebhookSecret: ATELIER_WEBHOOK_SECRET,
+  mail: `http://127.0.0.1:${MAIL_PORT}`,
+  atelierCronSecret: 'e2e-atelier-cron-secret-0123456789abcdef',
   syncSecret: 'e2e-sync-secret-0123456789abcdef',
   n8nSecret: 'e2e-n8n-secret-0123456789abcdef0123',
   adminSecret: 'e2e-admin-session-secret-0123456789abcdef',
@@ -65,15 +73,18 @@ let child: ChildProcess | null = null;
 export default async function globalSetup(): Promise<void> {
   const stack = loadStackEnv();
 
-  const [{ startPayPalSim }, { startBeds24Sim }, { startStripeSim }] = await Promise.all([
+  const [{ startPayPalSim }, { startBeds24Sim }, { startStripeSim }, { startMailSim }] = await Promise.all([
     import('../tests/simulators/paypal-sim.mjs'),
     import('../tests/simulators/beds24-sim.mjs'),
     import('../tests/simulators/stripe-sim.mjs'),
+    import('../tests/simulators/mail-sim.mjs'),
   ]);
   const paypal = await startPayPalSim(PAYPAL_PORT);
   const beds24 = await startBeds24Sim(BEDS24_PORT);
   const stripe = await startStripeSim(STRIPE_PORT);
-  servers.push(paypal, beds24, stripe);
+  const atelierStripe = await startStripeSim(ATELIER_STRIPE_PORT);
+  const mail = await startMailSim(MAIL_PORT);
+  servers.push(paypal, beds24, stripe, atelierStripe, mail);
 
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -114,6 +125,23 @@ export default async function globalSetup(): Promise<void> {
     PROVIDER_TIMEOUT_MS: '1500',
     BOOKING_HOLD_MINUTES: '5',
     BOOKING_LEASE_GRACE_SECONDS: '30',
+    // BoLaGio Atelier — its own database, Stripe account, webhook secret and mail.
+    ATELIER_SUPABASE_URL: stack.ATELIER_SUPABASE_URL,
+    ATELIER_SUPABASE_SERVICE_ROLE_KEY: stack.ATELIER_SUPABASE_SERVICE_ROLE_KEY,
+    ATELIER_SALES_ENABLED: 'true',
+    ATELIER_STRIPE_MODE: 'test',
+    ATELIER_STRIPE_SIMULATOR_URL: E2E.atelierStripe,
+    ATELIER_STRIPE_SECRET_KEY: ['rk', 'test', 'e2e', 'atelier'].join('_'),
+    ATELIER_STRIPE_WEBHOOK_SECRET: ATELIER_WEBHOOK_SECRET,
+    ATELIER_REFUNDS_ENABLED: 'true',
+    ATELIER_EMAIL_TRANSPORT: 'resend',
+    ATELIER_EMAIL_SIMULATOR_URL: E2E.mail,
+    ATELIER_RESEND_API_KEY: ['re', 'test', 'e2e'].join('_'),
+    // Fixture addresses on the reserved example domain; the real sender is the owners' choice.
+    ATELIER_EMAIL_FROM: 'BoLaGio Atelier <atelier@example.com>',
+    ATELIER_NOTIFY_EMAIL: 'team@example.com',
+    ATELIER_CRON_SECRET: E2E.atelierCronSecret,
+    ATELIER_PLACEHOLDER_MEDIA: 'true',
     PORT: String(PORT),
   };
 
@@ -138,11 +166,12 @@ export default async function globalSetup(): Promise<void> {
   }
 
   await fetch(`${E2E.stripe}/__sim/config`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ webhookTarget: `${E2E.app}/api/webhooks/stripe`, webhookSecret: STRIPE_WEBHOOK_SECRET, autoWebhook: 'immediate' }) });
+  await fetch(`${E2E.atelierStripe}/__sim/config`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ webhookTarget: `${E2E.app}/api/atelier/webhooks/stripe`, webhookSecret: ATELIER_WEBHOOK_SECRET, autoWebhook: 'immediate' }) });
   await fetch(`${E2E.paypal}/__sim/config`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ webhookTarget: `${E2E.app}/api/webhooks/paypal`, webhookId: 'WH-SIM-ID', autoWebhook: 'immediate' }) });
 
   // Workers are separate processes: hand them what they need through a file.
   mkdirSync(path.dirname(E2E.stateFile), { recursive: true });
-  writeFileSync(E2E.stateFile, JSON.stringify({ ...E2E, databaseUrl: stack.DATABASE_URL, pid: server.pid }), 'utf8');
+  writeFileSync(E2E.stateFile, JSON.stringify({ ...E2E, databaseUrl: stack.DATABASE_URL, atelierDatabaseUrl: stack.ATELIER_DATABASE_URL, pid: server.pid }), 'utf8');
   process.env.E2E_BASE_URL = E2E.app;
 
   (globalThis as { __e2e?: unknown }).__e2e = { servers, child };
