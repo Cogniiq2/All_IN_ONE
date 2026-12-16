@@ -34,12 +34,14 @@ export const EDITION = 'atelier-session-e2e';
  * 19 % VAT here are TEST FIXTURES, not a statement of the real rate — the
  * Steuerberater sets that (docs/atelier/operations.md).
  */
-export function resetAtelier(over: { capacity?: number; maxPerOrder?: number } = {}): void {
+export function resetAtelier(over: { capacity?: number; maxPerOrder?: number; edition?: boolean } = {}): void {
   asql(`truncate atelier.checkins, atelier.refunds, atelier.tickets, atelier.email_outbox, atelier.stripe_events,
         atelier.waitlist, atelier.private_enquiries, atelier.audit_log, atelier.orders, atelier.edition_people,
         atelier.editions cascade`);
   asql(`insert into atelier.settings(key, value) values ('sales.terms_version', '"e2e-terms-1"')
         on conflict (key) do update set value = excluded.value`);
+  asql(`truncate atelier.media cascade`);
+  if (over.edition === false) return;
   asql(`insert into atelier.editions (slug, format_code, title_de, title_en, theme_de, theme_en, description_de, description_en,
           doors_at, starts_at, ends_at, capacity, price_cents, vat_rate_bp, max_per_order, status, published_at)
         values ('${EDITION}', 'session', 'Atelier Session (Test)', 'Atelier Session (test)', 'Testabend', 'Test evening',
@@ -103,4 +105,31 @@ export async function runOutbox(): Promise<{ sent: number; deferred: number; fai
   const r = await fetch(`${s.app}/api/atelier/cron/outbox`, { method: 'POST', headers: { authorization: `Bearer ${s.atelierCronSecret}` } });
   if (!r.ok) throw new Error(`outbox cron ${r.status}`);
   return r.json();
+}
+
+let buyerIp = 0;
+/** A guest buys through the real checkout route and pays on the simulated hosted page. */
+export async function buyViaCheckout(edition: string, quantity: number, guest = { firstName: 'Ada', lastName: 'Lovelace', email: 'ada@example.com' }): Promise<string> {
+  const s = atelierState();
+  buyerIp += 1;
+  const r = await fetch(`${s.app}/api/atelier/checkout`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'cf-connecting-ip': `10.88.0.${buyerIp}` },
+    body: JSON.stringify({ edition, quantity, ...guest, locale: 'de', acceptTerms: true }),
+  });
+  const body = await r.json();
+  if (r.status !== 200) throw new Error(`checkout ${r.status} ${JSON.stringify(body)}`);
+  const sessionId = String(body.url).split('/').pop();
+  const number = asql(`select order_number from atelier.orders where stripe_session_id = '${sessionId}'`);
+  const pay = await fetch(`${body.url}/pay`, { method: 'POST', redirect: 'manual' });
+  if (pay.status !== 303) throw new Error(`pay ${pay.status}`);
+  await waitFor(() => asql(`select status from atelier.orders where order_number = '${number}'`), (v) => v === 'paid');
+  return number;
+}
+
+/** "YYYY-MM-DDTHH:mm" in Bayreuth, `days` from today. */
+export function berlinLocal(days: number, time: string): string {
+  const d = new Date(Date.now() + days * 86_400_000);
+  const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  return `${ymd}T${time}`;
 }

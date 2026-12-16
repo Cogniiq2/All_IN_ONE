@@ -6,7 +6,7 @@
  * Everything a day does not need sits behind a collapsed group.
  */
 
-export type NavIcon = 'overview' | 'calendar' | 'bookings' | 'reservations' | 'performance' | 'operations' | 'cleaning' | 'automations' | 'properties' | 'payments' | 'system' | 'finance' | 'inbox' | 'transactions' | 'taxes' | 'reports' | 'accountant';
+export type NavIcon = 'overview' | 'calendar' | 'bookings' | 'reservations' | 'performance' | 'operations' | 'cleaning' | 'automations' | 'properties' | 'payments' | 'system' | 'finance' | 'inbox' | 'transactions' | 'taxes' | 'reports' | 'accountant' | 'atelier';
 
 export interface NavItem {
   href: string;
@@ -52,6 +52,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/payments', label: 'Payments', icon: 'payments', match: startsWith('/admin/payments') },
       // Versioned direct / member advantage (docs/booking-platform/adr-002-commercial-pricing.md).
       { href: '/admin/commercial', label: 'Direct rates', icon: 'payments', match: startsWith('/admin/commercial') },
+      // BoLaGio Atelier — its own database and Stripe account (docs/atelier/README.md).
+      { href: '/admin/atelier', label: 'Atelier', icon: 'atelier', match: startsWith('/admin/atelier') },
       { href: '/admin/automations', label: 'Automations', icon: 'automations', match: startsWith('/admin/automations') },
       { href: '/admin/system', label: 'System', icon: 'system', match: startsWith('/admin/system') },
     ],

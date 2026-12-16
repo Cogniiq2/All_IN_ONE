@@ -129,6 +129,14 @@ export function Icon({ name, className }: { name: NavIcon; className?: string })
           <path d="M15.5 7H20v4.5" />
         </svg>
       );
+    case 'atelier':
+      // A brush on a canvas edge: the Atelier's evenings.
+      return (
+        <svg {...common}>
+          <path d="M4.5 19.5h15" />
+          <path d="m14.5 5.5 4 4-7 7H7.5v-4z" />
+        </svg>
+      );
     case 'accountant':
       return (
         <svg {...common}>

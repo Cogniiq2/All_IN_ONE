@@ -57,16 +57,31 @@ export type Capability =
   /** Take the active version out of force at once — the emergency brake, so an operator has it too. */
   | 'commercial.suspend'
   /** Approve a draft, put a version in force, retire one. The owner's decision. */
-  | 'commercial.approve';
+  | 'commercial.approve'
+  /* ── BoLaGio Atelier (docs/atelier/README.md) — its own database ─────── */
+  /** Read editions, orders, check-ins, waitlist and enquiries. */
+  | 'atelier.view'
+  /** Draft and edit editions, people and media; work the waitlist and enquiries; send queued email. */
+  | 'atelier.edit'
+  /** Publish, unpublish and cancel an edition — what guests can buy. */
+  | 'atelier.publish'
+  /** Admit guests at the door. */
+  | 'atelier.checkin'
+  /** Request a refund through Stripe (also gated by ATELIER_REFUNDS_ENABLED). */
+  | 'atelier.refund'
+  /** Download guest lists and order CSVs. */
+  | 'atelier.export';
 
 const GRANTS: Readonly<Record<OperatorRole, readonly Capability[]>> = {
-  viewer: ['view', 'finance.view', 'commercial.view'],
+  viewer: ['view', 'finance.view', 'commercial.view', 'atelier.view'],
   operator: ['view', 'reconcile_booking', 'run_reconciliation_pass', 'cancel_unpaid_booking', 'manage_cleaning', 'requeue_automation',
     'finance.view', 'finance.edit', 'finance.review', 'finance.export',
-    'commercial.view', 'commercial.edit', 'commercial.suspend'],
+    'commercial.view', 'commercial.edit', 'commercial.suspend',
+    'atelier.view', 'atelier.edit', 'atelier.checkin', 'atelier.export'],
   admin: ['view', 'reconcile_booking', 'run_reconciliation_pass', 'cancel_unpaid_booking', 'cancel_paid_booking', 'manage_cleaning', 'requeue_automation', 'manage_operators',
     'finance.view', 'finance.edit', 'finance.review', 'finance.tax_review', 'finance.export', 'finance.configure',
-    'commercial.view', 'commercial.edit', 'commercial.suspend', 'commercial.approve'],
+    'commercial.view', 'commercial.edit', 'commercial.suspend', 'commercial.approve',
+    'atelier.view', 'atelier.edit', 'atelier.publish', 'atelier.checkin', 'atelier.refund', 'atelier.export'],
 };
 
 export function isOperatorRole(value: unknown): value is OperatorRole {
