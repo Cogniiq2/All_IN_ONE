@@ -13,7 +13,7 @@ const KIND: Record<string, string> = { private_atelier: 'Private Atelier', corpo
 const when = (iso: string) => new Date(iso).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' });
 
 export default async function EnquiriesPage() {
-  const operator = await requireOperator('atelier.view', '/admin/atelier/enquiries');
+  const operator = await requireOperator('atelier.view', '/admin/atelier/enquiries', { atelierDemoData: atelierConfig().preview });
   const mayEdit = can(operator.role, 'atelier.edit') && !operator.preview;
   const config = atelierConfig();
   const configured = config.database.configured || config.preview;

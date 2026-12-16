@@ -11,7 +11,7 @@ import { AtelierTabs } from '@/components/admin/atelier/controls';
  * data. The capability is checked again by every page and action.
  */
 export default async function AtelierLayout({ children }: { children: React.ReactNode }) {
-  await requireOperator('atelier.view', '/admin/atelier');
+  await requireOperator('atelier.view', '/admin/atelier', { atelierDemoData: atelierConfig().preview });
   const config = atelierConfig();
   const closed = salesClosedReason(config);
   // Checkout also refuses without published ticket conditions (lib/atelier/terms.ts).

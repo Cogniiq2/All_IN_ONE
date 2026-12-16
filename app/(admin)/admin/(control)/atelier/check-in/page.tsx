@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic';
  * admitted, duplicate, void, wrong evening, unknown — is logged.
  */
 export default async function DoorPage() {
-  const operator = await requireOperator('atelier.view', '/admin/atelier/check-in');
+  const operator = await requireOperator('atelier.view', '/admin/atelier/check-in', { atelierDemoData: atelierConfig().preview });
   const mayCheckIn = can(operator.role, 'atelier.checkin') && !operator.preview;
   const config = atelierConfig();
   const editions = config.database.configured || config.preview ? await editionsForDoor().catch(() => []) : [];

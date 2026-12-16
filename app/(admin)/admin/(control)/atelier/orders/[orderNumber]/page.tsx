@@ -28,7 +28,7 @@ const euro = (cents: number) => formatEuro(cents, 'de');
  * "mark as paid", no "re-run fulfilment" and no state override here.
  */
 export default async function AtelierOrderPage({ params }: { params: { orderNumber: string } }) {
-  const operator = await requireOperator('atelier.view', `/admin/atelier/orders/${encodeURIComponent(params.orderNumber)}`);
+  const operator = await requireOperator('atelier.view', `/admin/atelier/orders/${encodeURIComponent(params.orderNumber)}`, { atelierDemoData: atelierConfig().preview });
   if (!isOrderNumber(params.orderNumber)) notFound();
   const view = await loadAtelierOrder(params.orderNumber);
 

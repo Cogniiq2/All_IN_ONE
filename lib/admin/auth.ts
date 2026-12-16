@@ -61,6 +61,7 @@ import {
   PREVIEW_SESSION_COOKIE,
   isPreviewDemoEnabled,
   previewAllows,
+  type PreviewScope,
   previewCredentials,
   previewCredentialsMatch,
   previewSessionSecret,
@@ -491,7 +492,7 @@ export const currentOperator = cache(async (): Promise<Operator | null> => {
  * → `AdminAuthError('forbidden')`, which an action turns into a refusal and a
  * page into a 403 message. There is no third outcome.
  */
-export async function requireOperator(capability: Capability = 'view', nextPath?: string): Promise<Operator> {
+export async function requireOperator(capability: Capability = 'view', nextPath?: string, scope: PreviewScope = {}): Promise<Operator> {
   const operator = await currentOperator();
   if (!operator) {
     const next = nextPath && nextPath.startsWith('/admin') ? nextPath : null;
@@ -504,7 +505,7 @@ export async function requireOperator(capability: Capability = 'view', nextPath?
     }
     redirect(next ? `/admin/login?next=${encodeURIComponent(next)}` : '/admin/login');
   }
-  if (!grants(operator, capability)) throw new AdminAuthError('forbidden');
+  if (!grants(operator, capability, scope)) throw new AdminAuthError('forbidden');
   return operator;
 }
 
@@ -515,9 +516,9 @@ export async function requireOperator(capability: Capability = 'view', nextPath?
  * `previewAllows` as well, so a capability added to `viewer` in the future
  * cannot quietly become reachable from the demo.
  */
-function grants(operator: Operator, capability: Capability): boolean {
+function grants(operator: Operator, capability: Capability, scope: PreviewScope): boolean {
   if (!can(operator.role, capability)) return false;
-  if (operator.preview && !previewAllows(capability)) return false;
+  if (operator.preview && !previewAllows(capability, scope)) return false;
   return true;
 }
 

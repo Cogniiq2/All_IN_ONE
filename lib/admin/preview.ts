@@ -167,7 +167,20 @@ export function previewCredentialsMatch(email: string, password: string): boolea
  * asks this as well, so adding a capability to `viewer` later could not
  * quietly open a write path in the demo.
  */
-export function previewAllows(capability: Capability): boolean {
+export interface PreviewScope {
+  /**
+   * True only when the CALLER has established that the Atelier data it will
+   * show is the labelled demonstration set (`atelierConfig().preview`: not
+   * production, no Atelier database connected). The demo may then READ the
+   * Atelier screens. Without it, `atelier.view` stays refused, so a preview
+   * Worker that one day gets real Atelier credentials cannot show real ticket
+   * buyers to the shared demo login.
+   */
+  atelierDemoData?: boolean;
+}
+
+export function previewAllows(capability: Capability, scope: PreviewScope = {}): boolean {
+  if (capability === 'atelier.view') return scope.atelierDemoData === true;
   // The READ capabilities, and nothing that writes. `finance.view` is a
   // read like `view`; every finance write (`finance.edit`, `.review`,
   // `.tax_review`, `.export`, `.configure`) is refused here regardless of role.

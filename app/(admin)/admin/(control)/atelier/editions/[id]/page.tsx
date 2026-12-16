@@ -20,7 +20,7 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('de-DE'
 const ORDER_TONE: Record<string, string> = { paid: 'positive', pending: 'progress', requires_review: 'critical', refund_pending: 'caution', refunded: 'muted', partially_refunded: 'caution', expired: 'muted', cancelled: 'muted' };
 
 export default async function EditionPage({ params }: { params: { id: string } }) {
-  const operator = await requireOperator('atelier.view', `/admin/atelier/editions/${params.id}`);
+  const operator = await requireOperator('atelier.view', `/admin/atelier/editions/${params.id}`, { atelierDemoData: atelierConfig().preview });
   if (!UUID.test(params.id)) notFound();
   const config = atelierConfig();
   if (!config.database.configured && !config.preview) notFound();

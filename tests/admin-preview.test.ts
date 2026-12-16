@@ -288,6 +288,17 @@ describe('5 — every write is refused in the demo', () => {
     expect(can(PREVIEW_ROLE, 'manage_operators')).toBe(false);
   });
 
+  it('lets the demo read the Atelier only over the labelled demonstration data', () => {
+    // atelier.view is a read, but the Atelier holds real ticket buyers once its
+    // database is connected; the caller must establish demo data explicitly.
+    expect(previewAllows('atelier.view')).toBe(false);
+    expect(previewAllows('atelier.view', { atelierDemoData: false })).toBe(false);
+    expect(previewAllows('atelier.view', { atelierDemoData: true })).toBe(true);
+    for (const capability of ['atelier.edit', 'atelier.publish', 'atelier.checkin', 'atelier.refund', 'atelier.export'] as const) {
+      expect(previewAllows(capability, { atelierDemoData: true })).toBe(false);
+    }
+  });
+
   it('would still refuse a write if the viewer role were widened later', () => {
     // The second lock does not consult the role table at all, so a future
     // grant to `viewer` cannot open a write path in the demo.

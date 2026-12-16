@@ -29,13 +29,16 @@
   "vars": {
     "APP_ENV": "preview",
     "BEDS24_MODE": "mock",
-    "DIRECT_BOOKING_ENABLED": "false"
+    "DIRECT_BOOKING_ENABLED": "false",
+    "ATELIER_PREVIEW": "true"
   },
   "env": {
     "preview": {
       "name": "bolagio-preview",
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
-      "vars": { "APP_ENV": "preview", "BEDS24_MODE": "mock", "DIRECT_BOOKING_ENABLED": "false" }
+      // ATELIER_PREVIEW: the Atelier shows labelled demonstration data (no Atelier database on this
+      // Worker; lib/atelier/config.ts refuses it in production or next to a real database).
+      "vars": { "APP_ENV": "preview", "BEDS24_MODE": "mock", "DIRECT_BOOKING_ENABLED": "false", "ATELIER_PREVIEW": "true" }
     },
     "staging": {
       "name": "bolagio-staging",

@@ -16,7 +16,7 @@ const STATUS_TONE: Record<string, string> = { draft: 'neutral', published: 'posi
 const when = (iso: string) => new Date(iso).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export default async function AtelierPage({ searchParams }: { searchParams: { q?: string } }) {
-  const operator = await requireOperator('atelier.view', '/admin/atelier');
+  const operator = await requireOperator('atelier.view', '/admin/atelier', { atelierDemoData: atelierConfig().preview });
   const config = atelierConfig();
   const mayEdit = can(operator.role, 'atelier.edit') && !operator.preview;
   // Staging preview: the same screens over labelled demonstration rows (lib/atelier/preview.ts).

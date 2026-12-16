@@ -1,3 +1,4 @@
+import { atelierConfig } from '@/lib/atelier/config';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireOperator } from '@/lib/admin/auth';
@@ -37,7 +38,7 @@ function href(filter: OrderFilter, change: Partial<OrderFilter>): string {
  * one money action — a refund request — lives on the order and stays gated.
  */
 export default async function AtelierOrdersPage({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
-  await requireOperator('atelier.view', '/admin/atelier/orders');
+  await requireOperator('atelier.view', '/admin/atelier/orders', { atelierDemoData: atelierConfig().preview });
   const filter = parseOrderFilter(searchParams);
   const orders = await loadAtelierOrders();
 
