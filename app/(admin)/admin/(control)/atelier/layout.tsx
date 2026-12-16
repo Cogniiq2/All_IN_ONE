@@ -29,7 +29,12 @@ export default async function AtelierLayout({ children }: { children: React.Reac
   return (
     <>
       <AtelierTabs />
-      {!config.database.configured ? (
+      {config.preview ? (
+        <Notice tone="caution" title="Staging preview — demonstration data, nothing here is real">
+          ATELIER_PREVIEW is on and no Atelier database is connected. Evenings, orders and guests below are labelled examples (lib/atelier/preview.ts).
+          Every command is refused, nothing is stored, no email or payment can start. Production refuses this mode.
+        </Notice>
+      ) : !config.database.configured ? (
         <Notice tone="caution" title="The Atelier database is not connected on this deployment">
           Set ATELIER_SUPABASE_URL and ATELIER_SUPABASE_SERVICE_ROLE_KEY for the Atelier’s own Supabase project (docs/atelier/operations.md). It must not be
           the accommodation project — the deployment refuses that.

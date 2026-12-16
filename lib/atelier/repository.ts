@@ -1,5 +1,7 @@
 import 'server-only';
+import { atelierConfig } from './config';
 import { atelierDb, isAtelierDbConfigured } from './db';
+import { PREVIEW_FORMATS, previewEditions } from './preview';
 import {
   AtelierError,
   fromDatabaseError,
@@ -60,6 +62,8 @@ function toPublicEdition(r: Row, people: PersonView[], placeholdersAllowed: bool
 
 /** Published upcoming editions. Empty — never invented — when no database exists. */
 export async function listPublicEditions(placeholdersAllowed: boolean): Promise<PublicEdition[]> {
+  // Staging preview: labelled demonstration editions (never with a database, never in production).
+  if (atelierConfig().preview) return previewEditions();
   if (!isAtelierDbConfigured()) return [];
   const db = atelierDb();
   const { data, error } = await db.rpc('public_editions', { p_limit: 50 });
@@ -92,6 +96,7 @@ export async function getPublicEdition(slug: string, placeholdersAllowed: boolea
 }
 
 export async function listFormats(): Promise<FormatView[]> {
+  if (atelierConfig().preview) return PREVIEW_FORMATS;
   if (!isAtelierDbConfigured()) return [];
   const { data, error } = await atelierDb().from('formats').select('*').eq('active', true).order('sort');
   if (error) raise(error);

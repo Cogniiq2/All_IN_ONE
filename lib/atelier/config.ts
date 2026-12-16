@@ -27,6 +27,14 @@
  *   ATELIER_CRON_SECRET              bearer for /api/atelier/cron/*
  *   ATELIER_PLACEHOLDER_MEDIA        "true" shows labelled placeholders
  *                                    (refused in production)
+ *   ATELIER_PREVIEW                  "true" renders labelled DEMONSTRATION data
+ *                                    (lib/atelier/preview.ts) so the Atelier can
+ *                                    be reviewed before its database exists.
+ *                                    Honoured only outside production AND only
+ *                                    while no Atelier database is configured —
+ *                                    so preview data can never sit next to real
+ *                                    data, and every write still fails (there is
+ *                                    no database to write to). Never sells.
  *
  * Contradictions REFUSE sales (never warn-and-continue), as in
  * lib/config/environment.ts.
@@ -64,6 +72,12 @@ export interface AtelierConfig {
   cronSecret?: string;
   refundsEnabled: boolean;
   placeholderMedia: boolean;
+  /**
+   * Staging review mode: labelled demonstration editions, no database, no
+   * sales, no email, no refunds. Never true in production; never true when
+   * the Atelier database is configured.
+   */
+  preview: boolean;
   salesRequested: boolean;
   /** Each names variables, never values. Non-empty ⇒ no sales. */
   refusals: string[];
@@ -165,6 +179,22 @@ export function atelierConfig(source: AtelierEnvSource = process.env): AtelierCo
   }
 
   const databaseConfigured = Boolean(dbUrl && dbKey);
+
+  // ── Preview: demonstration data, reachable only where nothing is real ───
+  const previewRequested = read(source, 'ATELIER_PREVIEW') === 'true';
+  let preview = false;
+  if (previewRequested) {
+    if (environment === 'production') refusals.push('ATELIER_PREVIEW=true in production');
+    else if (databaseConfigured) refusals.push('ATELIER_PREVIEW=true while the Atelier database is configured');
+    else preview = true;
+  }
+  if (preview) {
+    // Nothing leaves a preview: no mail, no refunds, no sale.
+    transport = 'disabled';
+    allowedRecipients = null;
+    if (salesRequested) refusals.push('ATELIER_SALES_ENABLED=true with ATELIER_PREVIEW=true');
+  }
+
   if (salesRequested) {
     if (!databaseConfigured) refusals.push('ATELIER_SALES_ENABLED=true without ATELIER_SUPABASE_URL / _SERVICE_ROLE_KEY');
     if (stripeProblem) refusals.push(stripeProblem);
@@ -184,8 +214,9 @@ export function atelierConfig(source: AtelierEnvSource = process.env): AtelierCo
       allowedRecipients,
     },
     cronSecret: read(source, 'ATELIER_CRON_SECRET'),
-    refundsEnabled: read(source, 'ATELIER_REFUNDS_ENABLED') === 'true',
-    placeholderMedia: placeholderMedia && environment !== 'production',
+    refundsEnabled: !preview && read(source, 'ATELIER_REFUNDS_ENABLED') === 'true',
+    placeholderMedia: (placeholderMedia || preview) && environment !== 'production',
+    preview,
     salesRequested,
     refusals,
     salesPermitted: salesRequested && refusals.length === 0,

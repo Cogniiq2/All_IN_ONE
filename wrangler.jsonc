@@ -45,7 +45,17 @@
         "OPERATOR_PAID_CANCELLATION_ENABLED": "true",
         // PayPal return/cancel URLs point back here, not at the production domain.
         "PUBLIC_ORIGIN": "https://bolagio-staging.popovic-lazar0603.workers.dev",
-        "SUPABASE_URL": "https://lqgtmoulqzmrhglabrms.supabase.co"
+        "SUPABASE_URL": "https://lqgtmoulqzmrhglabrms.supabase.co",
+        // BoLaGio Atelier — staging PREVIEW (owner decision, 16 Dec 2026): labelled
+        // demonstration editions so the design can be reviewed before the Atelier's
+        // own Supabase project exists. No ATELIER_SUPABASE_* is set, so there is no
+        // database to write to; the preview turns itself off the moment one is set,
+        // and production refuses it (lib/atelier/config.ts). Sales, refunds and
+        // email stay off. Never point the Atelier at SUPABASE_URL above.
+        "ATELIER_PREVIEW": "true",
+        "ATELIER_SALES_ENABLED": "false",
+        "ATELIER_REFUNDS_ENABLED": "false",
+        "ATELIER_EMAIL_TRANSPORT": "disabled"
       }
     },
     "production": {

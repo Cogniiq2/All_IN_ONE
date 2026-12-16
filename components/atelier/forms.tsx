@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import { atelierCopy as C } from '@/lib/atelier/content';
 import { formatEuro } from '@/lib/atelier/money';
 import type { PublicEdition } from '@/lib/atelier/types';
@@ -51,6 +52,16 @@ function Notice({ status }: { status: Status }) {
   );
 }
 
+/** Staging preview: the form is shown, its submit is switched off, nothing leaves the page. */
+function PreviewNote({ invert = false }: { invert?: boolean }) {
+  const { t } = useAtelierLocale();
+  return (
+    <p role="note" data-form-preview="true" className="text-[13px]" style={{ color: invert ? 'hsl(var(--on-dark-gold))' : 'hsl(var(--champagne-dark))' }}>
+      {t(C.preview.formNote)}
+    </p>
+  );
+}
+
 async function post(url: string, body: unknown): Promise<{ ok: boolean; status: number; data: any }> {
   const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   return { ok: res.ok, status: res.status, data: await res.json().catch(() => ({})) };
@@ -58,12 +69,12 @@ async function post(url: string, body: unknown): Promise<{ ok: boolean; status: 
 
 /* ── Waitlist ──────────────────────────────────────────────────────────── */
 
-export function WaitlistForm({ edition, enabled, invert = false }: { edition?: string; enabled: boolean; invert?: boolean }) {
+export function WaitlistForm({ edition, enabled, invert = false, preview = false }: { edition?: string; enabled: boolean; invert?: boolean; preview?: boolean }) {
   const { l, t } = useAtelierLocale();
   const id = useId();
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
 
-  if (!enabled) {
+  if (!enabled && !preview) {
     return <p className="text-[15px]" style={{ color: invert ? 'hsl(var(--on-dark-muted))' : undefined }}>{t(C.waitlist.unavailable)}</p>;
   }
   if (status.kind === 'done') {
@@ -72,6 +83,7 @@ export function WaitlistForm({ edition, enabled, invert = false }: { edition?: s
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (preview) return;
     const f = new FormData(e.currentTarget);
     setStatus({ kind: 'sending' });
     const r = await post('/api/atelier/waitlist', {
@@ -104,10 +116,10 @@ export function WaitlistForm({ edition, enabled, invert = false }: { edition?: s
         </span>
       </label>
       <div className="flex flex-wrap items-center gap-4 sm:col-span-2">
-        <button type="submit" disabled={status.kind === 'sending'} className={invert ? 'cta-primary-invert' : 'cta-primary'}>
+        <button type="submit" disabled={preview || status.kind === 'sending'} className={invert ? 'cta-primary-invert' : 'cta-primary'}>
           {t(C.waitlist.submit)}
         </button>
-        <Notice status={status} />
+        {preview ? <PreviewNote invert={invert} /> : <Notice status={status} />}
       </div>
     </form>
   );
@@ -115,18 +127,19 @@ export function WaitlistForm({ edition, enabled, invert = false }: { edition?: s
 
 /* ── Private enquiry ───────────────────────────────────────────────────── */
 
-export function EnquiryForm({ enabled, prices }: { enabled: boolean; prices: Record<string, number> | null }) {
+export function EnquiryForm({ enabled, prices, preview = false }: { enabled: boolean; prices: Record<string, number> | null; preview?: boolean }) {
   const { l, t } = useAtelierLocale();
   const id = useId();
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
 
-  if (!enabled) return <p className="text-[15px] text-muted-foreground">{t(C.waitlist.unavailable)}</p>;
+  if (!enabled && !preview) return <p className="text-[15px] text-muted-foreground">{t(C.waitlist.unavailable)}</p>;
   if (status.kind === 'done') {
     return <p role="status" className="display-3">{l === 'de' ? 'Danke. Wir melden uns persönlich mit einem Vorschlag.' : 'Thank you. We will reply personally with a proposal.'}</p>;
   }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (preview) return;
     const f = new FormData(e.currentTarget);
     setStatus({ kind: 'sending' });
     const r = await post('/api/atelier/enquiry', {
@@ -192,8 +205,8 @@ export function EnquiryForm({ enabled, prices }: { enabled: boolean; prices: Rec
         </span>
       </label>
       <div className="flex flex-wrap items-center gap-4 sm:col-span-2">
-        <button type="submit" disabled={status.kind === 'sending'} className="cta-primary">{l === 'de' ? 'Anfrage senden' : 'Send enquiry'}</button>
-        <Notice status={status} />
+        <button type="submit" disabled={preview || status.kind === 'sending'} className="cta-primary">{l === 'de' ? 'Anfrage senden' : 'Send enquiry'}</button>
+        {preview ? <PreviewNote /> : <Notice status={status} />}
       </div>
     </form>
   );
@@ -201,17 +214,23 @@ export function EnquiryForm({ enabled, prices }: { enabled: boolean; prices: Rec
 
 /* ── Checkout ──────────────────────────────────────────────────────────── */
 
-export function CheckoutForm({ edition, salesOpen, termsHref }: { edition: PublicEdition; salesOpen: boolean; termsHref: string }) {
+export function CheckoutForm({ edition, salesOpen, termsHref, preview = false }: { edition: PublicEdition; salesOpen: boolean; termsHref: string; preview?: boolean }) {
   const { l, t } = useAtelierLocale();
+  const router = useRouter();
   const id = useId();
   const max = Math.max(1, Math.min(edition.maxPerOrder, edition.remaining));
   const [quantity, setQuantity] = useState(1);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
 
-  if (!salesOpen) return <p className="text-[15px] text-muted-foreground" data-sales="closed">{t(C.checkout.salesClosed)}</p>;
+  if (!salesOpen && !preview) return <p className="text-[15px] text-muted-foreground" data-sales="closed">{t(C.checkout.salesClosed)}</p>;
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (preview) {
+      // Walkthrough only: no request, no order, no payment. Nothing typed is carried along.
+      router.push(`/atelier/checkout/success?preview=paid&edition=${encodeURIComponent(edition.slug)}&quantity=${quantity}`);
+      return;
+    }
     const f = new FormData(e.currentTarget);
     setStatus({ kind: 'sending' });
     const r = await post('/api/atelier/checkout', {
@@ -243,8 +262,9 @@ export function CheckoutForm({ edition, salesOpen, termsHref }: { edition: Publi
   }
 
   return (
-    <form onSubmit={submit} className="relative grid gap-5" data-sales="open">
+    <form onSubmit={submit} className="relative grid gap-5" data-sales={preview ? 'preview' : 'open'}>
       <Honeypot />
+      {preview && <PreviewNoteBlock text={t(C.preview.checkoutNote)} />}
       <Field label={t(C.checkout.quantity)} htmlFor={`${id}-q`}>
         <select id={`${id}-q`} value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} className={field} style={fieldStyle}>
           {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
@@ -273,9 +293,13 @@ export function CheckoutForm({ edition, salesOpen, termsHref }: { edition: Publi
         <input type="checkbox" name="terms" required className="mt-1 h-4 w-4 shrink-0" />
         <span>
           {t(C.checkout.terms.before)}
-          <a href={termsHref} target="_blank" rel="noopener" className="underline underline-offset-2">
-            {t(C.checkout.terms.link)}
-          </a>
+          {termsHref ? (
+            <a href={termsHref} target="_blank" rel="noopener" className="underline underline-offset-2">
+              {t(C.checkout.terms.link)}
+            </a>
+          ) : (
+            <>{t(C.checkout.terms.link)}{t(C.preview.termsPending)}</>
+          )}
           {t(C.checkout.terms.after)}
         </span>
       </label>
@@ -285,11 +309,19 @@ export function CheckoutForm({ edition, salesOpen, termsHref }: { edition: Publi
         <span>{t(C.checkout.marketing)}</span>
       </label>
       <button type="submit" disabled={status.kind === 'sending'} className="cta-primary w-full justify-center">
-        {t(C.checkout.pay)}
+        {preview ? t(C.preview.pay) : t(C.checkout.pay)}
       </button>
-      <p className="text-[13px] text-muted-foreground">{t(C.checkout.payNote)}</p>
+      {!preview && <p className="text-[13px] text-muted-foreground">{t(C.checkout.payNote)}</p>}
       <Notice status={status} />
     </form>
+  );
+}
+
+function PreviewNoteBlock({ text }: { text: string }) {
+  return (
+    <p role="note" data-form-preview="true" className="border-l-2 py-1 pl-4 text-[14px] leading-relaxed" style={{ borderColor: 'hsl(var(--champagne-dark))', color: 'hsl(var(--foreground))' }}>
+      {text}
+    </p>
   );
 }
 

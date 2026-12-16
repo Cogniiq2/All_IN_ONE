@@ -17,7 +17,8 @@ export const dynamic = 'force-dynamic';
 export default async function DoorPage() {
   const operator = await requireOperator('atelier.view', '/admin/atelier/check-in');
   const mayCheckIn = can(operator.role, 'atelier.checkin') && !operator.preview;
-  const editions = atelierConfig().database.configured ? await editionsForDoor().catch(() => []) : [];
+  const config = atelierConfig();
+  const editions = config.database.configured || config.preview ? await editionsForDoor().catch(() => []) : [];
   return (
     <>
       <PageHeader eyebrow="BoLaGio Atelier" title="Door" description="Scan the QR code on the guest’s ticket, or type the code printed under it." />

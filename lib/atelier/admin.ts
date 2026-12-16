@@ -1,5 +1,15 @@
 import 'server-only';
+import { atelierConfig } from './config';
 import { atelierDb } from './db';
+import type { AdminEdition, AdminMedia, AdminOrder, AdminPerson, AuditRow, EditionFigures } from './admin-types';
+import {
+  previewAdminEdition,
+  previewAdminEditions,
+  previewDoorEditions,
+  previewEnquiries,
+  previewFormatsAdmin,
+  previewSearchOrders,
+} from './preview';
 
 /**
  * Reads for the Atelier screens in BoLaGio Control. Service role, the
@@ -8,43 +18,15 @@ import { atelierDb } from './db';
  */
 type Row = Record<string, any>;
 
-export interface AdminEdition {
-  id: string;
-  slug: string;
-  formatCode: string;
-  titleDe: string;
-  titleEn: string;
-  themeDe: string | null;
-  themeEn: string | null;
-  descriptionDe: string;
-  descriptionEn: string;
-  doorsAt: string;
-  startsAt: string;
-  endsAt: string;
-  capacity: number;
-  priceCents: number;
-  vatRateBp: number | null;
-  maxPerOrder: number;
-  minimumAge: number | null;
-  status: 'draft' | 'published' | 'cancelled' | 'archived';
-  salesOpenAt: string | null;
-  salesCloseAt: string | null;
-  heroMediaId: string | null;
-  publishedAt: string | null;
-  updatedAt: string;
-}
+export type { AdminEdition, AdminMedia, AdminOrder, AdminPerson, AuditRow, EditionFigures } from './admin-types';
 
-export interface EditionFigures {
-  seatsSold: number;
-  seatsHeld: number;
-  checkedIn: number;
-  ordersPaid: number;
-  grossCents: number;
-  refundedCents: number;
-  netCents: number;
-  vatContainedCents: number;
-  requiresReview: number;
-  refundsInFlight: number;
+/** Staging preview (lib/atelier/preview.ts): demonstration rows, and no database at all. */
+const preview = () => atelierConfig().preview;
+
+/** Pages read when the database is connected OR the staging preview is on. */
+export function atelierAdminReadable(): boolean {
+  const c = atelierConfig();
+  return c.database.configured || c.preview;
 }
 
 export const EMPTY_FIGURES: EditionFigures = {
@@ -76,6 +58,7 @@ function check<T>(res: { data: T | null; error: { message: string } | null }, wh
 }
 
 export async function listAdminEditions(): Promise<Array<AdminEdition & { figures: EditionFigures }>> {
+  if (preview()) return previewAdminEditions();
   const db = atelierDb();
   const [eds, figs] = await Promise.all([
     db.from('editions').select('*').order('starts_at', { ascending: false }).limit(200),
@@ -85,17 +68,8 @@ export async function listAdminEditions(): Promise<Array<AdminEdition & { figure
   return check<Row[]>(eds, 'editions').map((r) => ({ ...edition(r), figures: figures(byId.get(r.id)) }));
 }
 
-export interface AdminPerson { id: string; role: 'artist' | 'dj' | 'host'; name: string; noteDe: string | null; noteEn: string | null; link: string | null; confirmed: boolean; sort: number }
-export interface AdminOrder {
-  id: string; orderNumber: string; status: string; quantity: number; totalCents: number; amountReceivedCents: number | null; refundedCents: number;
-  firstName: string; lastName: string; email: string; locale: string; marketingConsent: boolean; paidAt: string | null; createdAt: string;
-  holdExpiresAt: string; reviewReason: string | null; livemode: boolean; tickets: { total: number; checkedIn: number; void: number };
-  refunds: Array<{ id: string; status: string; amountCents: number; stripeRefundId: string | null; requestedBy: string | null; createdAt: string }>;
-}
-export interface AdminMedia { id: string; url: string; altDe: string; altEn: string; credit: string | null; isPlaceholder: boolean; consentConfirmed: boolean }
-export interface AuditRow { at: string; actor: string; action: string; detail: Record<string, unknown> }
-
 export async function getAdminEdition(id: string) {
+  if (preview()) return previewAdminEdition(id);
   const db = atelierDb();
   const [e, figs, people, orders, waitlist, media] = await Promise.all([
     db.from('editions').select('*').eq('id', id).maybeSingle(),
@@ -136,6 +110,7 @@ export async function getAdminEdition(id: string) {
 }
 
 export async function listFormatsAdmin(): Promise<Array<{ code: string; nameDe: string; active: boolean; durationMinutes: number; defaultPriceCents: number; defaultCapacity: number }>> {
+  if (preview()) return previewFormatsAdmin();
   const r = await atelierDb().from('formats').select('code,name_de,active,duration_minutes,default_price_cents,default_capacity').order('sort');
   return check<Row[]>(r, 'formats').map((f) => ({ code: f.code, nameDe: f.name_de, active: f.active, durationMinutes: f.duration_minutes, defaultPriceCents: f.default_price_cents, defaultCapacity: f.default_capacity }));
 }
@@ -144,6 +119,7 @@ export async function listFormatsAdmin(): Promise<Array<{ code: string; nameDe: 
 export async function searchOrders(q: string): Promise<Array<{ id: string; orderNumber: string; status: string; name: string; email: string; quantity: number; editionId: string; editionTitle: string; startsAt: string }>> {
   const term = q.trim().slice(0, 80);
   if (term.length < 3) return [];
+  if (preview()) return previewSearchOrders(term);
   // PostgREST filter syntax is reserved: strip what could break out of the value.
   const safe = term.replace(/[,()*%\\]/g, ' ').trim();
   if (!safe) return [];
@@ -160,6 +136,7 @@ export async function searchOrders(q: string): Promise<Array<{ id: string; order
 }
 
 export async function listEnquiries() {
+  if (preview()) return previewEnquiries();
   const r = await atelierDb().from('private_enquiries').select('*').order('created_at', { ascending: false }).limit(200);
   return check<Row[]>(r, 'enquiries').map((q) => ({
     id: q.id as string, kind: q.kind as string, groupSize: q.group_size as number, preferredDate: q.preferred_date as string | null, name: q.name as string,
@@ -169,11 +146,13 @@ export async function listEnquiries() {
 }
 
 export async function listGeneralWaitlist() {
+  if (preview()) return [];
   const r = await atelierDb().from('waitlist').select('*').is('edition_id', null).order('created_at', { ascending: false }).limit(300);
   return check<Row[]>(r, 'waitlist').map((w) => ({ id: w.id as string, name: w.name as string, email: w.email as string, quantity: w.quantity as number, createdAt: w.created_at as string }));
 }
 
 export async function outboxBacklog(): Promise<{ pending: number; failed: number }> {
+  if (preview()) return { pending: 0, failed: 0 };
   const db = atelierDb();
   const [p, f] = await Promise.all([
     db.from('email_outbox').select('id', { count: 'exact', head: true }).in('status', ['pending', 'sending']),
@@ -184,6 +163,7 @@ export async function outboxBacklog(): Promise<{ pending: number; failed: number
 
 /** Editions the door can check in for: today ±1 day, not cancelled. */
 export async function editionsForDoor(): Promise<Array<{ id: string; title: string; startsAt: string }>> {
+  if (preview()) return previewDoorEditions();
   const from = new Date(Date.now() - 36 * 3600_000).toISOString();
   const to = new Date(Date.now() + 36 * 3600_000).toISOString();
   const r = await atelierDb().from('editions').select('id,title_de,starts_at').eq('status', 'published').gte('starts_at', from).lte('starts_at', to).order('starts_at');

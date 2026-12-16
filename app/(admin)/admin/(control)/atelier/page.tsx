@@ -18,7 +18,8 @@ export default async function AtelierPage({ searchParams }: { searchParams: { q?
   const operator = await requireOperator('atelier.view', '/admin/atelier');
   const config = atelierConfig();
   const mayEdit = can(operator.role, 'atelier.edit') && !operator.preview;
-  if (!config.database.configured) {
+  // Staging preview: the same screens over labelled demonstration rows (lib/atelier/preview.ts).
+  if (!config.database.configured && !config.preview) {
     return <PageHeader eyebrow="BoLaGio Atelier" title="Evenings" description="Drink & Paint in collaboration with Galerie 26." />;
   }
 

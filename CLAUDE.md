@@ -99,6 +99,9 @@ Internal (authenticated, noindex, not in the sitemap): `/admin` · `/admin/calen
 Atelier (noindex, outside the sitemap and unlinked until `ATELIER_SITE.announced`): `/atelier` ·
 `/atelier/events` · `/atelier/events/[slug]` · `/atelier/checkout/[slug]` (+ `success`, `cancelled`) ·
 `/atelier/private-events` · `/atelier/faq` · `/atelier/gutscheine` (vouchers: disabled by design).
+Staging runs the Atelier **preview** (`ATELIER_PREVIEW`, `lib/atelier/preview.ts`): labelled demonstration data, no
+database, every write refused, homepage Chapter III via `/staging-preview-home`; refused in production
+(docs/atelier/staging-rollout.md §S0).
 
 ### Commands
 

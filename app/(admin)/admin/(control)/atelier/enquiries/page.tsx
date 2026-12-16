@@ -15,7 +15,8 @@ const when = (iso: string) => new Date(iso).toLocaleString('de-DE', { timeZone: 
 export default async function EnquiriesPage() {
   const operator = await requireOperator('atelier.view', '/admin/atelier/enquiries');
   const mayEdit = can(operator.role, 'atelier.edit') && !operator.preview;
-  const configured = atelierConfig().database.configured;
+  const config = atelierConfig();
+  const configured = config.database.configured || config.preview;
   const [enquiries, waitlist] = configured ? await Promise.all([listEnquiries(), listGeneralWaitlist()]).catch(() => [[], []] as const) : [[], []];
   return (
     <>

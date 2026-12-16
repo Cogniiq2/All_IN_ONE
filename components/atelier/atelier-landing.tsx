@@ -10,7 +10,7 @@ import { deriveAvailability } from '@/lib/atelier/availability';
 import { formatEuro } from '@/lib/atelier/money';
 import type { AtelierPublicData } from '@/lib/atelier/public';
 import { venueLine } from '@/lib/atelier/venue';
-import { EditionRow, FaqList, PlaceholderMedia, SeatState, fmtDay, fmtTime, useAtelierLocale } from './atelier-ui';
+import { EditionRow, FaqList, PlaceholderMedia, PreviewBadge, SeatState, fmtDay, fmtTime, useAtelierLocale } from './atelier-ui';
 import { WaitlistForm } from './forms';
 
 /**
@@ -56,7 +56,10 @@ export function AtelierLanding({ data }: { data: AtelierPublicData }) {
 
           <Reveal>
             <div className="border p-7 sm:p-8" style={{ borderColor: 'hsl(var(--on-dark-muted) / 0.28)', borderRadius: 'var(--radius-lg)' }}>
-              <p className="eyebrow-on-dark">{t(C.hero.nextLabel)}</p>
+              <div className="flex items-baseline justify-between gap-4">
+                <p className="eyebrow-on-dark">{t(C.hero.nextLabel)}</p>
+                {data.preview && <PreviewBadge invert />}
+              </div>
               {next ? (
                 <div className="mt-5" data-next-edition={next.slug}>
                   <p className="display-3 capitalize" style={{ color: 'hsl(var(--on-dark))' }}>{fmtDay(next.startsAt, l)}</p>
@@ -77,7 +80,7 @@ export function AtelierLanding({ data }: { data: AtelierPublicData }) {
                 <div className="mt-5">
                   <p className="display-3" style={{ color: 'hsl(var(--on-dark))' }}>{t(C.hero.noneYet)}</p>
                   <p className="mt-3 mb-6 text-[15px]" style={{ color: 'hsl(var(--on-dark-muted))' }}>{t(C.hero.noneYetSub)}</p>
-                  <WaitlistForm enabled={data.connected} invert />
+                  <WaitlistForm enabled={data.connected} preview={data.preview} invert />
                 </div>
               )}
             </div>

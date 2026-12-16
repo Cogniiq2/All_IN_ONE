@@ -14,6 +14,7 @@ Claude does none of it without explicit approval (Phase F).
 | Ticketing: Checkout Session, webhook, issuance, QR email, door, refunds, waitlist, private enquiries | Built and tested against simulators | **No Stripe object, endpoint or key exists for the Atelier** |
 | Admin: `/admin/atelier` in BoLaGio Control | Built: editions, people, images, door, refunds, CSV, enquiries, outbox | Ships with the next Control deployment; shows "database not connected" until provisioned |
 | Email (Resend) | Built: outbox, confirmation with CID QR codes, reminders, cancellation, schedule change, refund | **No sender domain or key**; transport `disabled` by default |
+| Staging preview (`ATELIER_PREVIEW`) | Built: demonstration data, banner, checkout walkthrough, Control over demo rows; every write refused; refused in production and next to a real database ([staging-rollout.md §S0](staging-rollout.md)) | **On `bolagio-staging`** (no database, no Stripe, no email) |
 | Gift vouchers | **Disabled by design.** The page says they are not available; no purchase path exists | — |
 | Sales gate | Closed unless `ATELIER_SALES_ENABLED=true` **and** the configuration is consistent **and** the ticket conditions are published (`sales.terms_version` + `sales.terms_url`) | Closed everywhere |
 

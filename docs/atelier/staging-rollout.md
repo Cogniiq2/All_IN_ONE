@@ -17,6 +17,36 @@ who does it and needs its own approval before it starts. Companion to [operation
 The shared "ALL IN ONE" project (`lqgtmoulqzmrhglabrms`) is not touched by any step. Migration #16 is not part
 of this rollout.
 
+## S0 — staging preview (in place now, no database, no cost)
+
+Owner decision, 16 Dec 2026: no paid Supabase plan yet; review the complete Atelier first. Staging therefore runs
+the **preview mode** (`ATELIER_PREVIEW=true` in `wrangler.jsonc` → `env.staging.vars`):
+
+- Labelled demonstration evenings, formats and Control rows from `lib/atelier/preview.ts`: titles say
+  "Vorschau", descriptions say the evening does not take place, no person is named, no "few left" or sold out,
+  prices are the seeded format defaults, no VAT rate, guests are `Demo …@example.invalid`, dates move with today.
+- A banner on every Atelier page; badges on the next-evening card and the booking box.
+- The homepage shows Chapter III: `middleware.ts` rewrites `/` to `/staging-preview-home` (runtime-rendered,
+  `noindex`). Production keeps the static `/`, and `/staging-preview-home` is a 404 there.
+- Checkout is a walkthrough: the form renders, the button goes to `/atelier/checkout/success?preview=paid`
+  without any request. Waitlist and enquiry forms render with sending switched off. The confirmation page shows
+  all four states (`?preview=paid|pending|review|unknown`).
+- Nothing can be written: there is no Atelier database. `/api/atelier/waitlist` and `/enquiry` answer 503,
+  `/checkout` answers 403/503, every Control command is refused, the CSV export is 404, email and refunds are
+  forced off.
+- **Fail-closed rules** (`lib/atelier/config.ts`, `tests/atelier/preview.test.ts`): the preview is refused in
+  production (and under any unknown `APP_ENV`, which counts as production), refused when `ATELIER_SUPABASE_*` is
+  set, and refuses `ATELIER_SALES_ENABLED=true`. Production without Atelier database credentials shows the honest
+  empty state and sells nothing.
+
+Check it: `ATELIER_EXPECT_PREVIEW=1 ./scripts/atelier-staging-check.sh https://bolagio-staging.popovic-lazar0603.workers.dev`.
+
+**Leaving the preview (when the Atelier project exists):** apply S2, set `ATELIER_SUPABASE_URL` (var) and
+`ATELIER_SUPABASE_SERVICE_ROLE_KEY` (secret). The preview switches itself off the moment both are set; then remove
+`ATELIER_PREVIEW` from `wrangler.jsonc` in the same commit, redeploy, and run the check without
+`ATELIER_EXPECT_PREVIEW`. No frontend change is needed: the pages read the same `PublicEdition` shapes from the
+database.
+
 ## S1 — the project
 
 Facts (Supabase billing docs, 16 Dec 2026):

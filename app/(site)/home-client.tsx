@@ -41,8 +41,10 @@ import { ClosingSection } from '@/components/home/closing-section';
  * AtelierSection (Chapter III) follows the family: the same people, a second
  * thing they make in the town. It renders nothing until the owners announce
  * the Atelier (ATELIER_SITE.announced), so the page is unchanged until then.
+ * The staging preview (ATELIER_PREVIEW) shows it via `atelierVisible`; the
+ * public `/` stays a static page that never reads the runtime switch.
  */
-export function HomePageClient() {
+export function HomePageClient({ atelierVisible }: { atelierVisible?: boolean } = {}) {
   return (
     <>
       <Hero />
@@ -52,7 +54,7 @@ export function HomePageClient() {
       <DirectSection />
       <BayreuthSection />
       <FamilySection />
-      <AtelierSection />
+      <AtelierSection visible={atelierVisible} />
       <RentalSection />
       <ClosingSection />
     </>

@@ -99,3 +99,42 @@ export function FaqList({ items }: { items: { q: Localized; a: Localized }[] }) 
     </div>
   );
 }
+
+/**
+ * Staging preview only (ATELIER_PREVIEW). Sticks to the bottom of the
+ * viewport while Atelier content is on screen, so every screenshot and every
+ * scroll position says the data is a demonstration.
+ */
+export function PreviewBanner() {
+  const { t } = useAtelierLocale();
+  return (
+    <div
+      role="note"
+      data-atelier-preview="true"
+      className="sticky bottom-0 z-40 border-t px-4 py-2.5"
+      style={{ background: 'hsl(var(--ink))', borderColor: 'hsl(var(--on-dark-muted) / 0.25)' }}
+    >
+      <p className="container-luxury flex items-baseline justify-center gap-x-3 text-center text-[12px] leading-snug sm:text-[13px]" style={{ color: 'hsl(var(--on-dark-muted))' }}>
+        <PreviewBadge invert />
+        <span className="sm:hidden">{t(C.preview.bannerShort)}</span>
+        <span className="hidden sm:inline">{t(C.preview.banner)}</span>
+      </p>
+    </div>
+  );
+}
+
+export function PreviewBadge({ invert = false }: { invert?: boolean }) {
+  const { t } = useAtelierLocale();
+  return (
+    <span
+      className="label-sm inline-block border px-2 py-0.5"
+      style={{
+        borderColor: invert ? 'hsl(var(--on-dark-gold) / 0.6)' : 'hsl(var(--champagne-dark) / 0.6)',
+        color: invert ? 'hsl(var(--on-dark-gold))' : 'hsl(var(--champagne-dark))',
+        borderRadius: 'var(--radius-xs)',
+      }}
+    >
+      {t(C.preview.badge)}
+    </span>
+  );
+}

@@ -21,7 +21,7 @@ export default async function EditionPage({ params }: { params: { id: string } }
   const operator = await requireOperator('atelier.view', `/admin/atelier/editions/${params.id}`);
   if (!UUID.test(params.id)) notFound();
   const config = atelierConfig();
-  if (!config.database.configured) notFound();
+  if (!config.database.configured && !config.preview) notFound();
   const [data, formats] = await Promise.all([getAdminEdition(params.id), listFormatsAdmin()]);
   if (!data) notFound();
   const { edition: e, figures: f } = data;

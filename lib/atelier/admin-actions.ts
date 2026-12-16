@@ -44,10 +44,13 @@ const DB_REFUSALS: Record<string, string> = {
   operator_required: 'No operator identity',
 };
 
-async function gate(capability: Capability): Promise<{ ok: true; actor: string } | { ok: false; reason: 'unauthenticated' | 'forbidden' | 'preview' | 'fixture' }> {
+async function gate(capability: Capability): Promise<{ ok: true; actor: string } | { ok: false; reason: 'unauthenticated' | 'forbidden' | 'preview' | 'fixture'; detail?: string }> {
   const g = await operatorFor(capability);
   if (!g.ok) return g;
-  if (!atelierConfig().database.configured) return { ok: false, reason: 'fixture' };
+  const config = atelierConfig();
+  // Staging preview: demonstration rows only and no database — every command is refused.
+  if (config.preview) return { ok: false, reason: 'fixture', detail: 'Staging preview: commands are switched off. Nothing was changed.' };
+  if (!config.database.configured) return { ok: false, reason: 'fixture' };
   return { ok: true, actor: g.operator.email };
 }
 

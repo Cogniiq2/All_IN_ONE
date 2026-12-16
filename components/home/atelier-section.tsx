@@ -8,12 +8,13 @@ import { ATELIER_SITE, atelierCopy as C } from '@/lib/atelier/content';
 /**
  * Chapter III on the homepage — one editorial band, no dates, no prices
  * (those live on /atelier, read from the database). Rendered only once the
- * owners announce the Atelier (ATELIER_SITE.announced).
+ * owners announce the Atelier (ATELIER_SITE.announced) — or on the staging
+ * preview, whose homepage passes `visible` (app/(site)/staging-preview-home).
  */
-export function AtelierSection() {
+export function AtelierSection({ visible = ATELIER_SITE.announced }: { visible?: boolean }) {
   const { locale } = useI18n();
   const l = locale === 'en' ? 'en' : 'de';
-  if (!ATELIER_SITE.announced) return null;
+  if (!visible) return null;
   return (
     <section className="section-pad" style={{ background: 'hsl(var(--ink))' }} aria-labelledby="atelier-chapter">
       <div className="container-luxury grid gap-10 lg:grid-cols-[1fr_1.2fr] lg:items-end">

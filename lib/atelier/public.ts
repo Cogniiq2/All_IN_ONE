@@ -17,6 +17,12 @@ export interface AtelierPublicData {
   placeholders: boolean;
   /** True when the Atelier database answered. False → empty states, never invented data. */
   connected: boolean;
+  /**
+   * Staging preview (lib/atelier/preview.ts): the editions are labelled
+   * demonstration data. Forms render but send nothing; checkout is a
+   * walkthrough that never reaches Stripe. Never true in production.
+   */
+  preview: boolean;
 }
 
 /**
@@ -26,7 +32,12 @@ export interface AtelierPublicData {
  */
 export async function loadAtelierPublic(): Promise<AtelierPublicData> {
   const config = atelierConfig();
-  const base = { salesOpen: false, termsHref: null, placeholders: config.placeholderMedia };
+  const base = { salesOpen: false, termsHref: null, placeholders: config.placeholderMedia, preview: config.preview };
+  if (config.preview) {
+    // Demonstration data only. No database exists, so nothing can be written; sales stay closed.
+    const [editions, formats] = await Promise.all([listPublicEditions(true), listFormats()]);
+    return { ...base, editions, formats, privatePrices: null, connected: false };
+  }
   if (!config.database.configured) return { ...base, editions: [], formats: [], privatePrices: null, connected: false };
   try {
     const [editions, formats, published, prices, terms] = await Promise.all([

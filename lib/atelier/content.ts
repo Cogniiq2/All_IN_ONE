@@ -205,6 +205,38 @@ export const atelierCopy = {
     host: { de: 'Gastgeber', en: 'Host' },
   },
   placeholder: { de: 'Platzhalter — echte Fotografie folgt', en: 'Placeholder — real photography to follow' },
+  /** Staging preview only (ATELIER_PREVIEW, lib/atelier/preview.ts). Never rendered in production. */
+  preview: {
+    badge: { de: 'Vorschau', en: 'Preview' },
+    banner: {
+      de: 'Staging-Vorschau. Termine, Preise und freie Plätze sind Demonstrationsdaten. Nichts wird verkauft, gespeichert oder versendet.',
+      en: 'Staging preview. Dates, prices and seats are demonstration data. Nothing is sold, stored or sent.',
+    },
+    bannerShort: { de: 'Demonstrationsdaten. Nichts wird verkauft oder gespeichert.', en: 'Demonstration data. Nothing is sold or stored.' },
+    formNote: {
+      de: 'Vorschau: Absenden ist deaktiviert. Es werden keine Daten gespeichert oder versendet.',
+      en: 'Preview: sending is switched off. No data is stored or sent.',
+    },
+    checkoutCta: { de: 'Checkout-Vorschau ansehen', en: 'View the checkout preview' },
+    checkoutNote: {
+      de: 'Vorschau des Checkouts. Es wird keine Bestellung angelegt und keine Zahlung gestartet; Ihre Eingaben verlassen diese Seite nicht. Die Schaltfläche zeigt nur die Bestätigungsseite.',
+      en: 'Checkout preview. No order is created and no payment starts; what you type never leaves this page. The button only shows the confirmation page.',
+    },
+    pay: { de: 'Weiter zur Bestätigungs-Vorschau', en: 'On to the confirmation preview' },
+    termsPending: { de: ' (in der Vorschau noch nicht veröffentlicht)', en: ' (not yet published in the preview)' },
+    successNote: {
+      de: 'Vorschau, keine echte Buchung. So sieht die Seite aus, nachdem Stripe die Zahlung bestätigt hat und die Tickets ausgestellt sind.',
+      en: 'Preview, not a real booking. This is how the page looks once Stripe has confirmed the payment and the tickets are issued.',
+    },
+    states: { de: 'Weitere Zustände', en: 'Other states' },
+    stateNames: {
+      paid: { de: 'bezahlt', en: 'paid' },
+      pending: { de: 'Zahlung ausstehend', en: 'payment pending' },
+      review: { de: 'in Prüfung', en: 'in review' },
+      unknown: { de: 'unbekannt', en: 'unknown' },
+    } as Record<string, Localized>,
+    demoEmail: 'd…@example.invalid',
+  },
   faqTitle: { de: 'Häufige Fragen zum Atelier', en: 'Atelier FAQ' },
 } as const;
 

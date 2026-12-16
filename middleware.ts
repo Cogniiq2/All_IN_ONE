@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { appEnvironment } from '@/lib/config/environment';
+import { atelierConfig } from '@/lib/atelier/config';
 import { hardenAdminResponse as harden } from '@/lib/admin/headers';
 import { SESSION_COOKIE, verifySession } from '@/lib/admin/session';
 import {
@@ -32,6 +33,16 @@ export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const canonical = canonicalRedirect(request.headers.get('host'), pathname, search);
   if (canonical) return canonical;
+  // Atelier staging preview: `/` is served with Chapter III from a runtime-rendered
+  // copy. atelierConfig().preview is false in production and whenever the
+  // Atelier database is configured, so this never runs there.
+  if (pathname === '/' && atelierConfig().preview) {
+    const target = request.nextUrl.clone();
+    target.pathname = '/staging-preview-home';
+    const rewritten = NextResponse.rewrite(target);
+    rewritten.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    return rewritten;
+  }
   if (pathname !== '/admin' && !pathname.startsWith('/admin/')) return publicResponse();
   const isLogin = pathname === '/admin/login';
 

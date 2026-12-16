@@ -8,6 +8,8 @@
 # unauthenticated cron, checkout while sales are closed). Creates nothing,
 # charges nothing, emails nobody. Exit 1 on the first broken expectation.
 # Optional: ATELIER_EXPECT_SALES=open when a test window has opened sales.
+#           ATELIER_EXPECT_PREVIEW=1 when the staging PREVIEW is on (ATELIER_PREVIEW):
+#           demonstration evenings, banner, homepage Chapter III, writes refused.
 # ════════════════════════════════════════════════════════════════════════════
 set -uo pipefail
 BASE="${1:?usage: $0 <base-url>}"
@@ -38,7 +40,24 @@ for p in /atelier /atelier/events /atelier/faq /atelier/private-events /atelier/
 done
 expect "unknown evening is 404" 404 "$BASE/atelier/checkout/does-not-exist"
 if curl -s --max-time 30 "$BASE/sitemap.xml" | grep -q '/atelier'; then fail "sitemap lists /atelier before the announcement"; else pass "sitemap has no /atelier"; fi
-if curl -s --max-time 30 "$BASE/" | grep -q 'href="/atelier'; then fail "homepage links to /atelier before the announcement"; else pass "homepage does not link /atelier"; fi
+if [ "${ATELIER_EXPECT_PREVIEW:-0}" = "1" ]; then
+  home="$(curl -s --max-time 30 "$BASE/")"
+  grep -q 'href="/atelier' <<<"$home" && pass "preview homepage shows Chapter III with a link to /atelier" || fail "preview homepage lacks Chapter III"
+  [ "$(curl -s -D - -o /dev/null --max-time 30 "$BASE/" | grep -ci '^x-robots-tag: noindex')" -ge 1 ] && pass "preview homepage is noindex" || fail "preview homepage is NOT noindex"
+  page="$(curl -s --max-time 30 "$BASE/atelier")"
+  grep -q 'data-atelier-preview' <<<"$page" && pass "/atelier carries the preview banner" || fail "/atelier has no preview banner"
+  grep -q 'Vorschau' <<<"$page" && pass "/atelier labels its evenings Vorschau" || fail "/atelier evenings are not labelled"
+  for p in /atelier/events/atelier-session-vorschau /atelier/events/atelier-after-dark-vorschau /atelier/checkout/atelier-session-vorschau "/atelier/checkout/success?preview=paid&edition=atelier-session-vorschau&quantity=2"; do
+    expect "GET $p" 200 "$BASE$p"
+  done
+  expect "preview waitlist write refused" 503 -X POST -H 'content-type: application/json' -d '{"name":"Smoke","email":"smoke@example.com","quantity":1,"locale":"de","consent":true}' "$BASE/api/atelier/waitlist"
+  expect "preview enquiry write refused" 503 -X POST -H 'content-type: application/json' -d '{"kind":"private_atelier","groupSize":8,"name":"Smoke","email":"smoke@example.com","locale":"de","consent":true}' "$BASE/api/atelier/enquiry"
+  pbody='{"edition":"atelier-session-vorschau","quantity":1,"firstName":"Smoke","lastName":"Check","email":"smoke@example.com","locale":"de","acceptTerms":true}'
+  expect "preview checkout of a demo evening refused" '403|503' -X POST -H 'content-type: application/json' -d "$pbody" "$BASE/api/atelier/checkout"
+else
+  if curl -s --max-time 30 "$BASE/" | grep -q 'href="/atelier'; then fail "homepage links to /atelier before the announcement"; else pass "homepage does not link /atelier"; fi
+  expect "no preview homepage" 404 "$BASE/staging-preview-home"
+fi
 
 echo "Atelier endpoints refuse what they must"
 expect "unsigned Stripe webhook refused" '400|503' -X POST -H 'content-type: application/json' -d '{"id":"evt_x","type":"checkout.session.completed"}' "$BASE/api/atelier/webhooks/stripe"
