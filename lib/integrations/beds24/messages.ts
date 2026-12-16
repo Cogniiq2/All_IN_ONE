@@ -12,17 +12,19 @@ import 'server-only';
  * channel-guest-messages.md §Owner actions) — without it Beds24 answers 403
  * and `beds24Request` reports `unavailable`.
  *
- * ── Exactly once across an uncertain POST ───────────────────────────────
- * A timeout or 5xx on the POST leaves it unknown whether the guest got the
- * message. The runner therefore reads the thread BEFORE every send and
- * treats an identical message already in it as sent. This file supplies the
- * read and the comparison; it never decides to send.
+ * ── No provider idempotency ─────────────────────────────────────────────
+ * Beds24 documents no idempotency key for POST /bookings/messages, so none
+ * is sent and none is relied on. A timeout or 5xx leaves it unknown whether
+ * the guest got the message; the runner then marks the delivery `uncertain`
+ * and reconciles it with `findInThread`, never by posting again. This file
+ * supplies the read and the post; it never decides to send.
  *
  * Nothing here logs or returns a message body beyond the caller.
  */
 
 import { beds24Request } from '@/lib/integrations/beds24/client';
 import { ProviderError } from '@/lib/integrations/provider';
+import { messageSha256 } from '@/lib/messaging/channel/hash';
 
 interface Beds24Message {
   id?: number | string;
@@ -34,6 +36,7 @@ interface Beds24Message {
 interface Beds24MessagesResponse {
   success?: boolean;
   data?: Beds24Message[];
+  pages?: { nextPageExists?: boolean; nextPageLink?: string };
 }
 
 interface Beds24PostItem {
@@ -50,32 +53,44 @@ export function assertBookingId(bookingId: string): number {
   return Number(bookingId);
 }
 
-/** Whitespace-insensitive comparison; Beds24 / the channel may re-wrap lines. */
-export function sameMessage(a: string, b: string): boolean {
-  const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
-  return norm(a) === norm(b);
-}
+const MAX_THREAD_PAGES = 10;
 
-/** True when the thread already holds this exact text from the host side. */
-export async function threadContains(bookingId: string, text: string): Promise<boolean> {
+/**
+ * Looks through the booking's thread — every page, up to ten — for a message
+ * from the host side whose normalised text hashes to `sha256`. Reads the last
+ * 30 days only: a message this system sent is never older than that when it
+ * is looked for. Throws when a page cannot be read; the caller must then
+ * treat the outcome as unknown, never as "not there".
+ */
+export async function findInThread(bookingId: string, sha256: string): Promise<{ found: boolean; messageId?: string }> {
   const id = assertBookingId(bookingId);
-  const res = await beds24Request<Beds24MessagesResponse>({
-    path: '/bookings/messages',
-    query: { bookingId: id, maxAge: 120 },
-    quiet: true,
-  });
-  const items = Array.isArray(res?.data) ? res.data : [];
-  return items.some((m) => (m.source ?? 'host') !== 'guest' && typeof m.message === 'string' && sameMessage(m.message, text));
+  for (let page = 1; page <= MAX_THREAD_PAGES; page += 1) {
+    const res = await beds24Request<Beds24MessagesResponse>({
+      path: '/bookings/messages',
+      query: { bookingId: id, maxAge: 30, page },
+      quiet: true,
+    });
+    const items = Array.isArray(res?.data) ? res.data : [];
+    for (const m of items) {
+      if (m.source === 'guest' || m.source === 'internalNote' || m.source === 'internalNotes') continue;
+      if (typeof m.message !== 'string') continue;
+      if ((await messageSha256(m.message)) === sha256) {
+        return { found: true, messageId: m.id === undefined ? undefined : String(m.id) };
+      }
+    }
+    if (!res?.pages?.nextPageExists) return { found: false };
+  }
+  // More pages than we read: we cannot say "not there".
+  throw new ProviderError('unavailable', 'thread longer than the pages read');
 }
 
 /** Post one message. Returns Beds24's message id when it gives one. */
-export async function postBookingMessage(bookingId: string, text: string, idempotencyKey: string): Promise<{ id?: string }> {
+export async function postBookingMessage(bookingId: string, text: string): Promise<{ id?: string }> {
   const id = assertBookingId(bookingId);
   const res = await beds24Request<Beds24PostItem[] | Beds24PostItem>({
     path: '/bookings/messages',
     method: 'POST',
     body: [{ bookingId: id, message: text }],
-    idempotencyKey,
     quiet: true,
   });
   const item = Array.isArray(res) ? res[0] : res;

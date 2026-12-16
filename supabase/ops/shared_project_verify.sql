@@ -239,6 +239,21 @@ do $$ begin
 end $$;
 
 \echo ''
+\echo '── #17: channel guest messages (verified when applied) ──'
+do $$ begin
+  if to_regprocedure('public.bolagio_mark_channel_message_posting(uuid,uuid,text,timestamptz)') is null then
+    raise notice 'info — #17 20261216120000_channel_guest_messages not applied: its assertions skipped';
+    return;
+  end if;
+  perform pg_temp.v_assert((select relrowsecurity from pg_class where oid = 'public.bolagio_channel_message_deliveries'::regclass), '#17 RLS on bolagio_channel_message_deliveries');
+  perform pg_temp.v_assert(not has_table_privilege('anon', 'public.bolagio_channel_message_deliveries', 'select') and not has_table_privilege('authenticated', 'public.bolagio_channel_message_deliveries', 'select'), '#17 no browser role reads the channel message ledger');
+  perform pg_temp.v_assert(has_function_privilege('service_role', 'bolagio_claim_channel_messages(integer,integer,timestamptz,time,time,time)', 'execute') and not has_function_privilege('anon', 'bolagio_claim_channel_messages(integer,integer,timestamptz,time,time,time)', 'execute') and not has_function_privilege('authenticated', 'bolagio_claim_channel_messages(integer,integer,timestamptz,time,time,time)', 'execute'), '#17 bolagio_claim_channel_messages: service_role only');
+  perform pg_temp.v_assert(not has_function_privilege('anon', 'bolagio_mark_channel_message_posting(uuid,uuid,text,timestamptz)', 'execute') and not has_function_privilege('authenticated', 'bolagio_settle_channel_reconciliation(uuid,uuid,boolean,boolean,text,timestamptz,integer)', 'execute'), '#17 send and reconciliation functions: not for browser roles');
+  perform pg_temp.v_assert(pg_get_constraintdef((select oid from pg_constraint where conname = 'bolagio_scheduler_runs_job_check')) like '%channel_messages%', '#17 scheduler accepts channel_messages');
+  perform pg_temp.v_assert(not exists (select 1 from bolagio_channel_message_deliveries where status = 'uncertain' and retryable), '#17 an uncertain send is never automatically retryable');
+end $$;
+
+\echo ''
 \echo '── §A–§E shared-project invariants ─────────────────────────────────────'
 do $$
 declare r record; n int; bad text;

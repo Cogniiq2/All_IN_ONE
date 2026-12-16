@@ -16,8 +16,12 @@
 -- from before #17), because the #17 code calls the functions removed here.
 -- ════════════════════════════════════════════════════════════════════════════
 
+drop function if exists bolagio_channel_message_attention(text[], timestamptz, time);
 drop function if exists bolagio_requeue_channel_message(uuid, text);
-drop function if exists bolagio_complete_channel_message(uuid, text, text, text, text, text, boolean, timestamptz);
-drop function if exists bolagio_claim_channel_messages(integer, integer, timestamptz, time, time);
-drop function if exists bolagio_plan_channel_messages(text[], timestamptz);
+drop function if exists bolagio_settle_channel_reconciliation(uuid, uuid, boolean, boolean, text, timestamptz, integer);
+drop function if exists bolagio_claim_channel_reconciliations(integer, integer, timestamptz);
+drop function if exists bolagio_complete_channel_message(uuid, uuid, text, text, text, text, text, boolean, timestamptz);
+drop function if exists bolagio_mark_channel_message_posting(uuid, uuid, text, timestamptz);
+drop function if exists bolagio_claim_channel_messages(integer, integer, timestamptz, time, time, time);
+drop function if exists bolagio_plan_channel_messages(text[], timestamptz, timestamptz);
 drop function if exists bolagio_channel_message_due(text, date, date, date, integer, integer, integer, integer);

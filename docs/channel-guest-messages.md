@@ -1,100 +1,129 @@
 # Guest messages for channel reservations (Airbnb, later Booking.com)
 
-Added 2026-12-16 (migration #17 `20261216120000_channel_guest_messages.sql`).
-**Switched off by default** (`CHANNEL_MESSAGING_ENABLED` unset).
+Added 2026-12-16 (migration #17 `20261216120000_channel_guest_messages.sql`, not yet applied anywhere).
+**Switched off by default** (`CHANNEL_MESSAGING_ENABLED` unset). It runs only if
+`CHANNEL_MESSAGING_ENABLED_SINCE` is also set; without it the route answers `enabled:false`.
 
 ```
 Beds24 webhook / hourly import ─► bolagio_reservations (active, source=airbnb)
                                           │
-   every 15 min: POST /api/internal/channel-messages
-      1. bolagio_plan_channel_messages      what is due today (DB, unit clock)
-      2. bolagio_claim_channel_messages     re-read the stay; suppress cancelled /
-                                            moved / stale; lease; daytime only
-      3. render (worker, at send time)      DE + EN in one message; access code
-                                            only in `checkin`, from a secret
-      4. GET  /bookings/messages            already in the thread? → sent, no post
-      5. POST /bookings/messages            Beds24 relays into the Airbnb thread
-      6. bolagio_complete_channel_message   sent / failed(retryable?) / skipped
+   every 5 min: POST /api/internal/channel-messages
+      0. reconcile   bolagio_claim_channel_reconciliations → read the thread (all pages)
+                     for the recorded hash → bolagio_settle_channel_reconciliation
+      1. plan        bolagio_plan_channel_messages (DB, unit clock, no backlog)
+      2. claim       bolagio_claim_channel_messages: re-read the stay; suppress cancelled /
+                     moved / stale; lease + claim token; window per kind
+      3. identity    reservation room == unit room (731147 ↔ Apt I, 731146 ↔ Apt II)
+      4. live check  GET /bookings?id= : still active, same room, same arrival
+      5. render      DE + EN; access text looked up by the VERIFIED room id, no fallback
+      6. thread      already contains this text (by hash)? → sent, no POST
+      7. mark        bolagio_mark_channel_message_posting (hash, start time) — refused
+                     if the lease is gone; then and only then:
+      8. POST        /bookings/messages
+      9. settle      bolagio_complete_channel_message: sent / failed / uncertain / …
 ```
 
-## 1. How an Airbnb reservation flows through the existing system
+## 1. Delivery guarantee — what is and is not promised
 
-Verified by reading the code on 2026-12-16; nothing here was changed except where marked **new**.
+Beds24 documents **no idempotency key** for `POST /bookings/messages` (API v2 spec and
+wiki checked 2026-12-16). Exactly-once delivery therefore cannot be guaranteed by any
+client. What this implementation guarantees, and tests:
 
-| Stage | Mechanism | Airbnb handling |
+- **At most one automatic POST per delivery row.** The row is marked
+  `post_started_at` + `text_sha256` before the POST. After that:
+  - Beds24 accepted → `sent`.
+  - Proven non-send (4xx refusal, 429, 401/403 after a fresh token, thread unreadable
+    before posting) → `failed`; retried only if it is a 429/credential case.
+  - Timeout, dropped connection, 5xx, 408/409, unreadable body, or worker death →
+    `uncertain`. Never sent again automatically.
+- **Reconciliation.** `uncertain` rows are read back from the thread every 5 minutes,
+  every page (`maxAge 30`). Found → `sent`. Unreadable → stays `uncertain`. Not found
+  after 30 minutes → `failed`, not retryable, raised to a person. A person checks the
+  thread and requeues (the only path to a second send) or leaves it.
+- **Concurrency.** `for update skip locked`, a per-claim token, and a lease. A worker
+  whose lease lapsed can neither mark a send nor settle a row
+  (`tests/sql/race-channel-messages.sh`: 8 concurrent workers, 12 rows, each claimed
+  once, no foreign token can mark).
+- **Residual risk (documented, accepted):** if the POST lands but the message never
+  appears in the thread within 30 minutes (Beds24 or Airbnb lag), the row becomes
+  `failed` + alert. A person who then requeues without looking could send a duplicate.
+
+## 2. Apartment isolation and access instructions
+
+- `CHANNEL_ACCESS_INSTRUCTIONS` is keyed by **Beds24 room id**, not slug:
+  `{"731147":{"de":"…","en":"…"},"731146":{"de":"…","en":"…"}}`. Slug keys are ignored.
+- No fallback. A room without its own entry gets **no** check-in message; the row fails
+  for a person and raises a CRITICAL alert on the arrival day.
+- Before every send: reservation room = unit mapping (DB), then Beds24 is re-read
+  (status active, same room, same arrival). Any mismatch: nothing is sent.
+- The access text exists only in the Worker secret and in the message itself: never in
+  the database (only a hash), logs (ids/kinds/outcomes only), API responses (counts
+  only) or BoLaGio Control (attention shows ids and reasons).
+
+## 3. Timing
+
+| Kind | Due (unit calendar) | Sendable window (local) |
 |---|---|---|
-| Ingestion | Beds24 per-property booking webhook → `POST /api/webhooks/beds24` → fresh `GET /bookings?id=` (docs/beds24-webhook.md); hourly `POST /api/booking/reservations/sync` as the floor | Same single pipeline as Booking.com. No second pipeline was added. |
-| Channel classification | `apiSourceId = 46` → `airbnb` (docs/beds24-reservations.md §source) | Existing |
-| Status | `new`/`confirmed` → `active`; `request` → `provisional`; **`inquiry` → `provisional` (new; was `unknown`)**; `cancelled` → `cancelled`; `black` → `blocked` | Only `active` counts as a stay anywhere |
-| Idempotency / ordering | upsert key `(provider, external_booking_id)`; payload is a trigger, never the data; body-hash dedupe | Duplicate, delayed and out-of-order deliveries converge on the current Beds24 state |
-| Housekeeping | `bolagio_sync_channel_turnovers()` (20261014): one turnover per active reservation, moved on date change, voided on cancel, never duplicated | Existing; `tests/sql/channel-turnovers.sql` includes an Airbnb stay |
-| Payments | Only `bolagio_booking_intents` (direct bookings) can create a PayPal/Stripe order, reminder or refund | A channel reservation is never an intent → no payment link, reminder or refund logic can touch it |
-| Finance | Reservations are deliberately **not** revenue (no commission/VAT in them); OTA revenue comes from statement imports | **Gap:** there is a Booking.com statement importer but no Airbnb payout importer yet (`bolagio_finance_ota_payouts.provider` allows only `booking_com`). Until built, Airbnb payouts are recorded from the Airbnb earnings CSV by hand. |
-| Guest messages | **new** — this document | Airbnb only at launch |
+| `welcome` | first seen, arrival > `prearrival_days` away, **booked after `CHANNEL_MESSAGING_ENABLED_SINCE` and within 2 days** | 09:00–21:00, ≤1 day late |
+| `prearrival` | `prearrival_days` (3) before arrival; short notice → first message | 09:00–21:00, ≤1 day late |
+| `checkin` | arrival day only | **07:00–24:00**; never on another day |
+| `checkout` | `checkout_notice_days` (1) before departure; none for 1 night | 09:00–21:00 |
+| `post_stay` | 1 day after departure, **only for stays ending after enablement** | 09:00–21:00 |
 
-## 2. The ledger and its guarantees
+Same-day and late-evening bookings get the check-in message the same evening. Times
+are computed in `Europe/Berlin` by Postgres (`at time zone`), tested across both 2027
+DST changes. Schedule the route **every 5 minutes** so a 23:40 booking is served before
+midnight (the existing 15-minute cron line should be changed to `*/5`).
 
-`bolagio_channel_message_deliveries`: one row per (reservation, kind, stay date).
-`dedupe_key = beds24:<bookingId>:<kind>:<check-in or check-out>`. No message body,
-no access code is ever stored. RLS on; anon/authenticated have nothing; functions
-are `service_role` only.
+**Fallback:** any Airbnb arrival today whose check-in message is not confirmed by 12:00
+local (missing, failed, uncertain, missing access config, apartment mismatch) raises the
+CRITICAL alert `CHANNEL_CHECKIN_MESSAGE_MISSING` with the booking id. Instructions:
+open the booking in Beds24, read the thread, send the access text by hand.
 
-| Kind | Due (unit's calendar) | Notes |
-|---|---|---|
-| `welcome` | the day the stay is first seen, if arrival is more than `prearrival_days` away | once per reservation |
-| `prearrival` | `prearrival_days` (3) before arrival; a short-notice booking gets it as its first message | never both on one day |
-| `checkin` | arrival day | requires `CHANNEL_ACCESS_INSTRUCTIONS` for the unit; otherwise **not sent**, failed non-retryable, needs a person |
-| `checkout` | `checkout_notice_days` (1) before departure | none for 1-night stays |
-| `post_stay` | `review_delay_days` (1) after departure, within `review_window_days` | thank-you only — Airbnb sends its own review request |
+## 4. Beds24 API credential (owner action)
 
-Proven against real Postgres (`tests/sql/channel-messages.sql`, 41 assertions):
-only active stays of the listed sources; never Booking.com unless listed; never
-requests/inquiries, cancelled or direct-linked stays; no duplicates on replanning;
-cancellation suppresses at planning and again at claim; moved stays suppress the
-old row and plan a new one; nothing at night; nothing more than a day late
-(check-in: never after the arrival day); leases; retry back-off; non-retryable
-until requeued; late completions ignored; browser roles locked out.
+Verified 2026-12-16, wiki "API V2.0" §Scopes: `GET`, `POST`, `PATCH /bookings/messages`
+all fall under **`bookings-personal`**; scopes have read / write / all variants; scopes
+cannot be changed on an existing token; long-life tokens are read-only (so sending needs
+an invite code → refresh token); a code can be IP-whitelisted; there is **no
+per-property restriction** — only "this account's properties" vs "linked properties".
 
-Proven with fakes (`tests/channel-messages.test.ts`, 26 tests): wording has no
-link, email, phone, payment or review request; access code only in check-in;
-an uncertain POST is retried **without** a second message (the thread is read
-first); definite refusal is final; outside production only allow-listed test
-bookings are messaged (`CHANNEL_MESSAGING_TEST_BOOKING_IDS`), everything else
-is settled `skipped`; logs carry ids/kinds/outcomes only.
+Recommended least-privilege setup — a **separate messaging credential**, leaving the
+production credential untouched:
 
-## 3. Switching it on — owner actions, in order
+1. Beds24 → Settings → Apps & Integrations → API → *Generate invite code*.
+2. Scopes: `read:bookings`, `read:bookings-personal`, `write:bookings-personal`
+   (if the form only offers "all", choose `all:bookings-personal`). Nothing else.
+   Do **not** tick "Allow linked properties". Optionally whitelist the Worker's egress IP
+   (Cloudflare egress is not fixed — leave empty unless you route through a fixed IP).
+3. Exchange the code within 15 minutes (`GET /authentication/setup`) and store the
+   refresh token as a new Worker secret, e.g. `BEDS24_MESSAGING_REFRESH_TOKEN`, staging
+   first. The code currently uses the main client; wiring the second credential is a
+   small, separate change to do together with this step (tracked in the handover).
+4. Never paste the token into chat, tickets or commits.
 
-1. **Beds24 API token scope.** The token must include `bookings-personal` (needed for
-   `GET`/`POST /bookings/messages`). Beds24 → Settings → Marketplace → API → create an
-   invite code with the existing scopes **plus** `bookings-personal`, exchange it, and
-   replace the refresh token secret. Until then Beds24 answers 403 and every message
-   fails *retryable* (nothing is sent).
-2. **Apply the migration** to staging, then production
-   (`supabase/migrations/20261216120000_channel_guest_messages.sql`; rollback
-   `supabase/ops/rollback_20261216.sql`). Run `supabase/ops/verify.sql` after.
-3. **Secrets** (Worker, `wrangler secret put … [--env production]`):
-   - `CHANNEL_ACCESS_INSTRUCTIONS` = `{"schulstrasse-i":{"de":"…","en":"…"},"schulstrasse-ii":{"de":"…","en":"…"}}`
-     — key-box position and code. If the code changes per stay, this mechanism is
-     not enough: keep `checkin` failing safe and send codes by hand.
-   - optional `CHANNEL_PARKING_INSTRUCTIONS`, same shape, owner-verified text only.
-4. **Staging test** with `APP_ENV=staging`, `CHANNEL_MESSAGING_ENABLED=true` and
-   `CHANNEL_MESSAGING_TEST_BOOKING_IDS=<a Beds24 test booking that came from Airbnb>`.
-   Every other booking is skipped, never messaged.
-5. **Schedule**: `ops/staging/cron.sql` now includes `bolagio-channel-messages` (every 15 min).
-6. **Production**: `CHANNEL_MESSAGING_ENABLED=true`, `CHANNEL_MESSAGING_SOURCES=airbnb`.
-   Turn off Airbnb's own scheduled messages for the same moments (Airbnb → Messages →
-   Scheduled messages) so the guest does not get two welcomes.
+## 5. Switching it on — in order
 
-## 4. Pausing
+1. Migration #16 then #17 on staging → `supabase/ops/shared_project_preflight.sql`
+   before, `shared_project_verify.sql` and `verify.sql` after. Rollback:
+   `supabase/ops/rollback_20261216.sql` (keeps the ledger).
+2. Secrets: messaging credential (§4), `CHANNEL_ACCESS_INSTRUCTIONS` (room-keyed),
+   optional `CHANNEL_PARKING_INSTRUCTIONS` (room-keyed, owner-verified text).
+3. Staging: `CHANNEL_MESSAGING_ENABLED=true`, `CHANNEL_MESSAGING_ENABLED_SINCE=<now, ISO>`,
+   `CHANNEL_MESSAGING_TEST_BOOKING_IDS=<synthetic booking ids only>`. Every other booking
+   is settled `skipped`. No message to a real guest.
+4. Production: same variables without the test list, **only after** the owner approves.
+   Turn off Airbnb's own scheduled messages for the same moments.
 
-`CHANNEL_MESSAGING_ENABLED=false` stops everything at the next run; nothing is lost
-(pending rows wait; stale ones are suppressed, never sent late). A wrong message
-template: bump `CHANNEL_TEMPLATE_VERSION` after fixing the text.
+## 6. Pausing
 
-## 5. Not done (deliberately)
+`CHANNEL_MESSAGING_ENABLED=false` stops everything at the next run. Pending rows wait;
+stale ones are suppressed, never sent late; `uncertain` rows stay for reconciliation
+when switched on again.
 
-- No Airbnb payout/finance importer (see §1).
-- `lib/ops/alerts.ts` does not alert on an overdue `channel_messages` job yet — it
-  would alarm permanently while the feature is off. Add it when switching on.
-- Booking.com guests: supported by the code (`CHANNEL_MESSAGING_SOURCES=airbnb,booking_com`)
-  but not enabled; check Booking.com's own automatic messages first.
+## 7. Not done
+
+- Booking.com guests: supported (`CHANNEL_MESSAGING_SOURCES=airbnb,booking_com`), not enabled.
+- The `channel_messages` scheduler heartbeat is not in the overdue check yet (would alarm
+  while the feature is off); the CRITICAL arrival-day alert covers the guest-facing risk.
+- Separate messaging credential wiring (§4 step 3).

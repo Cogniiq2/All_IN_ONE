@@ -247,3 +247,22 @@ describe('the completion-phase surfaces', () => {
     expect(backlog.alerts.map((a) => a.code)).toEqual(['N8N_SILENT']);
   });
 });
+
+describe('channel guest messages', () => {
+  it('not wired (messaging off) → nothing raised, nothing unmeasured', () => {
+    expect(deriveAlerts(quiet()).alerts.filter((a) => a.code.startsWith('CHANNEL_'))).toHaveLength(0);
+  });
+  it('not readable while switched on → not instrumented, never "fine"', () => {
+    expect(deriveAlerts(quiet({ channelMessages: null })).notInstrumented).toContain('channel guest messages');
+  });
+  it('an arrival today without a confirmed check-in message is CRITICAL, with the booking id only', () => {
+    const r = deriveAlerts(quiet({ channelMessages: [
+      { externalBookingId: '90001', kind: 'checkin', reason: 'access_instructions_missing', urgent: true },
+      { externalBookingId: '90002', kind: 'welcome', reason: 'send_outcome_unknown', urgent: false },
+    ] }));
+    const crit = r.alerts.find((a) => a.code === 'CHANNEL_CHECKIN_MESSAGE_MISSING');
+    expect(crit).toMatchObject({ level: 'CRITICAL', count: 1, references: ['90001'] });
+    expect(crit?.detail).toContain('access instructions missing');
+    expect(r.alerts.find((a) => a.code === 'CHANNEL_MESSAGE_NEEDS_PERSON')).toMatchObject({ level: 'HIGH', count: 1, references: ['90002'] });
+  });
+});

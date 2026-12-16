@@ -28,16 +28,19 @@ import { recordSchedulerRun } from '@/lib/booking/commands';
 import { supabaseAdmin } from '@/lib/supabase/server';
 import { appEnvironment } from '@/lib/config/environment';
 import { getApartment } from '@/lib/content/apartments';
-import { ProviderError } from '@/lib/integrations/provider';
-import { postBookingMessage, threadContains } from '@/lib/integrations/beds24/messages';
+import { findInThread, postBookingMessage } from '@/lib/integrations/beds24/messages';
+import { readReservationById } from '@/lib/integrations/beds24/reservations';
 import {
   accessInstructionsFor,
   channelMessagingEnabled,
+  channelMessagingEnabledSince,
   channelMessagingSources,
   channelTestBookingIds,
   parkingInstructionsFor,
 } from '@/lib/messaging/channel/config';
-import { runChannelMessages, type ClaimedChannelMessage } from '@/lib/messaging/channel/runner';
+import { messageSha256 } from '@/lib/messaging/channel/hash';
+import { classifyChannelSendFailure } from '@/lib/messaging/channel/failures';
+import { runChannelMessages, type ClaimedChannelMessage, type ClaimedReconciliation } from '@/lib/messaging/channel/runner';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -51,6 +54,12 @@ export async function POST(request: NextRequest) {
 
   if (!channelMessagingEnabled()) {
     return bookingJson({ enabled: false }, logger);
+  }
+  // Fail closed: without the enablement moment the planner cannot tell a
+  // backlog from a fresh booking, so nothing runs.
+  const enabledSince = channelMessagingEnabledSince();
+  if (!enabledSince) {
+    return bookingJson({ enabled: false, reason: 'CHANNEL_MESSAGING_ENABLED_SINCE missing' }, logger);
   }
 
   const started = new Date();
@@ -68,8 +77,25 @@ export async function POST(request: NextRequest) {
     const db = supabaseAdmin();
     const report = await runChannelMessages(
       {
+        async reconcileClaim(n) {
+          const { data, error } = await db.rpc('bolagio_claim_channel_reconciliations', { p_limit: n, p_lease_seconds: 120 });
+          if (error) throw new Error(`reconcile claim failed: ${error.code ?? 'db'}`);
+          const r = (data ?? {}) as { claimed?: ClaimedReconciliation[] };
+          return Array.isArray(r.claimed) ? r.claimed : [];
+        },
+        async reconcileSettle(input) {
+          const { data, error } = await db.rpc('bolagio_settle_channel_reconciliation', {
+            p_id: input.id,
+            p_claim_token: input.claimToken,
+            p_read_ok: input.readOk,
+            p_found: input.found,
+            p_provider_message_id: input.providerMessageId ?? null,
+          });
+          if (error) throw new Error(`reconcile settle failed: ${error.code ?? 'db'}`);
+          return typeof data === 'string' ? data : 'ignored';
+        },
         async plan(sources) {
-          const { data, error } = await db.rpc('bolagio_plan_channel_messages', { p_sources: sources });
+          const { data, error } = await db.rpc('bolagio_plan_channel_messages', { p_sources: sources, p_enabled_since: enabledSince });
           if (error) throw new Error(`plan failed: ${error.code ?? 'db'}`);
           const r = (data ?? {}) as { planned?: number; suppressed?: number };
           return { planned: r.planned ?? 0, suppressed: r.suppressed ?? 0 };
@@ -77,12 +103,22 @@ export async function POST(request: NextRequest) {
         async claim(n) {
           const { data, error } = await db.rpc('bolagio_claim_channel_messages', { p_limit: n, p_lease_seconds: 300 });
           if (error) throw new Error(`claim failed: ${error.code ?? 'db'}`);
-          const r = (data ?? {}) as { claimed?: ClaimedChannelMessage[]; suppressed?: number };
-          return { claimed: Array.isArray(r.claimed) ? r.claimed : [], suppressed: r.suppressed ?? 0 };
+          const r = (data ?? {}) as { claimed?: ClaimedChannelMessage[]; suppressed?: number; uncertain?: number };
+          return { claimed: Array.isArray(r.claimed) ? r.claimed : [], suppressed: r.suppressed ?? 0, uncertain: r.uncertain ?? 0 };
+        },
+        async markPosting(id, claimToken, textSha256) {
+          const { data, error } = await db.rpc('bolagio_mark_channel_message_posting', {
+            p_id: id,
+            p_claim_token: claimToken,
+            p_text_sha256: textSha256,
+          });
+          if (error) throw new Error(`mark failed: ${error.code ?? 'db'}`);
+          return data === true;
         },
         async complete(input) {
           const { data, error } = await db.rpc('bolagio_complete_channel_message', {
             p_id: input.id,
+            p_claim_token: input.claimToken,
             p_outcome: input.outcome,
             p_template_id: input.templateId ?? null,
             p_template_version: input.templateVersion ?? null,
@@ -93,15 +129,21 @@ export async function POST(request: NextRequest) {
           if (error) throw new Error(`complete failed: ${error.code ?? 'db'}`);
           return data === true;
         },
-        threadContains,
+        async readBooking(bookingId) {
+          const live = await readReservationById(bookingId);
+          if (!live) return null;
+          return { statusClass: live.statusClass, roomId: live.externalRoomId, propertyId: live.externalPropertyId, checkIn: live.checkIn };
+        },
+        findInThread,
         post: postBookingMessage,
+        hashText: messageSha256,
         unitName(slug) {
           const apartment = getApartment(slug);
           return apartment ? { de: apartment.name.de, en: apartment.name.en } : undefined;
         },
-        accessInstructions: (slug) => accessInstructionsFor(slug),
-        parkingInstructions: (slug) => parkingInstructionsFor(slug),
-        isDefiniteRefusal: (cause) => cause instanceof ProviderError && cause.code === 'rejected',
+        accessInstructions: (roomId) => accessInstructionsFor(roomId),
+        parkingInstructions: (roomId) => parkingInstructionsFor(roomId),
+        classifySendFailure: classifyChannelSendFailure,
         log: (fields) => logger.info('channel.message', fields),
       },
       {

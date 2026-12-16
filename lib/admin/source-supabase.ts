@@ -30,6 +30,7 @@ import type {
   ReservationQuery,
   ReservationRow,
   RowSource,
+  ChannelMessageAttentionRow,
   SchedulerStatusRow,
   UnitRow,
 } from '@/lib/admin/rows';
@@ -466,6 +467,31 @@ export function supabaseRowSource(): RowSource {
       return (data ?? []) as unknown as IntegrationHealthRow[];
     },
 
+    async pricedDays({ from }) {
+      const db = supabaseAdmin();
+      const [units, days] = await Promise.all([
+        db.from('bolagio_units').select('id, slug'),
+        db.from('bolagio_unit_inventory_days').select('unit_id, date, is_available, display_price_cents').gte('date', from).order('date').range(0, 9999),
+      ]);
+      if (units.error) throw units.error;
+      if (days.error) throw days.error;
+      const slugOf = new Map(((units.data ?? []) as Array<{ id: string; slug: string }>).map((u) => [u.id, u.slug]));
+      return ((days.data ?? []) as Array<{ unit_id: string; date: string; is_available: boolean; display_price_cents: number | null }>).map((d) => ({
+        unitSlug: slugOf.get(d.unit_id) ?? d.unit_id,
+        date: d.date,
+        isAvailable: d.is_available,
+        priceCents: d.display_price_cents,
+      }));
+    },
+    async channelMessageAttention({ sources }) {
+      const { data, error } = await supabaseAdmin().rpc('bolagio_channel_message_attention', { p_sources: sources });
+      if (error) {
+        // 42883: the function does not exist — #17 not applied. Not instrumented, not fine.
+        if (error.code === '42883' || error.code === 'PGRST202') return null;
+        throw new Error(`channel message attention failed: ${error.code ?? 'db'}`);
+      }
+      return Array.isArray(data) ? (data as ChannelMessageAttentionRow[]) : [];
+    },
     async reservationSyncHealth({ today, staleBefore, failedSince }) {
       const db = supabaseAdmin();
       const upcomingActive = () => db.from('bolagio_reservations').select('last_seen_at', { count: 'exact' }).eq('status_class', 'active').gte('check_out', today);

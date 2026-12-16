@@ -36,7 +36,13 @@
 --     stops being active — at planning AND again at claim time.
 --   • A message is never sent more than one day after its due date (a stale
 --     "welcome" a week late is worse than none), and never outside the
---     unit's daytime window (default 09:00–21:00 local).
+--     unit's daytime window (default 09:00–21:00 local) — except the check-in
+--     message, which may go until the end of the arrival day (check-in runs
+--     until midnight) and on no other day.
+--   • A message whose POST had started is never sent again automatically.
+--     If its outcome is unknown it becomes `uncertain` and is reconciled by
+--     reading the thread; only an operator's requeue can send it again.
+--   • Switching messaging on sends no backlog (see p_enabled_since).
 --   • No message body is stored. No access code is stored. Rendering happens
 --     in the worker at send time; the ledger keeps the template id/version.
 --
@@ -64,12 +70,26 @@ create table if not exists bolagio_channel_message_deliveries (
   template_id         text,
   template_version    text,
   status              text not null default 'pending'
-    check (status in ('pending','sending','sent','failed','skipped','suppressed')),
+    check (status in ('pending','sending','uncertain','sent','failed','skipped','suppressed')),
   retryable           boolean not null default true,
   attempts            smallint not null default 0,
   max_attempts        smallint not null default 5,
   claim_expires_at    timestamptz,
+  -- Identifies the holder of the current lease. Every settle call must
+  -- present it, so a worker whose lease lapsed can never settle (or mark as
+  -- posted) a row another worker has since claimed.
+  claim_token         uuid,
   next_attempt_at     timestamptz,
+  -- Set immediately BEFORE the POST to Beds24. From then on the outcome of
+  -- the row is unknown until it is settled: a lapsed lease with this set
+  -- becomes `uncertain`, never a fresh send.
+  post_started_at     timestamptz,
+  -- sha256 (hex) of the whitespace-normalised text that was posted. The text
+  -- itself is never stored (the check-in message holds the access code); the
+  -- hash is what reconciliation looks for in the thread.
+  text_sha256         text check (text_sha256 is null or text_sha256 ~ '^[0-9a-f]{64}$'),
+  reconcile_after     timestamptz,
+  reconcile_attempts  smallint not null default 0,
   provider_message_id text,
   last_error          text,
   sent_at             timestamptz,
@@ -85,7 +105,7 @@ create index if not exists bolagio_channel_message_deliveries_reservation_idx
   on bolagio_channel_message_deliveries (reservation_id, created_at desc);
 create index if not exists bolagio_channel_message_deliveries_open_idx
   on bolagio_channel_message_deliveries (status, due_on)
-  where status in ('pending','sending','failed');
+  where status in ('pending','sending','uncertain','failed');
 
 do $$ begin
   create trigger bolagio_channel_message_deliveries_touch before update on bolagio_channel_message_deliveries
@@ -133,9 +153,15 @@ as $$
 $$;
 
 -- ── Planning ───────────────────────────────────────────────────────────────
+-- `p_enabled_since`: when messaging was switched on. It stops a first
+-- enablement (or re-enablement) from sending a backlog: a welcome only goes to
+-- a booking MADE after that moment and within the last two days, and a
+-- post-stay thank-you only to a stay that ended after it. A NULL means "now":
+-- nothing retrospective at all.
 create or replace function bolagio_plan_channel_messages(
   p_sources text[] default array['airbnb'],
-  p_now timestamptz default now()
+  p_now timestamptz default now(),
+  p_enabled_since timestamptz default null
 ) returns jsonb
 language plpgsql
 set search_path = public, pg_temp
@@ -148,6 +174,7 @@ declare
   k text;
   v_due date;
   v_anchor date;
+  v_since timestamptz := coalesce(p_enabled_since, p_now);
 begin
   -- 1. Anything open whose stay is no longer active, or whose due date no
   --    longer matches the stay (dates moved), is suppressed — never sent.
@@ -166,7 +193,8 @@ begin
   -- 2. Plan what is due today for every eligible stay.
   for r in
     select s.id, s.unit_id, s.provider, s.external_booking_id, s.source, s.check_in, s.check_out,
-           (p_now at time zone u.timezone)::date as today,
+           coalesce(s.provider_created_at, s.created_at) as booked_at,
+           (p_now at time zone u.timezone)::date as today, u.timezone,
            u.prearrival_days, u.checkout_notice_days, u.review_delay_days, u.review_window_days
     from bolagio_reservations s
     join bolagio_units u on u.id = s.unit_id
@@ -180,6 +208,12 @@ begin
       v_due := bolagio_channel_message_due(k, r.check_in, r.check_out, r.today,
                  r.prearrival_days, r.checkout_notice_days, r.review_delay_days, r.review_window_days);
       continue when v_due is null;
+      -- No backlog: a welcome is for a booking made since messaging was
+      -- enabled and at most two days ago; a thank-you for a stay that ended
+      -- since. (The pre-arrival, check-in and checkout messages are timely by
+      -- construction and need no such guard.)
+      continue when k = 'welcome' and (r.booked_at < v_since or r.booked_at < p_now - interval '2 days');
+      continue when k = 'post_stay' and r.check_out < (v_since at time zone r.timezone)::date;
       -- A welcome is sent once per reservation, even if the stay later moves.
       continue when k = 'welcome' and exists (
         select 1 from bolagio_channel_message_deliveries x
@@ -207,12 +241,28 @@ end $$;
 -- Re-validates every candidate against the CURRENT reservation (never the
 -- event that triggered the run), suppresses what is no longer valid, and
 -- leases the rest. `for update skip locked`: two workers never hold one row.
+--
+-- ── When a message may go out ────────────────────────────────────────────
+-- Ordinary messages: `p_send_from` .. `p_send_until` in the unit's clock.
+-- The CHECK-IN message is different: check-in runs until midnight, so a
+-- same-day or late-evening booking still needs its access instructions that
+-- evening. It may go from `p_checkin_from` until the end of the arrival day,
+-- and never on any other day.
+--
+-- ── A lapsed lease ───────────────────────────────────────────────────────
+-- A `sending` row whose lease ran out is one of two things:
+--   • the POST never started (post_started_at is null): nothing reached the
+--     guest, the row is claimed again like any pending row;
+--   • the POST had started: the guest may have the message. The row becomes
+--     `uncertain` and is NEVER sent again automatically. Reconciliation reads
+--     the thread (bolagio_claim_channel_reconciliations below).
 create or replace function bolagio_claim_channel_messages(
   p_limit integer default 10,
   p_lease_seconds integer default 300,
   p_now timestamptz default now(),
   p_send_from time default '09:00',
-  p_send_until time default '21:00'
+  p_send_until time default '21:00',
+  p_checkin_from time default '07:00'
 ) returns jsonb
 language plpgsql
 set search_path = public, pg_temp
@@ -220,62 +270,119 @@ as $$
 declare
   v_claimed jsonb := '[]'::jsonb;
   v_suppressed integer := 0;
+  v_uncertain integer := 0;
+  v_token uuid;
+  v_rows integer;
   r record;
+  v_local timestamp;
 begin
+  -- Lapsed leases on rows whose POST had started: uncertain, not resendable.
+  update bolagio_channel_message_deliveries set
+    status = 'uncertain', claim_expires_at = null, claim_token = null,
+    reconcile_after = p_now, retryable = false,
+    last_error = 'lease lapsed after the send started; outcome unknown until the thread is read'
+  where status = 'sending' and claim_expires_at <= p_now and post_started_at is not null;
+  get diagnostics v_rows = row_count;
+  v_uncertain := v_rows;
+
   for r in
     select d.id, d.kind, d.due_on, d.attempts, d.status as d_status,
            s.status_class, s.check_in, s.check_out, s.external_booking_id, s.source, s.adults, s.children,
+           s.external_property_id as res_property_id, s.external_room_id as res_room_id,
+           i.external_property_id as map_property_id, i.external_room_id as map_room_id,
            u.slug, u.timezone, u.check_in_time, u.check_out_time, u.review_delay_days, u.review_window_days
     from bolagio_channel_message_deliveries d
     join bolagio_reservations s on s.id = d.reservation_id
     join bolagio_units u on u.id = d.unit_id
+    left join bolagio_unit_integrations i on i.unit_id = d.unit_id and i.provider = 'beds24' and i.enabled
     where (d.status = 'pending'
            or (d.status = 'failed' and d.retryable and (d.next_attempt_at is null or d.next_attempt_at <= p_now))
-           or (d.status = 'sending' and d.claim_expires_at is not null and d.claim_expires_at <= p_now))
+           or (d.status = 'sending' and d.claim_expires_at <= p_now and d.post_started_at is null))
       and d.due_on <= (p_now at time zone u.timezone)::date
-    order by d.due_on, d.created_at
+    order by (d.kind = 'checkin') desc, d.due_on, d.created_at
     limit greatest(1, least(50, p_limit))
     for update of d skip locked
   loop
+    v_local := p_now at time zone r.timezone;
     if r.status_class <> 'active' then
       update bolagio_channel_message_deliveries set status = 'suppressed', suppressed_at = p_now,
-        claim_expires_at = null, last_error = 'stay is ' || r.status_class::text where id = r.id;
+        claim_expires_at = null, claim_token = null, last_error = 'stay is ' || r.status_class::text where id = r.id;
       v_suppressed := v_suppressed + 1;
       continue;
     end if;
-    -- More than a day late (post_stay: outside its window) → never.
-    if (r.kind <> 'post_stay' and (p_now at time zone r.timezone)::date > r.due_on + 1)
-       or (r.kind = 'checkin' and (p_now at time zone r.timezone)::date <> r.check_in)
-       or (r.kind = 'post_stay' and (p_now at time zone r.timezone)::date
+    -- More than a day late (post_stay: outside its window; checkin: not the arrival day) → never.
+    if (r.kind <> 'post_stay' and v_local::date > r.due_on + 1)
+       or (r.kind = 'checkin' and v_local::date <> r.check_in)
+       or (r.kind = 'post_stay' and v_local::date
              > r.check_out + greatest(greatest(0, r.review_delay_days), r.review_window_days)) then
       update bolagio_channel_message_deliveries set status = 'suppressed', suppressed_at = p_now,
-        claim_expires_at = null, last_error = 'stale' where id = r.id;
+        claim_expires_at = null, claim_token = null, last_error = 'stale' where id = r.id;
       v_suppressed := v_suppressed + 1;
       continue;
     end if;
-    -- Daytime only, in the unit's clock. Not suppressed: the next run sends it.
-    continue when (p_now at time zone r.timezone)::time < p_send_from
-               or (p_now at time zone r.timezone)::time >= p_send_until;
+    -- The time window, in the unit's clock. Not suppressed: a later run sends it.
+    if r.kind = 'checkin' then
+      continue when v_local::time < p_checkin_from;
+    else
+      continue when v_local::time < p_send_from or v_local::time >= p_send_until;
+    end if;
 
+    v_token := gen_random_uuid();
     update bolagio_channel_message_deliveries set
-      status = 'sending', attempts = attempts + 1,
+      status = 'sending', attempts = attempts + 1, claim_token = v_token, post_started_at = null,
       claim_expires_at = p_now + make_interval(secs => greatest(30, least(3600, p_lease_seconds)))
     where id = r.id;
 
     v_claimed := v_claimed || jsonb_build_object(
-      'id', r.id, 'kind', r.kind, 'dueOn', r.due_on, 'attempt', r.attempts + 1,
+      'id', r.id, 'claimToken', v_token, 'kind', r.kind, 'dueOn', r.due_on, 'attempt', r.attempts + 1,
       'externalBookingId', r.external_booking_id, 'source', r.source,
+      -- Both sides of the apartment identity: what the reservation says it is
+      -- booked into, and which Beds24 room this unit is mapped to. The worker
+      -- requires them to agree (and re-reads Beds24) before it sends.
+      'reservationPropertyId', r.res_property_id, 'reservationRoomId', r.res_room_id,
+      'unitPropertyId', r.map_property_id, 'unitRoomId', r.map_room_id,
       'unitSlug', r.slug, 'checkIn', r.check_in, 'checkOut', r.check_out,
       'checkInTime', to_char(r.check_in_time, 'HH24:MI'), 'checkOutTime', to_char(r.check_out_time, 'HH24:MI'),
       'guests', coalesce(r.adults, 0) + coalesce(r.children, 0));
   end loop;
 
-  return jsonb_build_object('claimed', v_claimed, 'suppressed', v_suppressed);
+  return jsonb_build_object('claimed', v_claimed, 'suppressed', v_suppressed, 'uncertain', v_uncertain);
+end $$;
+
+-- ── The point of no return ─────────────────────────────────────────────────
+-- Called immediately before the POST. Records that a send is starting and the
+-- hash of what is about to be sent. Refuses (returns false) unless the caller
+-- still holds a live lease — then the caller must NOT post.
+create or replace function bolagio_mark_channel_message_posting(
+  p_id uuid,
+  p_claim_token uuid,
+  p_text_sha256 text,
+  p_now timestamptz default now()
+) returns boolean
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare v_rows integer;
+begin
+  if p_text_sha256 is null or p_text_sha256 !~ '^[0-9a-f]{64}$' then return false; end if;
+  update bolagio_channel_message_deliveries set post_started_at = p_now, text_sha256 = p_text_sha256
+  where id = p_id and status = 'sending' and claim_token = p_claim_token
+    and claim_expires_at > p_now and post_started_at is null;
+  get diagnostics v_rows = row_count;
+  return v_rows = 1;
 end $$;
 
 -- ── Completion ─────────────────────────────────────────────────────────────
+-- Outcomes:
+--   sent        Beds24 accepted the POST, or the text was found in the thread
+--   failed      nothing was sent (render failure, refusal, rate limit, thread
+--               unreadable before posting); `p_retryable` decides a retry
+--   uncertain   the POST started and its outcome is unknown (timeout, 5xx,
+--               dropped connection). Never retried; reconciled from the thread.
+--   skipped / suppressed
 create or replace function bolagio_complete_channel_message(
   p_id uuid,
+  p_claim_token uuid,
   p_outcome text,
   p_template_id text default null,
   p_template_version text default null,
@@ -293,20 +400,31 @@ begin
   if not found then return false; end if;
   -- Only the run holding the claim settles it; a late completion from a lapsed
   -- attempt never overwrites the record.
-  if v_row.status <> 'sending' then return false; end if;
+  if v_row.status <> 'sending' or v_row.claim_token is distinct from p_claim_token then return false; end if;
 
   if p_outcome = 'sent' then
-    update bolagio_channel_message_deliveries set status = 'sent', sent_at = p_now, claim_expires_at = null,
+    update bolagio_channel_message_deliveries set status = 'sent', sent_at = p_now, claim_expires_at = null, claim_token = null,
       template_id = left(p_template_id, 80), template_version = left(p_template_version, 20),
       provider_message_id = left(p_provider_message_id, 200), last_error = null, next_attempt_at = null
     where id = p_id;
   elsif p_outcome in ('skipped','suppressed') then
-    update bolagio_channel_message_deliveries set status = p_outcome, claim_expires_at = null,
+    update bolagio_channel_message_deliveries set status = p_outcome, claim_expires_at = null, claim_token = null,
       suppressed_at = case when p_outcome = 'suppressed' then p_now else suppressed_at end,
       template_id = coalesce(left(p_template_id, 80), template_id), last_error = left(p_error, 400)
     where id = p_id;
+  elsif p_outcome = 'uncertain' then
+    if v_row.post_started_at is null then return false; end if;  -- nothing was posted: not uncertain
+    update bolagio_channel_message_deliveries set status = 'uncertain', claim_expires_at = null, claim_token = null,
+      template_id = coalesce(left(p_template_id, 80), template_id),
+      template_version = coalesce(left(p_template_version, 20), template_version),
+      retryable = false, reconcile_after = p_now + interval '2 minutes',
+      last_error = left(coalesce(p_error, 'send outcome unknown'), 400)
+    where id = p_id;
   elsif p_outcome = 'failed' then
-    update bolagio_channel_message_deliveries set status = 'failed', failed_at = p_now, claim_expires_at = null,
+    -- A failure means nothing reached the guest, so the posting mark is
+    -- cleared: the next attempt is a fresh send, not a reconciliation.
+    update bolagio_channel_message_deliveries set status = 'failed', failed_at = p_now, claim_expires_at = null, claim_token = null,
+      post_started_at = null, text_sha256 = null,
       template_id = coalesce(left(p_template_id, 80), template_id),
       last_error = left(coalesce(p_error, 'unspecified'), 400),
       retryable = p_retryable and v_row.attempts < v_row.max_attempts,
@@ -318,7 +436,96 @@ begin
   return true;
 end $$;
 
--- An operator's explicit retry of a delivery that failed for good.
+-- ── Reconciliation of uncertain sends ──────────────────────────────────────
+-- Leases `uncertain` rows whose wait is over. The worker reads the booking's
+-- thread (all pages) and looks for a host message whose normalised text has
+-- the recorded hash, then settles with bolagio_settle_channel_reconciliation.
+create or replace function bolagio_claim_channel_reconciliations(
+  p_limit integer default 10,
+  p_lease_seconds integer default 120,
+  p_now timestamptz default now()
+) returns jsonb
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare
+  v_claimed jsonb := '[]'::jsonb;
+  v_token uuid;
+  r record;
+begin
+  for r in
+    select d.id, d.kind, d.external_booking_id, d.text_sha256, d.post_started_at
+    from bolagio_channel_message_deliveries d
+    where d.status = 'uncertain'
+      and (d.reconcile_after is null or d.reconcile_after <= p_now)
+      and (d.claim_expires_at is null or d.claim_expires_at <= p_now)
+    order by (d.kind = 'checkin') desc, d.post_started_at
+    limit greatest(1, least(50, p_limit))
+    for update of d skip locked
+  loop
+    v_token := gen_random_uuid();
+    update bolagio_channel_message_deliveries set claim_token = v_token,
+      claim_expires_at = p_now + make_interval(secs => greatest(30, least(900, p_lease_seconds)))
+    where id = r.id;
+    v_claimed := v_claimed || jsonb_build_object('id', r.id, 'claimToken', v_token, 'kind', r.kind,
+      'externalBookingId', r.external_booking_id, 'textSha256', r.text_sha256, 'postStartedAt', r.post_started_at);
+  end loop;
+  return jsonb_build_object('claimed', v_claimed);
+end $$;
+
+-- found      → sent. The guest has it.
+-- not read   → stays uncertain, looked at again in 5 minutes.
+-- not found, still young → stays uncertain (a thread can lag behind a POST).
+-- not found after `p_give_up_after_seconds` → failed, NOT retryable. A person
+--   decides: the message did not arrive (requeue sends it again) or it did
+--   and the thread lags (mark it handled). Never an automatic second send.
+create or replace function bolagio_settle_channel_reconciliation(
+  p_id uuid,
+  p_claim_token uuid,
+  p_read_ok boolean,
+  p_found boolean,
+  p_provider_message_id text default null,
+  p_now timestamptz default now(),
+  p_give_up_after_seconds integer default 1800
+) returns text
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare v_row bolagio_channel_message_deliveries;
+begin
+  select * into v_row from bolagio_channel_message_deliveries where id = p_id for update;
+  if not found or v_row.status <> 'uncertain' or v_row.claim_token is distinct from p_claim_token then return 'ignored'; end if;
+
+  if p_read_ok and p_found then
+    update bolagio_channel_message_deliveries set status = 'sent', sent_at = coalesce(v_row.post_started_at, p_now),
+      claim_expires_at = null, claim_token = null, reconcile_after = null,
+      reconcile_attempts = reconcile_attempts + 1,
+      provider_message_id = coalesce(left(p_provider_message_id, 200), 'found-in-thread'),
+      last_error = null
+    where id = p_id;
+    return 'sent';
+  end if;
+
+  if p_read_ok and v_row.post_started_at is not null
+     and p_now - v_row.post_started_at > make_interval(secs => greatest(300, p_give_up_after_seconds)) then
+    update bolagio_channel_message_deliveries set status = 'failed', failed_at = p_now, retryable = false,
+      claim_expires_at = null, claim_token = null, reconcile_after = null,
+      reconcile_attempts = reconcile_attempts + 1,
+      last_error = 'not found in the thread after the reconciliation window; check the thread, then requeue or leave'
+    where id = p_id;
+    return 'failed';
+  end if;
+
+  update bolagio_channel_message_deliveries set claim_expires_at = null, claim_token = null,
+    reconcile_after = p_now + interval '5 minutes', reconcile_attempts = reconcile_attempts + 1,
+    last_error = case when p_read_ok then 'not yet found in the thread' else 'thread could not be read' end
+  where id = p_id;
+  return 'waiting';
+end $$;
+
+-- An operator's explicit retry of a delivery that failed for good, or of an
+-- uncertain one after they checked the thread themselves. The only path by
+-- which a message whose send had started can ever be sent a second time.
 create or replace function bolagio_requeue_channel_message(p_id uuid, p_actor text) returns boolean
 language plpgsql
 set search_path = public, pg_temp
@@ -326,13 +533,60 @@ as $$
 declare v_row bolagio_channel_message_deliveries;
 begin
   select * into v_row from bolagio_channel_message_deliveries where id = p_id for update;
-  if not found or v_row.status <> 'failed' then return false; end if;
+  if not found or v_row.status not in ('failed','uncertain') then return false; end if;
   update bolagio_channel_message_deliveries set status = 'pending', retryable = true, next_attempt_at = null,
-    claim_expires_at = null, max_attempts = greatest(max_attempts, attempts + 3),
+    claim_expires_at = null, claim_token = null, post_started_at = null, text_sha256 = null, reconcile_after = null,
+    max_attempts = greatest(max_attempts, attempts + 3),
     requeued_at = now(), requeued_by = left(p_actor, 200)
   where id = p_id;
   return true;
 end $$;
+
+-- ── What a person must look at ─────────────────────────────────────────────
+-- Read-only. One row per problem, worst first. `urgent` = an arriving guest
+-- may be standing at the door without access instructions.
+create or replace function bolagio_channel_message_attention(
+  p_sources text[] default array['airbnb'],
+  p_now timestamptz default now(),
+  p_checkin_expected_by time default '12:00'
+) returns jsonb
+language sql stable
+set search_path = public, pg_temp
+as $$
+  with problems as (
+    -- A delivery that will not go by itself.
+    select d.id::text as delivery_id, d.external_booking_id, d.kind, d.status,
+           case when d.status = 'uncertain' then 'send_outcome_unknown'
+                when d.last_error like 'not rendered: access_instructions%' then 'access_instructions_missing'
+                when d.last_error like 'not rendered:%' then 'not_rendered'
+                when d.last_error like 'apartment mismatch%' then 'apartment_mismatch'
+                else 'failed' end as reason,
+           (d.kind = 'checkin' and (p_now at time zone u.timezone)::date = d.anchor_on) as urgent
+    from bolagio_channel_message_deliveries d
+    join bolagio_units u on u.id = d.unit_id
+    where d.status = 'uncertain'
+       or (d.status = 'failed' and (not d.retryable or d.attempts >= d.max_attempts))
+       or (d.status = 'failed' and d.kind = 'checkin')
+    union all
+    -- An active channel stay arriving today with no check-in message sent
+    -- by the expected time — including the case where none was ever planned.
+    select null, s.external_booking_id, 'checkin', coalesce(d.status, 'missing'), 'checkin_not_sent', true
+    from bolagio_reservations s
+    join bolagio_units u on u.id = s.unit_id
+    left join bolagio_channel_message_deliveries d
+      on d.reservation_id = s.id and d.kind = 'checkin' and d.anchor_on = s.check_in and d.status <> 'suppressed'
+    where s.status_class = 'active' and s.direct_intent_id is null
+      and s.source::text = any (coalesce(p_sources, array[]::text[]))
+      and s.check_in = (p_now at time zone u.timezone)::date
+      and (p_now at time zone u.timezone)::time >= p_checkin_expected_by
+      and coalesce(d.status, 'missing') not in ('sent','uncertain','failed')
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'deliveryId', delivery_id, 'externalBookingId', external_booking_id, 'kind', kind,
+           'status', status, 'reason', reason, 'urgent', urgent)
+         order by urgent desc, kind), '[]'::jsonb)
+  from problems
+$$;
 
 -- ── Scheduler heartbeat: WIDENED, never narrowed ───────────────────────────
 do $$ begin
@@ -347,10 +601,14 @@ declare fn text;
 begin
   foreach fn in array array[
     'bolagio_channel_message_due(text,date,date,date,integer,integer,integer,integer)',
-    'bolagio_plan_channel_messages(text[],timestamptz)',
-    'bolagio_claim_channel_messages(integer,integer,timestamptz,time,time)',
-    'bolagio_complete_channel_message(uuid,text,text,text,text,text,boolean,timestamptz)',
-    'bolagio_requeue_channel_message(uuid,text)'
+    'bolagio_plan_channel_messages(text[],timestamptz,timestamptz)',
+    'bolagio_claim_channel_messages(integer,integer,timestamptz,time,time,time)',
+    'bolagio_mark_channel_message_posting(uuid,uuid,text,timestamptz)',
+    'bolagio_complete_channel_message(uuid,uuid,text,text,text,text,text,boolean,timestamptz)',
+    'bolagio_claim_channel_reconciliations(integer,integer,timestamptz)',
+    'bolagio_settle_channel_reconciliation(uuid,uuid,boolean,boolean,text,timestamptz,integer)',
+    'bolagio_requeue_channel_message(uuid,text)',
+    'bolagio_channel_message_attention(text[],timestamptz,time)'
   ] loop
     execute format('revoke all on function %s from public, anon, authenticated', fn);
     execute format('grant execute on function %s to service_role', fn);

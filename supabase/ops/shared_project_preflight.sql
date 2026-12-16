@@ -32,6 +32,7 @@
 --   #14  20261014120000_channel_turnovers              ← after #13 (one column, one function)
 --   #15  20261214120000_commercial_policies            ← after #14 (one new table, two functions)
 --   #16  20261215120000_payment_provider_neutrality    ← after #15 (enum value, one table, finance checks/views)
+--   #17  20261216120000_channel_guest_messages         ← after #16 (one table, functions, scheduler job check widened)
 --
 -- On ALL IN ONE (checked read-only 2026-09-26/27) #1–#11 are applied and #12
 -- is not. This script REQUIRES #1–#11 and reports #12 either way: it passes
@@ -98,7 +99,7 @@ end $$;
 -- (not even a temporary object) is created.
 do $$
 declare
-  r record; missing text := ''; gap text := ''; first_missing int := null; twelve boolean := false; thirteen boolean := false; fourteen boolean := false; fifteen boolean := false; sixteen boolean := false;
+  r record; missing text := ''; gap text := ''; first_missing int := null; twelve boolean := false; thirteen boolean := false; fourteen boolean := false; fifteen boolean := false; sixteen boolean := false; seventeen boolean := false;
 begin
   for r in
     select * from (values
@@ -123,7 +124,9 @@ begin
   (15, '20261214120000_commercial_policies',           to_regclass('public.bolagio_commercial_policies') is not null
                                                        and to_regprocedure('public.bolagio_activate_commercial_policy(uuid,text)') is not null),
   (16, '20261215120000_payment_provider_neutrality',   to_regclass('public.bolagio_payment_attempts') is not null
-                                                       and to_regprocedure('public.bolagio_open_payment_attempt(uuid,bolagio_payment_provider,text)') is not null)
+                                                       and to_regprocedure('public.bolagio_open_payment_attempt(uuid,bolagio_payment_provider,text)') is not null),
+  (17, '20261216120000_channel_guest_messages',        to_regclass('public.bolagio_channel_message_deliveries') is not null
+                                                       and to_regprocedure('public.bolagio_mark_channel_message_posting(uuid,uuid,text,timestamptz)') is not null)
 ) as c(n, migration, applied)
     order by n
   loop
@@ -137,6 +140,7 @@ begin
     if r.n = 14 then fourteen := r.applied; end if;
     if r.n = 15 then fifteen := r.applied; end if;
     if r.n = 16 then sixteen := r.applied; end if;
+    if r.n = 17 then seventeen := r.applied; end if;
   end loop;
   if gap <> '' then
     raise exception 'PREFLIGHT FAILED: the chain is out of order (%). Restore from backup or finish it by hand, in order.', gap;
@@ -170,6 +174,11 @@ begin
   else
     raise notice 'info — #16 payment provider neutrality not applied: apply it after #15';
   end if;
+  if seventeen then
+    raise notice 'ok — #17 channel guest messages applied (re-applying it is idempotent)';
+  else
+    raise notice 'info — #17 channel guest messages not applied: apply it after #16';
+  end if;
 end $$;
 
 \echo ''
@@ -199,6 +208,32 @@ do $$ begin
     raise exception 'PREFLIGHT FAILED: a #16 trigger name is used on another table';
   end if;
   raise notice 'ok — #16 prerequisites present and its names are free or its own';
+end $$;
+
+\echo ''
+\echo '── 3f. #17 prerequisites and names (20261216 channel guest messages) ──'
+do $$ begin
+  -- #17 references bolagio_reservations (#10), bolagio_units / _unit_integrations
+  -- (#1) and bolagio_scheduler_runs (#6), widens the scheduler job check by
+  -- its name, and creates one table with eight functions.
+  if to_regclass('public.bolagio_reservations') is null or to_regclass('public.bolagio_unit_integrations') is null
+     or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'bolagio_units' and column_name = 'prearrival_days') then
+    raise exception 'PREFLIGHT FAILED: #17 needs bolagio_reservations, bolagio_unit_integrations and the unit message settings';
+  end if;
+  if to_regclass('public.bolagio_scheduler_runs') is not null
+     and not exists (select 1 from pg_constraint where conname = 'bolagio_scheduler_runs_job_check' and conrelid = 'public.bolagio_scheduler_runs'::regclass) then
+    raise exception 'PREFLIGHT FAILED: #17 replaces bolagio_scheduler_runs_job_check; it is not there under that name. Inspect before applying.';
+  end if;
+  if to_regclass('public.bolagio_channel_message_deliveries') is not null
+     and not exists (select 1 from information_schema.columns where table_schema = 'public'
+                       and table_name = 'bolagio_channel_message_deliveries' and column_name = 'dedupe_key') then
+    raise exception 'PREFLIGHT FAILED: public.bolagio_channel_message_deliveries exists with a shape #17 did not create. Inspect it; do not apply #17 over it.';
+  end if;
+  if exists (select 1 from pg_indexes where indexname in ('bolagio_channel_message_deliveries_reservation_idx','bolagio_channel_message_deliveries_open_idx')
+               and tablename <> 'bolagio_channel_message_deliveries') then
+    raise exception 'PREFLIGHT FAILED: a #17 index name is used on another table';
+  end if;
+  raise notice 'ok — #17 prerequisites present and its names are free or its own';
 end $$;
 
 \echo ''
@@ -408,7 +443,9 @@ declare
     -- #15
     'bolagio_commercial_policies',
     -- #16
-    'bolagio_payment_attempts'];
+    'bolagio_payment_attempts',
+    -- #17
+    'bolagio_channel_message_deliveries'];
   expected_views constant text[] := array[
     'bolagio_finance_cash_monthly', 'bolagio_finance_exception_counts', 'bolagio_finance_ledger_lines',
     'bolagio_finance_ota_payout_totals', 'bolagio_finance_pl_monthly', 'bolagio_finance_unit_monthly',
@@ -497,7 +534,17 @@ declare
     -- #16
     'bolagio_open_payment_attempt(uuid,bolagio_payment_provider,text)', 'bolagio_bind_payment_attempt(uuid,text)',
     'bolagio_close_payment_attempt(uuid,text,text)', 'bolagio_payment_attempt_guard()',
-    'bolagio_payment_attempt_on_capture()'];
+    'bolagio_payment_attempt_on_capture()',
+    -- #17
+    'bolagio_channel_message_due(text,date,date,date,integer,integer,integer,integer)',
+    'bolagio_plan_channel_messages(text[],timestamp with time zone,timestamp with time zone)',
+    'bolagio_claim_channel_messages(integer,integer,timestamp with time zone,time without time zone,time without time zone,time without time zone)',
+    'bolagio_mark_channel_message_posting(uuid,uuid,text,timestamp with time zone)',
+    'bolagio_complete_channel_message(uuid,uuid,text,text,text,text,text,boolean,timestamp with time zone)',
+    'bolagio_claim_channel_reconciliations(integer,integer,timestamp with time zone)',
+    'bolagio_settle_channel_reconciliation(uuid,uuid,boolean,boolean,text,timestamp with time zone,integer)',
+    'bolagio_requeue_channel_message(uuid,text)',
+    'bolagio_channel_message_attention(text[],timestamp with time zone,time without time zone)'];
   r record; collisions text := ''; n_rel int := 0; n_type int := 0; n_fn int := 0;
 begin
   for r in

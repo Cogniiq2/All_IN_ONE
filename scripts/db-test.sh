@@ -113,7 +113,9 @@ psql "$TEST" -v ON_ERROR_STOP=1 -f tests/sql/channel-messages.sql 2>&1 \
 echo "── running the concurrent race ──"
 tests/sql/race.sh "$TEST"
 echo "── running the concurrent delivery-ledger race ──"
-tests/sql/race-delivery.sh "$TEST" 
+tests/sql/race-delivery.sh "$TEST"
+echo "── running the concurrent channel-message race ──"
+tests/sql/race-channel-messages.sh "$TEST"
 
 # An `[ … ] && echo` as the last line would make a fully green run against an
 # existing cluster (DATABASE_URL set) exit 1.

@@ -42,6 +42,8 @@ import {
   type ReservationDetailDto,
 } from '@/lib/admin/dto';
 import { collectAttention, LEVEL_ORDER, OUTBOX_BACKLOG_MS, PAYMENT_EVENT_STUCK_MS } from '@/lib/admin/attention';
+import { channelMessagingEnabled, channelMessagingSources } from '@/lib/messaging/channel/config';
+import { analyzePricingCoverage, pricingFloorsFromEnv } from '@/lib/ops/pricing-coverage';
 import { deriveAlerts, RESERVATION_STALE_MS, SCHEDULER_INTERVAL_MS, WEBHOOK_FAILURE_LOOKBACK_MS, type AlertReport } from '@/lib/ops/alerts';
 import { closedRanges, nightsCovered } from '@/lib/admin/calendar';
 import { buildPerformance, type PerformanceReport } from '@/lib/admin/performance';
@@ -1330,11 +1332,13 @@ async function refundSummary(source: Awaited<ReturnType<typeof rowSource>>): Pro
 /** The completion-phase inputs `deriveAlerts` takes, each `null` when it could not be read. */
 async function completionAlertInputs(source: Awaited<ReturnType<typeof rowSource>>, now: Date) {
   const today = propertyTodayIso(now);
-  const [deliveryRows, turnoverRows, health, refunds] = await Promise.all([
+  const [deliveryRows, turnoverRows, health, refunds, channelMessages, pricedDays] = await Promise.all([
     source.messageDeliveries({ statuses: ['pending', 'sending', 'failed'], limit: 300 }).catch(() => null),
     source.turnovers({ statuses: OPEN_TURNOVER_STATUSES, limit: 200 }).catch(() => null),
     source.integrationHealth().catch(() => null),
     refundSummary(source),
+    channelMessagingEnabled() ? source.channelMessageAttention({ sources: channelMessagingSources() }).catch(() => null) : Promise.resolve(undefined),
+    source.pricedDays({ from: today }).catch(() => null),
   ]);
   const board = deliveryRows ? buildAutomationsBoard(deliveryRows) : null;
   const cleaning = turnoverRows ? buildCleaningBoard(turnoverRows, today, now) : null;
@@ -1343,6 +1347,10 @@ async function completionAlertInputs(source: Awaited<ReturnType<typeof rowSource
     turnovers: cleaning ? { overdue: cleaning.counts.overdue, unassignedSoon: [...cleaning.dueToday, ...cleaning.upcoming].filter((t) => t.attention === 'unassigned').length } : null,
     integrations: health ? integrationSignals(health) : null,
     refunds,
+    channelMessages,
+    pricing: pricedDays
+      ? analyzePricingCoverage(pricedDays, { today, floorCents: pricingFloorsFromEnv(process.env.PRICING_FLOOR_CENTS) })
+      : null,
   };
 }
 

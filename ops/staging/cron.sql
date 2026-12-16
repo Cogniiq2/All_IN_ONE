@@ -84,11 +84,11 @@ $$);
 
 -- ── Guest messages for channel (Airbnb) reservations ───────────────────────
 --
--- Every 15 minutes. Harmless while CHANNEL_MESSAGING_ENABLED is not 'true':
+-- Every 5 minutes. Harmless while CHANNEL_MESSAGING_ENABLED is not 'true':
 -- the route answers {"enabled":false} and touches nothing. When on, the
--- database decides what is due and only sends 09:00–21:00 in the unit's
--- clock. docs/channel-guest-messages.md.
-select cron.schedule('bolagio-channel-messages', '*/15 * * * *', $$
+-- database decides what is due; ordinary messages 09:00–21:00, the check-in
+-- message until midnight. Every 5 min so a late same-day booking is served. docs/channel-guest-messages.md.
+select cron.schedule('bolagio-channel-messages', '*/5 * * * *', $$
   select net.http_post(
     url     := current_setting('app.site_url') || '/api/internal/channel-messages',
     headers := jsonb_build_object('content-type','application/json',

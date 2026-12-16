@@ -223,8 +223,8 @@ export const apartments: Apartment[] = [
     bedroomPackages: ['one_bedroom', 'two_bedroom'],
     detail: [
       {
-        de: 'Das Penthouse liegt in der Schulstraße, mitten in der Bayreuther Innenstadt, und hat eine Dachterrasse. Es gehört unserer Familie, wird von uns selbst betreut und vor jedem Aufenthalt persönlich vorbereitet — kein Schlüsselkasten, keine Verwaltung dazwischen.',
-        en: 'The penthouse is on Schulstraße, in the middle of central Bayreuth, and has a roof terrace. It belongs to our family, we look after it ourselves, and we prepare it personally before every stay — no key box, no management company in between.',
+        de: 'Das Penthouse liegt in der Schulstraße, mitten in der Bayreuther Innenstadt, und hat eine Dachterrasse. Es gehört unserer Familie, wird von uns selbst betreut und vor jedem Aufenthalt persönlich vorbereitet — ohne Verwaltung dazwischen.',
+        en: 'The penthouse is on Schulstraße, in the middle of central Bayreuth, and has a roof terrace. It belongs to our family, we look after it ourselves, and we prepare it personally before every stay — no management company in between.',
       },
       {
         de: 'Wer mit mehreren Personen anreist, kann beide Wohnungen im selben Haus zusammen anfragen. Für Familien und Festspielgruppen ist das häufig die bessere Lösung als zwei Hotelzimmer.',

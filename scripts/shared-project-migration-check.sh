@@ -23,6 +23,9 @@
 #  11  #16 (20261215 payment provider neutrality): the same cycle, plus the
 #      rollback's refusal once a Stripe payment is recorded, and PayPal attempt
 #      history kept byte-for-byte by the rollback and reconciled on re-apply
+#  12  #17 (20261216 channel guest messages): the same cycle; the rollback
+#      keeps the delivery ledger (evidence of what guests were sent) and
+#      re-apply works over the retained rows
 #   7  rollback_20260927 in one transaction → #1–#11 state again (preflight
 #      passes, verify refuses) → re-apply twice → verify passes → still no
 #      non-bolagio change
@@ -354,6 +357,41 @@ if psql "$T" -1 -v ON_ERROR_STOP=1 -q \
   && pass "…and #16 is still in place, the probe gone" || fail "the refused rollback changed something"
 got="$(psql "$T" -Atc "select count(*) from bolagio_reservations")"
 [ "$got" = "1" ] && pass "BoLaGio data survived #16 apply, rollback and re-apply" || fail "BoLaGio data changed across #16 ($got reservations)"
+
+echo "── 12. #17 (20261216 channel guest messages): apply, verify, roll back, re-apply ──"
+SEP17=supabase/migrations/20261216120000_channel_guest_messages.sql
+must_pass "the preflight passes before #17" supabase/ops/shared_project_preflight.sql
+grep -q "#17 channel guest messages not applied" "$WORK/out.txt" && pass "…and reports #17 not applied" || fail "it did not report #17 not applied"
+if psql "$T" -1 -v ON_ERROR_STOP=1 -q -f "$SEP17" > "$WORK/apply.txt" 2>&1; then pass "20261216 applied in one transaction"; else fail "20261216 did not apply"; cat "$WORK/apply.txt"; fi
+must_pass "the preflight passes after #17" supabase/ops/shared_project_preflight.sql
+grep -q "#17 channel guest messages applied" "$WORK/out.txt" && pass "…and reports #17 applied" || fail "it did not report #17 applied"
+must_pass "shared-project verify passes after #17" supabase/ops/shared_project_verify.sql
+grep -q "#17 an uncertain send is never automatically retryable" "$WORK/out.txt" && pass "the #17 assertions ran" || fail "the #17 assertions did not run"
+fingerprint > "$WORK/fp_17.txt"
+diff -q "$WORK/fp_before.txt" "$WORK/fp_17.txt" >/dev/null && pass "#17 touched nothing outside bolagio_" || { fail "#17 changed a non-bolagio object"; diff "$WORK/fp_before.txt" "$WORK/fp_17.txt" | head; }
+# One ledger row: the rollback must keep it.
+psql "$T" -q -v ON_ERROR_STOP=1 <<'SQL' >/dev/null
+insert into bolagio_reservations (unit_id, provider, external_booking_id, provider_status, status_class, check_in, check_out, source)
+select id, 'beds24', 'rb-17', 'confirmed', 'active', current_date + 30, current_date + 33, 'airbnb' from bolagio_units where slug = 'schulstrasse-i';
+select bolagio_plan_channel_messages(array['airbnb'], now(), now() - interval '1 hour');
+SQL
+LEDGER_ROWS="select md5(coalesce(string_agg(t::text, ',' order by t.id), '')) from bolagio_channel_message_deliveries t"
+ledger_before="$(psql "$T" -Atc "$LEDGER_ROWS")"
+if psql "$T" -1 -v ON_ERROR_STOP=1 -q -f supabase/ops/rollback_20261216.sql > "$WORK/rb.txt" 2>&1; then pass "rollback_20261216 ran in one transaction"; else fail "rollback_20261216 failed"; cat "$WORK/rb.txt"; fi
+[ "$(psql "$T" -Atc "$LEDGER_ROWS")" = "$ledger_before" ] && pass "the rollback kept the delivery ledger byte-for-byte" || fail "the rollback changed the delivery ledger"
+must_pass "after the #17 rollback the preflight passes" supabase/ops/shared_project_preflight.sql
+grep -q "#17 channel guest messages not applied" "$WORK/out.txt" && pass "…and reports #17 not applied again" || fail "rollback left #17 detectable"
+must_pass "the verify passes in the rolled-back state" supabase/ops/shared_project_verify.sql
+for i in 1 2; do
+  psql "$T" -1 -v ON_ERROR_STOP=1 -q -f "$SEP17" > "$WORK/apply.txt" 2>&1 && pass "re-apply $i of 20261216" || { fail "re-apply $i of 20261216 failed"; cat "$WORK/apply.txt"; }
+done
+must_pass "the verify passes after the #17 rollback and two re-applies" supabase/ops/shared_project_verify.sql
+[ "$(psql "$T" -Atc "$LEDGER_ROWS")" = "$ledger_before" ] && pass "re-apply kept the retained ledger rows" || fail "re-apply altered retained ledger rows"
+psql "$T" -q -c "delete from bolagio_channel_message_deliveries; delete from bolagio_reservations where external_booking_id = 'rb-17'" >/dev/null
+fingerprint > "$WORK/fp_17b.txt"
+diff -q "$WORK/fp_before.txt" "$WORK/fp_17b.txt" >/dev/null && pass "#17 cycle touched nothing outside bolagio_" || { fail "#17 cycle changed a non-bolagio object"; diff "$WORK/fp_before.txt" "$WORK/fp_17b.txt" | head; }
+got="$(psql "$T" -Atc "select count(*) from bolagio_reservations")"
+[ "$got" = "1" ] && pass "BoLaGio data survived #17 apply, rollback and re-apply" || fail "BoLaGio data changed across #17 ($got reservations)"
 
 rm -rf "$WORK"
 psql "$DATABASE_URL" -q -c "drop database if exists $DB;" >/dev/null 2>&1 || true

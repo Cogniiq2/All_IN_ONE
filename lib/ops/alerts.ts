@@ -60,6 +60,14 @@ export interface AlertInput {
    * read (reported as not instrumented), `undefined` on a caller without it.
    */
   reservationSync?: ReservationSyncHealthRow | null;
+  /**
+   * Channel guest-message problems (Airbnb via the Beds24 thread). `null` when
+   * #17 is not applied or could not be read; `undefined` on a caller without
+   * channel messaging. Ids and reasons only.
+   */
+  channelMessages?: Array<{ externalBookingId: string; kind: string; reason: string; urgent: boolean }> | null;
+  /** Pricing coverage findings (lib/ops/pricing-coverage.ts); `null` when unreadable, `undefined` when not wired. */
+  pricing?: Array<{ unitSlug: string; code: string; count: number; dates: string[] }> | null;
   /** Integration signals; `null` when the health table could not be read. */
   integrations?: IntegrationSignalDto[] | null;
   /** Finance exceptions (lib/finance/attention.ts); `null` when finance could not be read, `undefined` on a caller that has no finance. */
@@ -303,6 +311,59 @@ export function deriveAlerts(input: AlertInput): AlertReport {
         title: 'Beds24 webhook refresh failed',
         detail: `${r.failedWebhooks} Beds24 notification${r.failedWebhooks === 1 ? '' : 's'} could not be applied when received. They are retried automatically every few minutes, and the scheduled import covers them too.`,
         count: r.failedWebhooks,
+      });
+    }
+  }
+
+  /* ── Pricing coverage ───────────────────────────────────────────────── */
+  if (input.pricing === null) {
+    notInstrumented.push('pricing coverage');
+  } else if (input.pricing) {
+    const describe: Record<string, string> = {
+      HORIZON_SHORT: 'prices end before the selling horizon (Airbnb sells 365 days ahead)',
+      OPEN_UNPRICED: 'nights are open for sale without a price; a channel may fall back to the rack rate',
+      RACK_RATE_PRICE: 'nights are priced at exactly the rack rate, the fingerprint of a fallback',
+      BELOW_FLOOR: 'nights are priced below the floor set for the apartment',
+    };
+    for (const f of input.pricing) {
+      alerts.push({
+        level: f.code === 'HORIZON_SHORT' ? 'MEDIUM' : 'HIGH',
+        code: `PRICING_${f.code}`,
+        title: `Pricing check: ${f.unitSlug}`,
+        detail: `${describe[f.code] ?? f.code}${f.dates.length ? ` (${f.code === 'HORIZON_SHORT' ? 'last priced night' : 'e.g.'} ${f.dates.join(', ')})` : ''}. Check the Daily Price Rules in Beds24 before the channels sell these nights.`,
+        count: f.count,
+      });
+    }
+  }
+
+  /* ── Channel guest messages ─────────────────────────────────────────── */
+  if (input.channelMessages === null) {
+    notInstrumented.push('channel guest messages');
+  } else if (input.channelMessages) {
+    const urgent = input.channelMessages.filter((m) => m.urgent);
+    const rest = input.channelMessages.filter((m) => !m.urgent);
+    if (urgent.length > 0) {
+      alerts.push({
+        level: 'CRITICAL',
+        code: 'CHANNEL_CHECKIN_MESSAGE_MISSING',
+        title: 'Guest arriving today without confirmed check-in instructions',
+        detail:
+          'An Airbnb guest arrives today and the check-in message has not been confirmed as sent ' +
+          `(${Array.from(new Set(urgent.map((m) => m.reason.replace(/_/g, ' ')))).join(', ')}). ` +
+          'Check the message thread in Beds24 now and send the access instructions by hand if they are missing.',
+        count: urgent.length,
+        references: urgent.map((m) => m.externalBookingId).slice(0, 10),
+      });
+    }
+    if (rest.length > 0) {
+      alerts.push({
+        level: 'HIGH',
+        code: 'CHANNEL_MESSAGE_NEEDS_PERSON',
+        title: 'Channel guest message needs a person',
+        detail:
+          'A guest message to a channel booking failed for good or its delivery is unknown. Check the Beds24 thread; requeue only if it did not arrive.',
+        count: rest.length,
+        references: rest.map((m) => m.externalBookingId).slice(0, 10),
       });
     }
   }

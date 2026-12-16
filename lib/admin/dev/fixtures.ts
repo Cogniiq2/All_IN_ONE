@@ -525,6 +525,12 @@ export function fixtureRowSource(): RowSource {
     async integrationHealth() {
       return INTEGRATION_HEALTH.map((r) => ({ ...r }));
     },
+    async channelMessageAttention() {
+      return [];
+    },
+    async pricedDays() {
+      return [];
+    },
     async reservationSyncHealth() {
       // Synthetic: every upcoming reservation seen within the hour, one
       // webhook forty minutes ago, nothing left unrepaired.

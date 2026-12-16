@@ -269,6 +269,15 @@ export interface InventoryMetaRow {
   oldest_sync: string | null;
 }
 
+export interface ChannelMessageAttentionRow {
+  deliveryId: string | null;
+  externalBookingId: string;
+  kind: string;
+  status: string;
+  reason: 'send_outcome_unknown' | 'access_instructions_missing' | 'not_rendered' | 'apartment_mismatch' | 'failed' | 'checkin_not_sent';
+  urgent: boolean;
+}
+
 export interface SchedulerStatusRow {
   job: 'reconcile' | 'inventory_sync' | 'operations' | 'reservation_sync';
   started_at: string;
@@ -417,6 +426,14 @@ export interface RowSource {
   integrationHealth(): Promise<IntegrationHealthRow[]>;
   /** How fresh the imported Beds24 reservations are, and what the webhook path left unrepaired. */
   reservationSyncHealth(query: { today: string; staleBefore: string; failedSince: string }): Promise<ReservationSyncHealthRow>;
+  /**
+   * Channel guest-message problems (bolagio_channel_message_attention, #17):
+   * ids, kinds and reasons only — never a text or an access code. `null`
+   * when migration #17 is not applied.
+   */
+  channelMessageAttention(query: { sources: string[] }): Promise<ChannelMessageAttentionRow[] | null>;
+  /** The cached nightly calendar from `from` on, for the pricing-coverage check. */
+  pricedDays(query: { from: string }): Promise<Array<{ unitSlug: string; date: string; isAvailable: boolean; priceCents: number | null }>>;
 }
 
 /** Freshness of `bolagio_reservations` against Beds24. Counts and timestamps only. */
