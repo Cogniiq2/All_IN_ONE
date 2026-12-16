@@ -11,7 +11,7 @@ approved the exact apartment and dates (§2).
 |---|---|---|
 | `APP_ENV` | `staging` | `wrangler.jsonc` → `env.staging.vars` |
 | `BEDS24_MODE` | `live` (the real account) | same |
-| `DIRECT_BOOKING_ENABLED` | `true` | same |
+| `DIRECT_BOOKING_ENABLED` | `false` since 16 Dec 2026 (owner decision during the Atelier staging rollout). Set `true` in its own commit before this test run | same |
 | `PAYPAL_MODE` | `sandbox` (`live` is refused on staging: `LIVE_PAYPAL_ON_STAGING`) | same |
 | `OPERATOR_PAID_CANCELLATION_ENABLED` | `true`: an administrator may cancel the paid test booking through the saga | same |
 | `BOOKING_TEST_TERMS` | `true`: the checkout shows texts labelled "TESTBEDINGUNGEN — keine gültige Regelung" (refused on production) | same |
