@@ -212,3 +212,8 @@ No implementation, no deploy, no migration, no DNS or provider change, no email 
 SV Heinersreuth was read as a reference only (a read-only clone) and was not modified. The Atelier staging
 preview is untouched and verified working on the live staging Worker. `DIRECT_BOOKING_ENABLED=false` and
 `ATELIER_SALES_ENABLED=false` are unchanged everywhere (V-live).
+
+## 7. After the audit
+
+- [07 — Implementation contract (zero-budget phase)](07-implementation-spec.md)
+- [08 — Review at €0, then the exact infrastructure still needed](08-review-and-infrastructure.md)
