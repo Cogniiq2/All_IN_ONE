@@ -53,6 +53,14 @@ PGRST_PORT="${BOLAGIO_STACK_PGRST_PORT:-56434}"
 POSTGREST="${POSTGREST_BIN:-.tools/postgrest}"
 JWT_SECRET="${BOLAGIO_STACK_JWT_SECRET:-bolagio-local-stack-jwt-secret-not-for-any-real-project}"
 DB_NAME="bolagio_stack"
+# The Atelier's OWN database (docs/atelier/README.md): a second database and a
+# second PostgREST, exactly as production has a second Supabase project.
+ATELIER_DB_NAME="atelier_stack"
+ATELIER_REST_PORT="${BOLAGIO_STACK_ATELIER_REST_PORT:-56437}"
+ATELIER_PGRST_PORT="${BOLAGIO_STACK_ATELIER_PGRST_PORT:-56438}"
+ATELIER_MIGRATIONS=(
+  supabase/atelier/migrations/20261216120000_atelier_core.sql
+)
 
 PGBIN="${PGBIN:-$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)}"
 SOCK="$STACK_DIR/sock"
@@ -89,13 +97,13 @@ db_url() { echo "postgres://postgres@/$DB_NAME?host=$(realpath "$SOCK")&port=$PG
 # already a requirement of the repository; no extra tool.
 mint_jwt() {
   node -e '
-    const [secret, role] = process.argv.slice(1);
+    const [secret, role, iss] = process.argv.slice(1);
     const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
     const header = b64({ alg: "HS256", typ: "JWT" });
-    const payload = b64({ role, iss: "bolagio-local-stack", iat: 1700000000, exp: 4102444800 });
+    const payload = b64({ role, iss: iss || "bolagio-local-stack", iat: 1700000000, exp: 4102444800 });
     const sig = require("crypto").createHmac("sha256", secret).update(`${header}.${payload}`).digest("base64url");
     process.stdout.write(`${header}.${payload}.${sig}`);
-  ' "$JWT_SECRET" "$1"
+  ' "$JWT_SECRET" "$1" "${2:-}"
 }
 
 wait_for() { # url, tries
@@ -181,7 +189,35 @@ CONF
   echo $! > "$STACK_DIR/proxy.pid"
   wait_for "http://127.0.0.1:$REST_PORT/rest/v1/" 80
 
-  local SERVICE ANON
+  # ── The Atelier database + its own PostgREST (schema atelier only) ──
+  psql "$ADMIN" -q -c "drop database if exists $ATELIER_DB_NAME;" -c "create database $ATELIER_DB_NAME;"
+  local ADB; ADB="postgres://postgres@/$ATELIER_DB_NAME?host=$(realpath "$SOCK")&port=$PG_PORT"
+  psql "$ADB" -q -v ON_ERROR_STOP=1 -c "grant usage on schema public to anon, authenticated, service_role;"
+  echo "── applying Atelier migrations ──"
+  for f in "${ATELIER_MIGRATIONS[@]}"; do
+    echo "   $f"
+    psql "$ADB" -v ON_ERROR_STOP=1 -q -f "$f" 2>&1 | grep -vE "NOTICE|^$" || true
+  done
+  cat > "$STACK_DIR/postgrest-atelier.conf" <<CONF
+db-uri = "postgres://authenticator:authenticator@localhost:$PG_PORT/$ATELIER_DB_NAME"
+db-schemas = "atelier"
+db-anon-role = "anon"
+db-pool = 6
+server-host = "127.0.0.1"
+server-port = $ATELIER_PGRST_PORT
+jwt-secret = "$JWT_SECRET"
+log-level = "error"
+CONF
+  nohup "$POSTGREST" "$STACK_DIR/postgrest-atelier.conf" > "$STACK_DIR/postgrest-atelier.log" 2>&1 &
+  echo $! > "$STACK_DIR/postgrest-atelier.pid"
+  wait_for "http://127.0.0.1:$ATELIER_PGRST_PORT/" 80 || true
+  nohup node scripts/stack-proxy.mjs "$ATELIER_REST_PORT" "$ATELIER_PGRST_PORT" > "$STACK_DIR/proxy-atelier.log" 2>&1 &
+  echo $! > "$STACK_DIR/proxy-atelier.pid"
+
+  local SERVICE ANON ATELIER_SERVICE ATELIER_ANON
+  # A distinct issuer, so the two service keys differ (config.ts refuses equal keys).
+  ATELIER_SERVICE="$(mint_jwt service_role bolagio-local-atelier)"
+  ATELIER_ANON="$(mint_jwt anon bolagio-local-atelier)"
   SERVICE="$(mint_jwt service_role)"
   ANON="$(mint_jwt anon)"
   # Values are quoted: DATABASE_URL carries '&', which an unquoted `source`
@@ -193,12 +229,16 @@ SUPABASE_ANON_KEY="$ANON"
 DATABASE_URL="$DB"
 BOLAGIO_STACK_REST_PORT="$REST_PORT"
 BOLAGIO_STACK_PG_PORT="$PG_PORT"
+ATELIER_SUPABASE_URL="http://127.0.0.1:$ATELIER_REST_PORT"
+ATELIER_SUPABASE_SERVICE_ROLE_KEY="$ATELIER_SERVICE"
+ATELIER_SUPABASE_ANON_KEY="$ATELIER_ANON"
+ATELIER_DATABASE_URL="$ADB"
 ENV
   echo "stack up: $ENV_FILE"
 }
 
 cmd_down() {
-  for p in postgrest proxy; do
+  for p in postgrest proxy postgrest-atelier proxy-atelier; do
     if [ -f "$STACK_DIR/$p.pid" ]; then kill "$(cat "$STACK_DIR/$p.pid")" 2>/dev/null || true; rm -f "$STACK_DIR/$p.pid"; fi
   done
   if [ -d "$DATA" ] && [ -f "$DATA/PG_VERSION" ]; then run "$PGBIN/pg_ctl -D $DATA stop -m immediate" >/dev/null 2>&1 || true; fi

@@ -8,6 +8,7 @@ import { DirectSection } from '@/components/home/direct-section';
 import { BayreuthSection } from '@/components/home/bayreuth-section';
 import { FamilySection } from '@/components/home/family-section';
 import { RentalSection } from '@/components/home/rental-section';
+import { AtelierSection } from '@/components/home/atelier-section';
 import { ClosingSection } from '@/components/home/closing-section';
 
 /**
@@ -36,6 +37,10 @@ import { ClosingSection } from '@/components/home/closing-section';
  * facts (see components/home/trust-strip.tsx) before DirectSection makes its
  * case. It is one border-to-border strip, not a new section with its own
  * heading — the facts it states are already made elsewhere on the page.
+ *
+ * AtelierSection (Chapter III) follows the family: the same people, a second
+ * thing they make in the town. It renders nothing until the owners announce
+ * the Atelier (ATELIER_SITE.announced), so the page is unchanged until then.
  */
 export function HomePageClient() {
   return (
@@ -47,6 +52,7 @@ export function HomePageClient() {
       <DirectSection />
       <BayreuthSection />
       <FamilySection />
+      <AtelierSection />
       <RentalSection />
       <ClosingSection />
     </>

@@ -3,6 +3,7 @@ import { apartments } from '@/lib/content/apartments';
 import { articles } from '@/lib/articles';
 import { SITE_URL } from '@/lib/content/brand';
 import { gallerySitemapEntries } from '@/lib/gallery/sitemap';
+import { atelierSitemapEntries } from '@/lib/atelier/sitemap';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
@@ -45,5 +46,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     })),
     // Galerie 26: empty until the owners make the gallery indexable (lib/gallery/sitemap.ts).
     ...gallerySitemapEntries(),
+    // BoLaGio Atelier: empty until the owners announce it (lib/atelier/content.ts).
+    ...atelierSitemapEntries(),
   ];
 }

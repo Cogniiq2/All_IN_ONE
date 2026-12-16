@@ -60,7 +60,8 @@ export function Navbar() {
     };
   }, [mobileOpen]);
 
-  const onHero = pathname === '/';
+  // The homepage and the Atelier open on a dark hero: the bar starts transparent over both.
+  const onHero = pathname === '/' || pathname === '/atelier';
   const transparent = onHero && !scrolled;
 
   const isActive = (href: string) =>
