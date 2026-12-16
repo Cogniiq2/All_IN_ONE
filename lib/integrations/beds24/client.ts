@@ -20,7 +20,7 @@ import 'server-only';
 
 import { beds24Config, providerTimeoutMs } from '@/lib/booking/config';
 import { observeIntegration } from '@/lib/booking/commands';
-import { getAccessToken, invalidateAccessToken } from '@/lib/integrations/beds24/auth';
+import { getAccessToken, invalidateAccessToken, type Beds24Credential } from '@/lib/integrations/beds24/auth';
 import { ProviderError } from '@/lib/integrations/provider';
 
 
@@ -43,6 +43,8 @@ export interface Beds24RequestInit {
    * them spends a subrequest the pass may need for data.
    */
   quiet?: boolean;
+  /** Which credential to use. Default `main`. Channel messaging uses `messaging` only. */
+  credential?: Beds24Credential;
 }
 
 export async function beds24Request<T>(init: Beds24RequestInit): Promise<T> {
@@ -60,7 +62,7 @@ export async function beds24Request<T>(init: Beds24RequestInit): Promise<T> {
 
 async function attempt<T>(init: Beds24RequestInit, isRetry: boolean): Promise<T> {
   const { baseUrl } = beds24Config();
-  const token = await getAccessToken();
+  const token = await getAccessToken(init.credential ?? 'main');
 
   const url = new URL(`${baseUrl}${init.path}`);
   for (const [key, value] of Object.entries(init.query ?? {})) {
@@ -109,7 +111,7 @@ async function attempt<T>(init: Beds24RequestInit, isRetry: boolean): Promise<T>
   // hold such a token for up to a day. Nothing was processed on either, so
   // the retry is safe for writes too.
   if ((response.status === 401 || response.status === 403) && !isRetry) {
-    invalidateAccessToken();
+    invalidateAccessToken(init.credential ?? 'main');
     return attempt<T>(init, true);
   }
 

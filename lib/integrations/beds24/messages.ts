@@ -25,6 +25,8 @@ import 'server-only';
 import { beds24Request } from '@/lib/integrations/beds24/client';
 import { ProviderError } from '@/lib/integrations/provider';
 import { messageSha256 } from '@/lib/messaging/channel/hash';
+import { isMalformed, mapReservation, type ProviderReservation } from '@/lib/integrations/beds24/reservations';
+import type { Beds24BookingsResponse } from '@/lib/integrations/beds24/types';
 
 interface Beds24Message {
   id?: number | string;
@@ -56,6 +58,24 @@ export function assertBookingId(bookingId: string): number {
 const MAX_THREAD_PAGES = 10;
 
 /**
+ * The booking as Beds24 has it now, read with the MESSAGING credential (the
+ * re-check immediately before a send). Same mapping as the reservation import.
+ */
+export async function readBookingForMessaging(bookingId: string): Promise<ProviderReservation | null> {
+  const id = assertBookingId(bookingId);
+  const response = await beds24Request<Beds24BookingsResponse>({
+    path: '/bookings',
+    query: { id, includeInvoiceItems: 'false' },
+    quiet: true,
+    credential: 'messaging',
+  });
+  const row = Array.isArray(response?.data) ? response.data[0] : undefined;
+  if (!row) return null;
+  const mapped = mapReservation(row);
+  return isMalformed(mapped) ? null : mapped;
+}
+
+/**
  * Looks through the booking's thread — every page, up to ten — for a message
  * from the host side whose normalised text hashes to `sha256`. Reads the last
  * 30 days only: a message this system sent is never older than that when it
@@ -69,6 +89,7 @@ export async function findInThread(bookingId: string, sha256: string): Promise<{
       path: '/bookings/messages',
       query: { bookingId: id, maxAge: 30, page },
       quiet: true,
+      credential: 'messaging',
     });
     const items = Array.isArray(res?.data) ? res.data : [];
     for (const m of items) {
@@ -92,6 +113,7 @@ export async function postBookingMessage(bookingId: string, text: string): Promi
     method: 'POST',
     body: [{ bookingId: id, message: text }],
     quiet: true,
+    credential: 'messaging',
   });
   const item = Array.isArray(res) ? res[0] : res;
   if (!item || item.success === false) {

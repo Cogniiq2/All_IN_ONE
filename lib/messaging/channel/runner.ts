@@ -123,6 +123,11 @@ export interface ChannelMessageOptions {
   limit: number;
   production: boolean;
   testBookingIds: Set<string>;
+  /**
+   * Beds24 room id → property id that messages may be sent for (Beds24 cannot
+   * restrict a token to properties, so this service does). Empty → nothing is sent.
+   */
+  allowedRooms: ReadonlyMap<string, string>;
 }
 
 export interface ChannelMessageReport {
@@ -208,6 +213,14 @@ export async function runChannelMessages(deps: ChannelMessageDeps, opts: Channel
     }
     const roomId = row.unitRoomId;
 
+    // Property/room allowlist, enforced here because the token cannot be.
+    if (opts.allowedRooms.get(roomId) === undefined || (row.unitPropertyId && opts.allowedRooms.get(roomId) !== row.unitPropertyId)) {
+      await settle({ outcome: 'failed', error: 'apartment mismatch: room not on the messaging allowlist', retryable: false });
+      report.failed += 1;
+      log('failed', 'room_not_allowlisted');
+      continue;
+    }
+
     // Fresh read from Beds24 immediately before sending. Every kind: it is one
     // cheap GET, and no message should reach a stay that was just cancelled.
     let live: LiveBooking | null;
@@ -225,7 +238,8 @@ export async function runChannelMessages(deps: ChannelMessageDeps, opts: Channel
       log('suppressed', 'not_active_live');
       continue;
     }
-    if (live.roomId !== roomId || (live.propertyId && row.unitPropertyId && live.propertyId !== row.unitPropertyId)) {
+    if (live.roomId !== roomId || (live.propertyId && row.unitPropertyId && live.propertyId !== row.unitPropertyId)
+        || (live.propertyId && opts.allowedRooms.get(roomId) !== live.propertyId)) {
       await settle({ outcome: 'failed', error: 'apartment mismatch: Beds24 now has the booking in another room', retryable: false });
       report.failed += 1;
       log('failed', 'apartment_mismatch_live');

@@ -96,11 +96,25 @@ production credential untouched:
    (if the form only offers "all", choose `all:bookings-personal`). Nothing else.
    Do **not** tick "Allow linked properties". Optionally whitelist the Worker's egress IP
    (Cloudflare egress is not fixed — leave empty unless you route through a fixed IP).
-3. Exchange the code within 15 minutes (`GET /authentication/setup`) and store the
-   refresh token as a new Worker secret, e.g. `BEDS24_MESSAGING_REFRESH_TOKEN`, staging
-   first. The code currently uses the main client; wiring the second credential is a
-   small, separate change to do together with this step (tracked in the handover).
-4. Never paste the token into chat, tickets or commits.
+3. Exchange the code within 15 minutes for a refresh token, on your own machine:
+   `curl -s -H "code: <INVITE_CODE>" https://beds24.com/api/v2/authentication/setup`
+   (the answer holds `refreshToken`; do not paste it anywhere else).
+4. Store it as a Worker secret, typed at the hidden prompt:
+   `npx wrangler secret put BEDS24_MESSAGING_REFRESH_TOKEN --env staging`
+   (production later, same command with `--env production`).
+5. Never paste the token into chat, tickets or commits.
+
+Implemented: every messaging call (thread read, post, the booking re-read before a
+send) uses `credential: 'messaging'` → `BEDS24_MESSAGING_REFRESH_TOKEN`, with its own
+token cache. There is **no fallback** to `BEDS24_REFRESH_TOKEN`: without the messaging
+secret the route answers `enabled:false` and nothing runs. Errors carry no token value.
+
+**Room allowlist (the token cannot be restricted, so the service is).** Messages are only
+ever sent for rooms in the verified mapping (`lib/booking/property-config.ts`: 731147 ↔
+354659, 731146 ↔ 354658). `CHANNEL_MESSAGING_ROOMS="354659:731147,354658:731146"` can
+only narrow that set. The runner refuses a row whose room or property is not on it, and
+the route refuses a POST for any booking it did not re-read from Beds24 in an
+allowlisted room during the same pass.
 
 ## 5. Switching it on — in order
 
@@ -126,4 +140,3 @@ when switched on again.
 - Booking.com guests: supported (`CHANNEL_MESSAGING_SOURCES=airbnb,booking_com`), not enabled.
 - The `channel_messages` scheduler heartbeat is not in the overdue check yet (would alarm
   while the feature is off); the CRITICAL arrival-day alert covers the guest-facing risk.
-- Separate messaging credential wiring (§4 step 3).

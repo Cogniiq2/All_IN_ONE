@@ -45,6 +45,7 @@ import {
   accessInstructionRooms,
   accessInstructionsFor,
   channelMessagingEnabledSince,
+  channelMessagingRoomAllowlist,
   channelMessagingSources,
   channelTestBookingIds,
 } from '@/lib/messaging/channel/config';
@@ -135,6 +136,17 @@ describe('channel message config', () => {
     expect(channelMessagingEnabledSince({})).toBeNull();
     expect(channelMessagingEnabledSince({ CHANNEL_MESSAGING_ENABLED_SINCE: 'yesterday' })).toBeNull();
     expect(channelMessagingEnabledSince({ CHANNEL_MESSAGING_ENABLED_SINCE: '2027-01-10T09:00:00+01:00' })).toBe('2027-01-10T08:00:00.000Z');
+  });
+});
+
+describe('messaging room allowlist (Beds24 tokens cannot be property-restricted)', () => {
+  it('defaults to the verified active Schulstraße rooms only', () => {
+    expect(Array.from(channelMessagingRoomAllowlist({}).entries()).sort()).toEqual([['731146', '354658'], ['731147', '354659']]);
+  });
+  it('the environment can only narrow it, never add a room or re-pair a property', () => {
+    expect(Array.from(channelMessagingRoomAllowlist({ CHANNEL_MESSAGING_ROOMS: '354658:731146' }).keys())).toEqual(['731146']);
+    expect(channelMessagingRoomAllowlist({ CHANNEL_MESSAGING_ROOMS: '999999:888888' }).size).toBe(0);
+    expect(channelMessagingRoomAllowlist({ CHANNEL_MESSAGING_ROOMS: '354659:731146' }).size).toBe(0);
   });
 });
 
@@ -232,7 +244,8 @@ function fakes(rows: ClaimedChannelMessage[], opts: FakeOpts = {}) {
   return { deps, posts, completes, marks, settles, accessLookups, events, logs, thread };
 }
 
-const PROD = { sources: ['airbnb'], limit: 10, production: true, testBookingIds: new Set<string>() };
+const ALLOWED = new Map([['731147', '354659'], ['731146', '354658']]);
+const PROD = { sources: ['airbnb'], limit: 10, production: true, testBookingIds: new Set<string>(), allowedRooms: ALLOWED };
 
 describe('channel message runner — sending', () => {
   it('marks the send in the ledger BEFORE posting, then records it as sent', async () => {
@@ -363,6 +376,21 @@ describe('channel message runner — apartment isolation and the fresh Beds24 ch
     expect(f.completes[0].error).toMatch(/^apartment mismatch/);
   });
 
+  it('a room that is not on the allowlist is never messaged', async () => {
+    const f = fakes([row('checkin', 'd-1', '1', ROOM_II)]);
+    const spy = vi.spyOn(f.deps, 'readBooking');
+    await runChannelMessages(f.deps, { ...PROD, allowedRooms: new Map([[ROOM_I, '354659']]) });
+    expect(spy).not.toHaveBeenCalled();
+    expect(f.posts).toHaveLength(0);
+    expect(f.completes[0].error).toMatch(/allowlist/);
+  });
+
+  it('an empty allowlist sends nothing at all', async () => {
+    const f = fakes([row('welcome')]);
+    await runChannelMessages(f.deps, { ...PROD, allowedRooms: new Map() });
+    expect(f.posts).toHaveLength(0);
+  });
+
   it('a missing room on either side is a mismatch, not a guess', async () => {
     const f = fakes([{ ...row('checkin'), reservationRoomId: null }]);
     await runChannelMessages(f.deps, PROD);
@@ -420,7 +448,7 @@ describe('channel message runner — apartment isolation and the fresh Beds24 ch
 /* ── The route ─────────────────────────────────────────────────────────── */
 
 const SECRET = 'a-long-random-sync-secret-value';
-const h = vi.hoisted(() => ({ rpcs: [] as string[], args: {} as Record<string, unknown>, heartbeats: [] as Array<Record<string, unknown>>, posts: 0 }));
+const h = vi.hoisted(() => ({ rpcs: [] as string[], args: {} as Record<string, unknown>, heartbeats: [] as Array<Record<string, unknown>>, posts: 0, liveRoom: '731147' as string | null }));
 
 vi.mock('@/lib/supabase/server', () => ({
   isSupabaseConfigured: () => true,
@@ -455,10 +483,7 @@ vi.mock('@/lib/booking/commands', () => ({
 vi.mock('@/lib/integrations/beds24/messages', () => ({
   findInThread: async () => ({ found: false }),
   postBookingMessage: async () => { h.posts += 1; return { id: 'm-route' }; },
-}));
-
-vi.mock('@/lib/integrations/beds24/reservations', () => ({
-  readReservationById: async () => ({ statusClass: 'active', externalRoomId: '731147', externalPropertyId: '354659', checkIn: '2027-05-10' }),
+  readBookingForMessaging: async () => (h.liveRoom === null ? null : { statusClass: 'active', externalRoomId: h.liveRoom, externalPropertyId: h.liveRoom === '731146' ? '354658' : '354659', checkIn: '2027-05-10' }),
 }));
 
 function req(secret?: string) {
@@ -471,7 +496,8 @@ function req(secret?: string) {
 
 describe('POST /api/internal/channel-messages', () => {
   beforeEach(() => {
-    h.rpcs = []; h.args = {}; h.heartbeats = []; h.posts = 0;
+    h.rpcs = []; h.args = {}; h.heartbeats = []; h.posts = 0; h.liveRoom = '731147';
+    vi.stubEnv('BEDS24_MESSAGING_REFRESH_TOKEN', 'test-messaging-refresh-token');
     vi.stubEnv('BOOKING_SYNC_SECRET', SECRET);
     vi.stubEnv('SUPABASE_URL', 'https://x.supabase.co');
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'k');
@@ -504,6 +530,24 @@ describe('POST /api/internal/channel-messages', () => {
     const body = await (await POST(req(SECRET))).json();
     expect(body).toMatchObject({ enabled: false });
     expect(h.rpcs).toHaveLength(0);
+  });
+
+  it('without the dedicated messaging credential: fails closed, never uses the main token', async () => {
+    vi.stubEnv('BEDS24_MESSAGING_REFRESH_TOKEN', '');
+    vi.stubEnv('BEDS24_REFRESH_TOKEN', 'main-token-present');
+    const { POST } = await import('@/app/api/internal/channel-messages/route');
+    const body = await (await POST(req(SECRET))).json();
+    expect(body).toEqual({ enabled: false, reason: 'messaging credential missing' });
+    expect(h.rpcs).toHaveLength(0);
+    expect(JSON.stringify(body)).not.toContain('main-token-present');
+  });
+
+  it('CHANNEL_MESSAGING_ROOMS narrowed to Apartment II: an Apartment I booking is not messaged', async () => {
+    vi.stubEnv('CHANNEL_MESSAGING_ROOMS', '354658:731146');
+    const { POST } = await import('@/app/api/internal/channel-messages/route');
+    const body = await (await POST(req(SECRET))).json();
+    expect(body).toMatchObject({ sent: 0, failed: 1 });
+    expect(h.posts).toBe(0);
   });
 
   it('switched on: reconciles, plans, claims, marks, posts, completes; counts only', async () => {

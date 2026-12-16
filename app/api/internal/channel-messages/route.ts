@@ -28,17 +28,19 @@ import { recordSchedulerRun } from '@/lib/booking/commands';
 import { supabaseAdmin } from '@/lib/supabase/server';
 import { appEnvironment } from '@/lib/config/environment';
 import { getApartment } from '@/lib/content/apartments';
-import { findInThread, postBookingMessage } from '@/lib/integrations/beds24/messages';
-import { readReservationById } from '@/lib/integrations/beds24/reservations';
+import { findInThread, postBookingMessage, readBookingForMessaging } from '@/lib/integrations/beds24/messages';
+import { beds24Config } from '@/lib/booking/config';
 import {
   accessInstructionsFor,
   channelMessagingEnabled,
   channelMessagingEnabledSince,
+  channelMessagingRoomAllowlist,
   channelMessagingSources,
   channelTestBookingIds,
   parkingInstructionsFor,
 } from '@/lib/messaging/channel/config';
 import { messageSha256 } from '@/lib/messaging/channel/hash';
+import { ProviderError } from '@/lib/integrations/provider';
 import { classifyChannelSendFailure } from '@/lib/messaging/channel/failures';
 import { runChannelMessages, type ClaimedChannelMessage, type ClaimedReconciliation } from '@/lib/messaging/channel/runner';
 
@@ -61,6 +63,15 @@ export async function POST(request: NextRequest) {
   if (!enabledSince) {
     return bookingJson({ enabled: false, reason: 'CHANNEL_MESSAGING_ENABLED_SINCE missing' }, logger);
   }
+  // Fail closed: the dedicated messaging credential is required; the main
+  // production credential is never used for guest messages.
+  if (!beds24Config().messagingRefreshToken) {
+    return bookingJson({ enabled: false, reason: 'messaging credential missing' }, logger);
+  }
+  const allowedRooms = channelMessagingRoomAllowlist();
+  // Bookings re-read from Beds24 in THIS pass and found in an allowlisted
+  // room. A POST for any other booking is refused here as a second guard.
+  const verified = new Set<string>();
 
   const started = new Date();
   try {
@@ -130,12 +141,16 @@ export async function POST(request: NextRequest) {
           return data === true;
         },
         async readBooking(bookingId) {
-          const live = await readReservationById(bookingId);
+          const live = await readBookingForMessaging(bookingId);
           if (!live) return null;
+          if (live.externalRoomId && allowedRooms.get(live.externalRoomId) === live.externalPropertyId) verified.add(bookingId);
           return { statusClass: live.statusClass, roomId: live.externalRoomId, propertyId: live.externalPropertyId, checkIn: live.checkIn };
         },
         findInThread,
-        post: postBookingMessage,
+        async post(bookingId, text) {
+          if (!verified.has(bookingId)) throw new ProviderError('rejected', 'booking not verified in an allowlisted room this pass');
+          return postBookingMessage(bookingId, text);
+        },
         hashText: messageSha256,
         unitName(slug) {
           const apartment = getApartment(slug);
@@ -151,6 +166,7 @@ export async function POST(request: NextRequest) {
         limit,
         production: appEnvironment() === 'production',
         testBookingIds: channelTestBookingIds(),
+        allowedRooms,
       }
     );
 

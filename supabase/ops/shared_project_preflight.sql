@@ -133,8 +133,15 @@ begin
     raise notice '#%  %  %  (expected: %)', lpad(r.n::text, 2), rpad(r.migration, 45), case when r.applied then 'applied    ' else 'NOT applied' end,
       case when r.n <= 11 then 'applied' when r.n = 12 then 'applied or not — the next migration' else 'applied or not — after #12' end;
     if r.n <= 11 and not r.applied then missing := missing || format(' #%s %s', r.n, r.migration); end if;
-    if not r.applied and first_missing is null then first_missing := r.n; end if;
-    if r.applied and first_missing is not null then gap := gap || format(' #%s without #%s;', r.n, first_missing); end if;
+    -- #17 (channel guest messages) references nothing #16 creates and is
+    -- deliberately deployable without it: it sits outside the ordered chain
+    -- after #15 and is gated by its own prerequisites (section 3f).
+    if r.n <> 17 then
+      if not r.applied and first_missing is null then first_missing := r.n; end if;
+      if r.applied and first_missing is not null then gap := gap || format(' #%s without #%s;', r.n, first_missing); end if;
+    elsif r.applied and not fifteen then
+      gap := gap || ' #17 without #15;';
+    end if;
     if r.n = 12 then twelve := r.applied; end if;
     if r.n = 13 then thirteen := r.applied; end if;
     if r.n = 14 then fourteen := r.applied; end if;
@@ -177,7 +184,7 @@ begin
   if seventeen then
     raise notice 'ok — #17 channel guest messages applied (re-applying it is idempotent)';
   else
-    raise notice 'info — #17 channel guest messages not applied: apply it after #16';
+    raise notice 'info — #17 channel guest messages not applied: apply it after #15 (independent of #16)';
   end if;
 end $$;
 

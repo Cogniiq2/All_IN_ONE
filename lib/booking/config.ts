@@ -68,6 +68,8 @@ export function beds24Config() {
   return {
     baseUrl: override && providerOverridesPermitted() ? override : BEDS24_DEFAULT_BASE_URL,
     refreshToken: env('BEDS24_REFRESH_TOKEN'),
+    /** Separate least-privilege token for channel guest messages only. Never falls back to the main one. */
+    messagingRefreshToken: env('BEDS24_MESSAGING_REFRESH_TOKEN'),
   };
 }
 

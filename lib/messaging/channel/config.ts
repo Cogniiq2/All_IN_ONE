@@ -27,6 +27,7 @@
  */
 
 import type { Bilingual } from '@/lib/messaging/channel/templates';
+import { PORTFOLIO } from '@/lib/booking/property-config';
 
 export type ChannelSource = 'airbnb' | 'booking_com';
 const ALLOWED_SOURCES: readonly ChannelSource[] = ['airbnb', 'booking_com'];
@@ -95,4 +96,28 @@ export function parkingInstructionsFor(roomId: string, env: Env = process.env): 
  */
 export function accessInstructionRooms(env: Env = process.env): string[] {
   return Object.keys(parseBilingualMap(env.CHANNEL_ACCESS_INSTRUCTIONS)).sort();
+}
+
+/**
+ * The Beds24 rooms channel messages may EVER be sent for, room id → property id.
+ *
+ * Beds24 cannot restrict an API token to properties, so the restriction lives
+ * here. The base is the verified mapping in lib/booking/property-config.ts
+ * (active units only). CHANNEL_MESSAGING_ROOMS ("354659:731147,354658:731146")
+ * can only NARROW it — a pair that is not in the verified mapping is ignored,
+ * and an empty or malformed value leaves the verified set unchanged.
+ */
+export function channelMessagingRoomAllowlist(env: Env = process.env): Map<string, string> {
+  const verified = new Map<string, string>();
+  for (const p of PORTFOLIO) {
+    if (p.status === 'active' && p.beds24) verified.set(p.beds24.roomId, p.beds24.propertyId);
+  }
+  const raw = (env.CHANNEL_MESSAGING_ROOMS ?? '').trim();
+  if (!raw) return verified;
+  const narrowed = new Map<string, string>();
+  for (const pair of raw.split(',')) {
+    const [prop, room] = pair.trim().split(':');
+    if (room && prop && verified.get(room) === prop) narrowed.set(room, prop);
+  }
+  return narrowed;
 }

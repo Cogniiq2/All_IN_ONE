@@ -26,6 +26,9 @@
 #  12  #17 (20261216 channel guest messages): the same cycle; the rollback
 #      keeps the delivery ledger (evidence of what guests were sent) and
 #      re-apply works over the retained rows
+#  13  #17 WITHOUT #16 (the live state): applies, preflight/verify pass, no
+#      existing row changes, the deployed code's heartbeats still accepted,
+#      rollback, re-apply, and #16 still applies afterwards
 #   7  rollback_20260927 in one transaction → #1–#11 state again (preflight
 #      passes, verify refuses) → re-apply twice → verify passes → still no
 #      non-bolagio change
@@ -392,6 +395,31 @@ fingerprint > "$WORK/fp_17b.txt"
 diff -q "$WORK/fp_before.txt" "$WORK/fp_17b.txt" >/dev/null && pass "#17 cycle touched nothing outside bolagio_" || { fail "#17 cycle changed a non-bolagio object"; diff "$WORK/fp_before.txt" "$WORK/fp_17b.txt" | head; }
 got="$(psql "$T" -Atc "select count(*) from bolagio_reservations")"
 [ "$got" = "1" ] && pass "BoLaGio data survived #17 apply, rollback and re-apply" || fail "BoLaGio data changed across #17 ($got reservations)"
+
+echo "── 13. #17 WITHOUT #16 (the live state of ALL IN ONE): roll both back, apply #17 alone ──"
+psql "$T" -1 -v ON_ERROR_STOP=1 -q -f supabase/ops/rollback_20261216.sql > "$WORK/rb.txt" 2>&1 || { fail "rollback_20261216 failed"; cat "$WORK/rb.txt"; }
+psql "$T" -1 -v ON_ERROR_STOP=1 -q -f supabase/ops/rollback_20261215.sql > "$WORK/rb.txt" 2>&1 && pass "rolled back to #1–#15 (the live state)" || { fail "rollback_20261215 failed"; cat "$WORK/rb.txt"; }
+must_pass "the preflight passes at #1–#15" supabase/ops/shared_project_preflight.sql
+fingerprint > "$WORK/fp_15only.txt"
+BOLAGIO_ROWS="select md5(string_agg(format('%s:%s', relname, n_live_tup), ',' order by relname)) from pg_stat_user_tables where relname like 'bolagio\_%' and relname <> 'bolagio_channel_message_deliveries'"
+DATA_BEFORE="$(psql "$T" -Atc "select md5(string_agg(t::text, ',' order by t.id)) from bolagio_reservations t")|$(psql "$T" -Atc "select md5(coalesce(string_agg(t::text, ',' order by t.id),'')) from bolagio_turnovers t")|$(psql "$T" -Atc "select md5(coalesce(string_agg(t::text, ',' order by t.id),'')) from bolagio_booking_intents t")"
+if psql "$T" -1 -v ON_ERROR_STOP=1 -q -f "$SEP17" > "$WORK/apply.txt" 2>&1; then pass "#17 applies on #1–#15 without #16, in one transaction"; else fail "#17 did not apply without #16"; cat "$WORK/apply.txt"; fi
+must_pass "the preflight accepts #17 without #16 (no false chain gap)" supabase/ops/shared_project_preflight.sql
+grep -q "#16 payment provider neutrality not applied" "$WORK/out.txt" && grep -q "#17 channel guest messages applied" "$WORK/out.txt" && pass "…and reports #16 not applied, #17 applied" || fail "preflight report wrong for #17-without-#16"
+must_pass "shared-project verify passes with #17 and without #16" supabase/ops/shared_project_verify.sql
+DATA_AFTER="$(psql "$T" -Atc "select md5(string_agg(t::text, ',' order by t.id)) from bolagio_reservations t")|$(psql "$T" -Atc "select md5(coalesce(string_agg(t::text, ',' order by t.id),'')) from bolagio_turnovers t")|$(psql "$T" -Atc "select md5(coalesce(string_agg(t::text, ',' order by t.id),'')) from bolagio_booking_intents t")"
+[ "$DATA_BEFORE" = "$DATA_AFTER" ] && pass "#17 changed no reservation, turnover or booking row" || fail "#17 changed existing BoLaGio rows"
+# The code deployed today knows four scheduler jobs; its heartbeats must still be accepted.
+psql "$T" -q -v ON_ERROR_STOP=1 -c "insert into bolagio_scheduler_runs (job, started_at, finished_at, ok) select j, now(), now(), true from unnest(array['reconcile','inventory_sync','operations','reservation_sync']) j" >/dev/null 2>&1 \
+  && pass "heartbeats of the deployed code (4 jobs) are still accepted after #17" || fail "the widened job check rejects a deployed job"
+psql "$T" -q -c "delete from bolagio_scheduler_runs where started_at > now() - interval '1 minute'" >/dev/null
+fingerprint > "$WORK/fp_17only.txt"
+diff -q "$WORK/fp_15only.txt" "$WORK/fp_17only.txt" >/dev/null && pass "#17 alone touched nothing outside bolagio_" || { fail "#17 alone changed a non-bolagio object"; diff "$WORK/fp_15only.txt" "$WORK/fp_17only.txt" | head; }
+psql "$T" -1 -v ON_ERROR_STOP=1 -q -f supabase/ops/rollback_20261216.sql > "$WORK/rb.txt" 2>&1 && pass "rollback_20261216 from #17-without-#16" || { fail "rollback failed"; cat "$WORK/rb.txt"; }
+must_pass "after that rollback the preflight passes" supabase/ops/shared_project_preflight.sql
+psql "$T" -1 -v ON_ERROR_STOP=1 -q -f "$SEP17" > "$WORK/apply.txt" 2>&1 && pass "re-apply of #17 without #16" || { fail "re-apply failed"; cat "$WORK/apply.txt"; }
+psql "$T" -1 -v ON_ERROR_STOP=1 -q -f "$SEP16" > "$WORK/apply.txt" 2>&1 && pass "#16 can still be applied AFTER #17" || { fail "#16 after #17 failed"; cat "$WORK/apply.txt"; }
+must_pass "verify passes with #17 then #16" supabase/ops/shared_project_verify.sql
 
 rm -rf "$WORK"
 psql "$DATABASE_URL" -q -c "drop database if exists $DB;" >/dev/null 2>&1 || true

@@ -238,8 +238,8 @@ end $$;
 \echo ''
 \echo '── 20261216 channel guest messages (verified when applied) ──'
 do $$ begin
-  if to_regclass('public.bolagio_channel_message_deliveries') is null then
-    raise notice 'info — 20261216120000_channel_guest_messages not applied: its assertions skipped';
+  if to_regprocedure('public.bolagio_mark_channel_message_posting(uuid,uuid,text,timestamptz)') is null then
+    raise notice 'info — 20261216120000_channel_guest_messages not applied (or rolled back; the ledger table is kept): its assertions skipped';
     return;
   end if;
   perform pg_temp.v_assert((select relrowsecurity from pg_class where oid = 'public.bolagio_channel_message_deliveries'::regclass), '20261216 RLS on bolagio_channel_message_deliveries');
