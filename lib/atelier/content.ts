@@ -187,6 +187,47 @@ export const atelierCopy = {
     unknownText: { de: 'Falls Sie bezahlt haben, schreiben Sie uns bitte mit Ihrer Stripe-Quittung.', en: 'If you have paid, please write to us with your Stripe receipt.' },
     reference: { de: 'Buchungsnummer', en: 'Booking number' },
   },
+  /** /atelier/tickets/[token] — the signed ticket page (07 §7.3, D-6). */
+  ticket: {
+    metaTitle: 'Ihre Tickets — BoLaGio Atelier',
+    eyebrow: { de: 'Ihre Tickets', en: 'Your tickets' },
+    seat: (n: number, of: number): Localized => ({ de: `Platz ${n} von ${of}`, en: `Seat ${n} of ${of}` }),
+    seats: { de: 'Plätze', en: 'Seats' },
+    reference: { de: 'Buchungsnummer', en: 'Booking number' },
+    code: { de: 'Ticketcode', en: 'Ticket code' },
+    qrLabel: (n: number): Localized => ({ de: `QR-Code für Platz ${n}`, en: `QR code for seat ${n}` }),
+    states: {
+      valid: { de: 'Gültig', en: 'Valid' },
+      checked_in: { de: 'Eingecheckt', en: 'Checked in' },
+      refunded: { de: 'Erstattet', en: 'Refunded' },
+      cancelled: { de: 'Storniert', en: 'Cancelled' },
+    } as Record<string, Localized>,
+    /** Why a ticket shows no QR code. */
+    noQr: {
+      checked_in: { de: 'Dieses Ticket wurde am Einlass bereits verwendet.', en: 'This ticket has already been used at the door.' },
+      refunded: { de: 'Dieses Ticket wurde erstattet und ist nicht mehr gültig.', en: 'This ticket was refunded and is no longer valid.' },
+      cancelled: { de: 'Dieses Ticket ist nicht mehr gültig.', en: 'This ticket is no longer valid.' },
+    } as Record<string, Localized>,
+    eventCancelled: {
+      de: 'Dieser Abend wurde abgesagt. Ihre Tickets sind nicht mehr gültig.',
+      en: 'This evening has been cancelled. Your tickets are no longer valid.',
+    },
+    door: {
+      de: 'Am Einlass zeigen Sie den QR-Code auf Ihrem Telefon. Jeder Code gilt für einen Platz und einmal.',
+      en: 'At the door, show the QR code on your phone. Each code is for one seat and works once.',
+    },
+    calendar: { de: 'Zum Kalender hinzufügen', en: 'Add to calendar' },
+    directions: { de: 'Wegbeschreibung', en: 'Directions' },
+    live: {
+      de: 'Diese Seite zeigt den aktuellen Stand Ihrer Buchung. Teilen Sie den Link nur mit Personen, die mit Ihnen kommen.',
+      en: 'This page shows the current state of your booking. Share the link only with people coming with you.',
+    },
+    demoNote: {
+      de: 'Vorschau · Beispieldaten. Kein echtes Ticket: Bestellung, Codes und QR-Codes sind Demonstrationsdaten und werden am Einlass nicht angenommen.',
+      en: 'Preview · demo data. Not a real ticket: the order, codes and QR codes are demonstration data and are not accepted at the door.',
+    },
+    demoStates: { de: 'Weitere Zustände', en: 'Other states' },
+  },
   cancelled: {
     title: { de: 'Die Zahlung wurde abgebrochen.', en: 'The payment was cancelled.' },
     text: { de: 'Es wurde nichts berechnet. Ihre Plätze werden wieder freigegeben.', en: 'Nothing was charged. Your seats are being released.' },

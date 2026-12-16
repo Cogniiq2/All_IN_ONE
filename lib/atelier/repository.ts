@@ -13,6 +13,7 @@ import type {
 import { atelierConfig } from './config';
 import { atelierDb, isAtelierDbConfigured } from './db';
 import { PREVIEW_FORMATS, previewEditions } from './preview';
+import type { TicketRecord } from './ticket-view';
 import {
   AtelierError,
   fromDatabaseError,
@@ -232,6 +233,31 @@ export async function ticketsForOrder(orderId: string): Promise<TicketRow[]> {
   const { data, error } = await atelierDb().from('tickets').select('*').eq('order_id', orderId).order('seq');
   if (error) raise(error);
   return (data ?? []) as TicketRow[];
+}
+
+/**
+ * The ticket page's live record for one order (service role, server only).
+ * Null when the order does not exist or has no tickets — the page then
+ * answers exactly as for an invalid link. Only the columns the page shows.
+ */
+export async function ticketRecordForOrder(orderId: string): Promise<TicketRecord | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(orderId)) return null;
+  const db = atelierDb();
+  const { data: order, error: e1 } = await db.from('orders').select('id,order_number,status,quantity,edition_id').eq('id', orderId).maybeSingle();
+  if (e1) raise(e1);
+  if (!order) return null;
+  const [{ data: edition, error: e2 }, { data: tickets, error: e3 }] = await Promise.all([
+    db.from('editions').select('slug,title_de,title_en,theme_de,theme_en,doors_at,starts_at,ends_at,status,updated_at').eq('id', order.edition_id).maybeSingle(),
+    db.from('tickets').select('seq,code,status,checked_in_at').eq('order_id', orderId).order('seq'),
+  ]);
+  if (e2) raise(e2);
+  if (e3) raise(e3);
+  if (!edition || !tickets || tickets.length === 0) return null;
+  return {
+    order: { id: order.id, order_number: order.order_number, status: order.status, quantity: order.quantity },
+    edition: edition as TicketRecord['edition'],
+    tickets: tickets as TicketRecord['tickets'],
+  };
 }
 
 /* ── Stripe event inbox ───────────────────────────────────────────────── */

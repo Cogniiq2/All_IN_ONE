@@ -23,7 +23,12 @@ export default function robots(): MetadataRoute.Robots {
         // /booking/return is a transactional page carrying a reservation
         // reference in its query string — it also sends `noindex` in its own
         // metadata, which is what actually keeps it out of an index.
-        disallow: ['/api/', '/booking/return'],
+        //
+        // /atelier/tickets/ is the same case as /booking/return: each URL
+        // carries a signed per-order token. The page sends noindex (meta and
+        // X-Robots-Tag) itself; the Disallow keeps crawlers from fetching
+        // token URLs at all if one ever leaks into a public place.
+        disallow: ['/api/', '/booking/return', '/atelier/tickets/'],
       },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,

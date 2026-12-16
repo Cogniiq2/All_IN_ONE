@@ -29,7 +29,8 @@ describe('gallery SEO — prepared, not activated', () => {
     const urls = sitemap().map((e) => e.url);
     for (const p of ['', '/apartments', '/mieten', '/book-direct', '/bayreuth-2026', '/about', '/contact', '/faq', '/journal']) expect(urls).toContain(`${SITE_URL}${p}`);
     const r = robots();
-    expect(r.rules).toEqual([{ userAgent: '*', allow: '/', disallow: ['/api/', '/booking/return'] }]);
+    // + the signed Atelier ticket pages (per-order token in the URL, like /booking/return).
+    expect(r.rules).toEqual([{ userAgent: '*', allow: '/', disallow: ['/api/', '/booking/return', '/atelier/tickets/'] }]);
   });
 
   it('builds artwork pages only for public works — drafts and unknown ids are 404', async () => {

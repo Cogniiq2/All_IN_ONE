@@ -36,9 +36,6 @@ import * as T from './templates';
 type Row = Record<string, any>;
 type Db = SupabaseClient<any, 'atelier', any>;
 
-/** Secrets WP-E adds to `atelierConfig().email`; absent → links omitted / webhook refused. */
-type EmailExtras = { ticketLinkSecret?: string; webhookSecret?: string };
-
 class TransientError extends Error {}
 
 /** Every query goes through here: an `{ error }` becomes a retryable failure. */
@@ -128,7 +125,9 @@ interface RenderEnv {
 }
 
 async function mailContext(env: RenderEnv, orderId: string): Promise<T.AtelierMailContext> {
-  const secret = (env.config.email as AtelierConfig['email'] & EmailExtras).ticketLinkSecret;
+  // atelierConfig().ticketLinkSecret: a usable secret (≥ 32 characters, not
+  // reused) or undefined. Absent → the email carries no ticket-page link.
+  const secret = env.config.ticketLinkSecret;
   let links: T.AtelierMailContext['links'] = null;
   if (secret) {
     try {

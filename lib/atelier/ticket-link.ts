@@ -119,3 +119,16 @@ export function ticketPageUrl(siteUrl: string, token: string): string {
 export function calendarUrl(siteUrl: string, token: string): string {
   return `${ticketPageUrl(siteUrl, token)}/calendar.ics`;
 }
+
+/** Every answer under /atelier/tickets/ — page, calendar file, not-found alike (middleware.ts). */
+export const TICKET_PAGE_PREFIX = '/atelier/tickets/';
+
+/**
+ * Never cached (the page is live: a refund must show from an old email),
+ * never indexed, and never a Referer carrying the token to another site.
+ */
+export const TICKET_PAGE_HEADERS = {
+  'Cache-Control': 'private, no-store, max-age=0',
+  'X-Robots-Tag': 'noindex, nofollow',
+  'Referrer-Policy': 'no-referrer',
+} as const;

@@ -23,6 +23,7 @@
  */
 import type { FormatView, PublicEdition } from './types';
 import type { AdminEdition, AdminMedia, AdminOrder, AdminPerson, AuditRow, EditionFigures } from './admin-types';
+import { PREVIEW_TICKET_STATES, type PreviewTicketState, type TicketRecord } from './ticket-view';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -323,4 +324,44 @@ export function previewEnquiries(now: Date = new Date()) {
 export function previewDoorEditions(now: Date = new Date()) {
   const first = build(now)[0];
   return [{ id: first.spec.id, title: TEXT.session.title.de, startsAt: first.startsAt }];
+}
+
+/* ── The ticket page (/atelier/tickets/demo) ──────────────────────────── */
+
+export { PREVIEW_TICKET_STATES, type PreviewTicketState };
+
+/**
+ * A demonstration order for the ticket page: the first demo evening and the
+ * first demo order (ATL-DEMO-1001, two seats), in one of the four states the
+ * page can show. The codes contain "DEMO" — letters the real code alphabet
+ * (Crockford, no O) can never produce — so no door scan could ever accept them.
+ */
+export function previewTicketRecord(state: PreviewTicketState = 'valid', now: Date = new Date()): TicketRecord {
+  const b = build(now)[0];
+  const o = ORDERS[0];
+  const t = TEXT[b.spec.format];
+  const orderStatus = state === 'refunded' ? 'refunded' : 'paid';
+  const ticketStatus = (seq: number): 'valid' | 'checked_in' | 'void' =>
+    state === 'refunded' || state === 'cancelled' ? 'void' : state === 'checked_in' && seq === 1 ? 'checked_in' : 'valid';
+  return {
+    order: { id: `00000000-0000-4000-8000-0000000b${o.n}`, order_number: `ATL-DEMO-${o.n}`, status: orderStatus, quantity: o.quantity },
+    edition: {
+      slug: b.spec.slug,
+      title_de: t.title.de,
+      title_en: t.title.en,
+      theme_de: t.theme.de,
+      theme_en: t.theme.en,
+      doors_at: b.doorsAt,
+      starts_at: b.startsAt,
+      ends_at: b.endsAt,
+      status: state === 'cancelled' ? 'cancelled' : 'published',
+      updated_at: new Date(now.getTime() - 3 * DAY).toISOString(),
+    },
+    tickets: Array.from({ length: o.quantity }, (_, i) => ({
+      seq: i + 1,
+      code: `DEMO-VORSCHAU-${o.n}-${i + 1}`,
+      status: ticketStatus(i + 1),
+      checked_in_at: ticketStatus(i + 1) === 'checked_in' ? b.doorsAt : null,
+    })),
+  };
 }

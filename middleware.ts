@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { appEnvironment } from '@/lib/config/environment';
 import { atelierConfig } from '@/lib/atelier/config';
+import { TICKET_PAGE_HEADERS, TICKET_PAGE_PREFIX } from '@/lib/atelier/ticket-link';
 import { hardenAdminResponse as harden } from '@/lib/admin/headers';
 import { SESSION_COOKIE, verifySession } from '@/lib/admin/session';
 import {
@@ -43,6 +44,9 @@ export async function middleware(request: NextRequest) {
     rewritten.headers.set('X-Robots-Tag', 'noindex, nofollow');
     return rewritten;
   }
+  // Signed ticket pages (and their calendar files and 404s): never cached,
+  // never indexed, no Referer carrying the token — on every deployment.
+  if (pathname.startsWith(TICKET_PAGE_PREFIX)) return ticketResponse();
   if (pathname !== '/admin' && !pathname.startsWith('/admin/')) return publicResponse();
   const isLogin = pathname === '/admin/login';
 
@@ -122,6 +126,12 @@ function canonicalRedirect(host: string | null, pathname: string, search: string
 function publicResponse(): NextResponse {
   const response = NextResponse.next();
   if (appEnvironment() !== 'production') response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  return response;
+}
+
+function ticketResponse(): NextResponse {
+  const response = NextResponse.next();
+  for (const [name, value] of Object.entries(TICKET_PAGE_HEADERS)) response.headers.set(name, value);
   return response;
 }
 

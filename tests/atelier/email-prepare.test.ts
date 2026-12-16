@@ -85,7 +85,8 @@ function env(tables: Rows, opts: { notify?: string; secret?: string; failing?: s
   const { db } = fakeDb(tables, opts.failing);
   return {
     db,
-    config: { email: { transport: 'disabled', allowedRecipients: null, notify: opts.notify, ticketLinkSecret: opts.secret } } as never,
+    // The secret sits where atelierConfig() puts it: top level, not under `email`.
+    config: { email: { transport: 'disabled', allowedRecipients: null, notify: opts.notify }, ticketLinkSecret: opts.secret } as never,
     siteUrl: 'https://bolagio-residences.de',
     now: NOW,
   };
