@@ -4,9 +4,8 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { ActionButton, ActionForm, ResultNotice } from '@/components/admin/finance/controls';
-import type { ActionResult } from '@/lib/finance/actions';
 import * as A from '@/lib/atelier/admin-actions';
-import type { CheckInOutcome } from '@/lib/atelier/admin-actions';
+import type { ActionResult, CheckInOutcome } from '@/lib/atelier/admin-actions';
 
 type R = ActionResult<Record<string, unknown>>;
 

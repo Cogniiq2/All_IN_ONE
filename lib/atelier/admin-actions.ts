@@ -18,12 +18,14 @@
 import { revalidatePath } from 'next/cache';
 import { operatorFor } from '@/lib/admin/auth';
 import type { Capability } from '@/lib/admin/permissions';
-import type { ActionResult } from '@/lib/finance/actions';
 import { berlinLocalToIso, editionFromForm } from './admin-input';
 import { atelierConfig } from './config';
 import { atelierDb } from './db';
 import { deliverPendingEmails } from './email/outbox';
 import { createRefund } from './stripe';
+
+/** Same shape as Control's other command results, declared here so the Atelier imports nothing from finance. */
+export type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; reason: 'unauthenticated' | 'forbidden' | 'preview' | 'fixture' | 'invalid' | 'failed' | 'refused'; detail?: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
