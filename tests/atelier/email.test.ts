@@ -13,9 +13,9 @@ describe('Atelier emails', () => {
     expect(m.html).not.toMatch(/src="data:/);
     expect(m.html).toContain('118,00 €');
     expect(m.html).toContain('inkl. MwSt.');
-    expect(m.text).toContain('Ticket 2: EEEEE-FFFFF-GGGGG-HHHHH');
+    expect(m.text).toContain('Ticket 2 von 2 – Code: EEEEE-FFFFF-GGGGG-HHHHH'); // WP-B layout: "Ticket n von m – Code"
     expect(m.html).toContain('Schulstraße 1, 95444 Bayreuth');
-    expect(m.html).toContain('18:30 Uhr'); // Europe/Berlin, winter time
+    expect(m.html).toContain('18:30 · 19:00 · ca. 22:00 Uhr'); // Europe/Berlin, winter time — WP-B: doors · start · end in one row
   });
 
   it('English when the guest booked in English', () => {
@@ -56,6 +56,6 @@ describe('staging recipient allowlist', () => {
       { transport: 'resend', resendApiKey: ['re', 'test', 'x'].join('_'), from: 'Atelier <atelier@test.example>', allowedRecipients: ['@test.example'] },
       { to: 'real.guest@gmail.com', subject: 's', html: 'h', text: 't', idempotencyKey: 'k' },
     );
-    expect(result).toEqual({ sent: false, reason: 'recipient_not_allowed', retry: false });
+    expect(result).toEqual({ accepted: false, reason: 'recipient_not_allowed', retry: false }); // WP-B: shared SendResult shape
   });
 });

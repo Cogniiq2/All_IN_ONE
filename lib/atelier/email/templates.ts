@@ -1,17 +1,44 @@
 import { contact } from '@/lib/content/brand';
-import { formatEuro } from '../money';
+import { FOOTER_REASON, EMAIL_COPY } from '@/lib/email/content';
+import { clock, initials, longDate, money, shortDate, time, calendarDate } from '@/lib/email/format';
+import { esc, renderEmail, type EmailBlock, type EmailSpec, type FactRow, type Rich } from '@/lib/email/layout';
+import { EMAIL_LINKS, absolute } from '@/lib/email/links';
+import { vatContained } from '../money';
 import { ATELIER_VENUE, venueLine } from '../venue';
-import type { Locale } from '../types';
+import type { Locale, Localized } from '../types';
+import {
+  ATELIER_FEEDBACK_URL,
+  ATELIER_MAIL as M,
+  ATELIER_VAT_CONFIRMED,
+  PAYMENT_PENDING_REFUND_COMMITMENT,
+  PAYMENT_PENDING_RESPONSE_WINDOW,
+  SCHEDULE_CHANGE_REFUND_OFFER,
+} from './content';
+import { parseScheduleChangeNote, type ScheduleChange, type ScheduleChangeNote } from './changes';
 
 /**
- * Atelier emails — rendered in the backend, German first, English when the
- * guest booked in English. Transactional only: no marketing content rides
- * along, whatever the guest's marketing consent.
+ * ══════════════════════════════════════════════════════════════════════════
+ * Atelier emails — on the shared layout (lib/email/layout.ts).
  *
- * Every value is escaped. QR codes are referenced as `cid:` inline
- * attachments: Gmail and Outlook strip `data:` images, which is why the
- * drink-paint emails would have shown no QR code at all.
+ * German first, English when the guest booked in English; internal mail in
+ * German. Transactional only: no marketing rides along, whatever the guest's
+ * marketing consent. Escaping happens in the layout, once.
+ *
+ * Honesty rules, enforced by what each function CAN say:
+ *   - "gebucht" and tickets only in the confirmation and the reminder, which
+ *     the outbox renders only for orders with issued, valid tickets;
+ *   - the payment-pending email never says booked and carries no ticket;
+ *   - cancellation and change emails say a refund is ARRANGED; only the
+ *     refund email, rendered from a provider-confirmed refund, says it is done;
+ *   - unconfirmed facts (VAT rate, refund commitment, response window,
+ *     included items) come from content flags and are omitted when unset.
+ *
+ * QR codes are `cid:` inline attachments: Gmail and Outlook strip `data:`
+ * images. Previews pass a data URI as `src` instead.
+ * ══════════════════════════════════════════════════════════════════════════
  */
+
+export { esc };
 
 export interface RenderedEmail {
   subject: string;
@@ -28,191 +55,511 @@ export interface EmailOrder {
   totalCents: number;
   vatRateBp: number;
   locale: Locale;
+  amountReceivedCents?: number | null;
+  refundedCents?: number;
 }
 
 export interface EmailEdition {
   title: string;
+  theme?: string | null;
   slug: string;
   doorsAt: string;
   startsAt: string;
   endsAt: string;
   minimumAge: number | null;
+  /** What the format includes — only as stored by the owners in atelier.formats. */
+  includes?: string[];
 }
 
 export interface EmailTicket {
   seq: number;
   code: string;
   /** Content-ID of its inline QR attachment. */
-  cid: string;
+  cid?: string;
+  /** Previews only: an image source that replaces `cid:`. */
+  src?: string;
 }
 
-export function esc(value: string | number): string {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+export interface AtelierMailContext {
+  siteUrl: string;
+  /** Signed ticket page + calendar file (lib/atelier/ticket-link.ts). Omitted when no secret is configured. */
+  links?: { page: string; calendar: string } | null;
+  /** The published ticket conditions (settings `sales.terms_url`), a site path or https URL. */
+  termsUrl?: string | null;
+  /** Previews only. */
+  banner?: string;
 }
 
-const TZ = 'Europe/Berlin';
-function day(iso: string, l: Locale): string {
-  return new Intl.DateTimeFormat(l === 'de' ? 'de-DE' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: TZ }).format(new Date(iso));
-}
-function time(iso: string, l: Locale): string {
-  const t = new Intl.DateTimeFormat(l === 'de' ? 'de-DE' : 'en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TZ }).format(new Date(iso));
-  return l === 'de' ? `${t} Uhr` : t;
+function ctxOf(ctx: AtelierMailContext | string | undefined): AtelierMailContext {
+  if (typeof ctx === 'string') return { siteUrl: ctx };
+  return ctx ?? { siteUrl: 'https://bolagio-residences.de' };
 }
 
-const INK = '#1f1c18';
-const MUTED = '#6f675d';
-const RULE = '#e6e0d6';
+const L = (v: Localized, l: Locale) => (l === 'en' ? v.en : v.de);
+const greet = (name: string, l: Locale) => L(EMAIL_COPY.greeting(name.trim().slice(0, 60)), l);
+const ticketFooter = (l: Locale) => [L(FOOTER_REASON.ticketPurchase, l), L(FOOTER_REASON.transactional, l)];
+const orderFooter = (l: Locale) => [L(FOOTER_REASON.ticketOrder, l), L(FOOTER_REASON.transactional, l)];
 
-function layout(l: Locale, preheader: string, headline: string, body: string): string {
-  const footer =
-    l === 'de'
-      ? `${esc(ATELIER_VENUE.operator)} · ${esc(venueLine)}${contact.email ? ` · ${esc(contact.email)}` : ''}<br>Diese E-Mail betrifft Ihre Buchung und wird unabhängig von Newsletter-Einstellungen versendet.`
-      : `${esc(ATELIER_VENUE.operator)} · ${esc(venueLine)}${contact.email ? ` · ${esc(contact.email)}` : ''}<br>This email concerns your booking and is sent regardless of newsletter preferences.`;
-  return `<!doctype html><html lang="${l}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(headline)}</title></head>
-<body style="margin:0;padding:0;background:#f6f3ee;">
-<span style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(preheader)}</span>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f3ee;"><tr><td align="center" style="padding:32px 16px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid ${RULE};">
-<tr><td style="padding:32px 32px 8px;font-family:Georgia,'Times New Roman',serif;color:${INK};">
-<div style="font-family:Helvetica,Arial,sans-serif;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:${MUTED};">BoLaGio Atelier · Drink &amp; Paint</div>
-<h1 style="font-weight:400;font-size:28px;line-height:1.2;margin:16px 0 8px;">${esc(headline)}</h1>
-</td></tr>
-<tr><td style="padding:0 32px 32px;font-family:Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:${INK};">${body}</td></tr>
-<tr><td style="padding:20px 32px;border-top:1px solid ${RULE};font-family:Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:${MUTED};">${footer}</td></tr>
-</table></td></tr></table></body></html>`;
+function render(spec: EmailSpec, subject: string): RenderedEmail {
+  const { html, text } = renderEmail(spec);
+  return { subject: subject.replace(/[\r\n]+/g, ' '), html, text };
 }
 
-const p = (html: string) => `<p style="margin:0 0 14px;">${html}</p>`;
-function facts(rows: [string, string][]): string {
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 20px;border-top:1px solid ${RULE};">${rows
-    .map(([k, v]) => `<tr><td style="padding:9px 12px 9px 0;border-bottom:1px solid ${RULE};color:${MUTED};font-size:13px;width:38%;vertical-align:top;">${k}</td><td style="padding:9px 0;border-bottom:1px solid ${RULE};vertical-align:top;">${v}</td></tr>`)
-    .join('')}</table>`;
-}
-function link(href: string, label: string): string {
-  return `<a href="${esc(href)}" style="color:${INK};text-decoration:underline;">${esc(label)}</a>`;
+function rate(bp: number, l: Locale): string {
+  const whole = bp / 100;
+  const s = Number.isInteger(whole) ? String(whole) : whole.toFixed(2).replace(/0+$/, '');
+  return l === 'de' ? s.replace('.', ',') : s;
 }
 
-export function orderConfirmation(o: EmailOrder, e: EmailEdition, tickets: EmailTicket[], siteUrl: string): RenderedEmail {
+function vatLine(o: EmailOrder, grossCents: number): string {
+  if (ATELIER_VAT_CONFIRMED && Number.isInteger(o.vatRateBp) && o.vatRateBp > 0) {
+    return L(M.inclVatRate(rate(o.vatRateBp, o.locale), money(vatContained(grossCents, o.vatRateBp), o.locale)), o.locale);
+  }
+  return L(M.inclVat, o.locale);
+}
+
+function timesValue(e: EmailEdition, l: Locale): string {
+  const end = `${l === 'de' ? M.approx.de : M.approx.en}${clock(e.endsAt, l)}`;
+  return `${clock(e.doorsAt, l)} · ${clock(e.startsAt, l)} · ${end}${l === 'de' ? ' Uhr' : ''}`;
+}
+
+function eveningRows(o: EmailOrder, e: EmailEdition, opts: { paid?: boolean; guests?: boolean } = {}): FactRow[] {
   const l = o.locale;
-  const de = l === 'de';
-  const subject = de ? `Ihre Tickets · ${e.title} · ${day(e.startsAt, l)}` : `Your tickets · ${e.title} · ${day(e.startsAt, l)}`;
-  const ticketHtml = tickets
-    .map(
-      (t) => `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px;border:1px solid ${RULE};width:100%;"><tr>
-<td style="padding:14px;width:150px;"><img src="cid:${esc(t.cid)}" width="140" height="140" alt="${de ? 'QR-Code für Ticket' : 'QR code for ticket'} ${t.seq}" style="display:block;border:0;"></td>
-<td style="padding:14px;vertical-align:top;"><div style="font-size:12px;color:${MUTED};">${de ? `Ticket ${t.seq} von ${tickets.length}` : `Ticket ${t.seq} of ${tickets.length}`}</div>
-<div style="font-family:'Courier New',monospace;font-size:15px;margin-top:6px;letter-spacing:.04em;">${esc(t.code)}</div></td></tr></table>`,
-    )
-    .join('');
-  const total = formatEuro(o.totalCents, l);
-  const body =
-    p(de ? `Guten Tag ${esc(o.firstName)}, Ihre Zahlung ist bestätigt und Ihre Plätze sind gebucht.` : `Hello ${esc(o.firstName)}, your payment is confirmed and your seats are booked.`) +
-    facts([
-      [de ? 'Abend' : 'Evening', `<strong>${esc(e.title)}</strong>`],
-      [de ? 'Datum' : 'Date', esc(day(e.startsAt, l))],
-      [de ? 'Einlass · Beginn' : 'Doors · Start', `${esc(time(e.doorsAt, l))} · ${esc(time(e.startsAt, l))}`],
-      [de ? 'Ort' : 'Venue', `${esc(ATELIER_VENUE.name)}<br>${esc(venueLine)}`],
-      ['Tickets', String(o.quantity)],
-      [de ? 'Bezahlt' : 'Paid', `${esc(total)} ${de ? 'inkl. MwSt.' : 'incl. VAT'}`],
-      [de ? 'Buchungsnummer' : 'Booking number', `<span style="font-family:'Courier New',monospace;">${esc(o.orderNumber)}</span>`],
-    ]) +
-    (e.minimumAge ? p(de ? `Teilnahme ab ${e.minimumAge} Jahren. Bitte bringen Sie einen Ausweis mit.` : `Minimum age ${e.minimumAge}. Please bring photo ID.`) : '') +
-    p(de ? 'Jedes Ticket hat einen eigenen QR-Code. Zeigen Sie ihn am Einlass vor – auf dem Telefon genügt.' : 'Each ticket has its own QR code. Show it at the door — on your phone is fine.') +
-    ticketHtml +
-    p(`${link(ATELIER_VENUE.mapsUrl, de ? 'Route öffnen' : 'Directions')} · ${link(`${siteUrl}/atelier/events/${e.slug}`, de ? 'Zum Abend' : 'Evening details')}`);
-  const text = [
-    de ? `Guten Tag ${o.firstName}, Ihre Zahlung ist bestätigt.` : `Hello ${o.firstName}, your payment is confirmed.`,
-    '',
-    e.title,
-    day(e.startsAt, l),
-    `${de ? 'Einlass' : 'Doors'} ${time(e.doorsAt, l)} · ${de ? 'Beginn' : 'Start'} ${time(e.startsAt, l)}`,
-    `${ATELIER_VENUE.name}, ${venueLine}`,
-    `Tickets: ${o.quantity} · ${total}`,
-    `${de ? 'Buchungsnummer' : 'Booking number'}: ${o.orderNumber}`,
-    '',
-    ...tickets.map((t) => `Ticket ${t.seq}: ${t.code}`),
-  ].join('\n');
-  return { subject, html: layout(l, `${e.title} · ${day(e.startsAt, l)}`, de ? 'Ihre Plätze sind gebucht.' : 'Your seats are booked.', body), text };
+  const rows: FactRow[] = [
+    { label: L(M.labels.evening, l), value: e.title, detail: e.theme ?? undefined },
+    { label: L(M.labels.date, l), value: longDate(e.startsAt, l) },
+    { label: L(M.labels.times, l), value: timesValue(e, l) },
+    { label: L(M.labels.venue, l), value: ATELIER_VENUE.name, detail: venueLine },
+  ];
+  if (opts.guests !== false) rows.push({ label: L(M.labels.guests, l), value: L(M.persons(o.quantity), l) });
+  rows.push({ label: L(M.labels.order, l), value: o.orderNumber, mono: true });
+  if (opts.paid) rows.push({ label: L(M.labels.paid, l), value: money(o.totalCents, l), detail: vatLine(o, o.totalCents) });
+  return rows;
 }
 
-export function reminder(o: EmailOrder, e: EmailEdition): RenderedEmail {
+function ticketBlock(tickets: EmailTicket[], l: Locale): EmailBlock {
+  const n = tickets.length;
+  return {
+    type: 'tickets',
+    label: L(M.section.tickets, l),
+    intro: L(M.section.ticketsIntro, l),
+    tickets: tickets.map((t, i) => ({
+      label: L(EMAIL_COPY.ticketOf(i + 1, n), l),
+      code: t.code,
+      src: t.src ?? `cid:${t.cid ?? `ticket-${t.seq}@atelier`}`,
+      alt: L(EMAIL_COPY.ticketQrAlt(i + 1, n), l),
+    })),
+  };
+}
+
+function goodToKnow(e: EmailEdition, l: Locale): EmailBlock {
+  const body: Rich[] = [L(M.goodToKnow.doors, l), L(M.goodToKnow.clothes, l)];
+  if (e.minimumAge) body.push(L(M.goodToKnow.age(e.minimumAge), l));
+  return { type: 'section', label: L(M.section.goodToKnow, l), body };
+}
+
+function arrival(l: Locale): EmailBlock {
+  return { type: 'section', label: L(M.section.arrival, l), body: [[L(M.arrivalText, l), ' ', { text: L(M.actions.directions, l), href: ATELIER_VENUE.mapsUrl }]] };
+}
+
+function included(e: EmailEdition, l: Locale): EmailBlock | null {
+  const items = (e.includes ?? []).map((s) => s.trim()).filter(Boolean);
+  return items.length ? { type: 'section', label: L(M.section.included, l), list: items } : null;
+}
+
+function conditionsRich(c: AtelierMailContext, l: Locale): Rich {
+  const href = c.termsUrl ? absolute(c.termsUrl, c.siteUrl) : null;
+  if (!href || !/^https:\/\//.test(href)) return L(M.conditions.withoutLink, l);
+  const [before, after] = l === 'de' ? M.conditions.withLink.de : M.conditions.withLink.en;
+  return [before, { text: L(M.actions.terms, l), href }, after];
+}
+
+function compact<T>(items: (T | null | undefined | false)[]): T[] {
+  return items.filter((x): x is T => Boolean(x));
+}
+
+/* ── A — Order confirmation ──────────────────────────────────────────────── */
+
+export function orderConfirmation(o: EmailOrder, e: EmailEdition, tickets: EmailTicket[], context?: AtelierMailContext | string): RenderedEmail {
+  const c = ctxOf(context);
   const l = o.locale;
-  const de = l === 'de';
-  const subject = de ? `Morgen: ${e.title} · Einlass ${time(e.doorsAt, l)}` : `Tomorrow: ${e.title} · doors ${time(e.doorsAt, l)}`;
-  const body =
-    p(de ? `Guten Tag ${esc(o.firstName)}, wir freuen uns auf morgen.` : `Hello ${esc(o.firstName)}, we look forward to tomorrow.`) +
-    facts([
-      [de ? 'Einlass' : 'Doors', esc(time(e.doorsAt, l))],
-      [de ? 'Ort' : 'Venue', esc(venueLine)],
-      ['Tickets', String(o.quantity)],
-    ]) +
-    p(de ? 'Kleidung, die Farbe vertragen kann, ist eine gute Idee. Alles andere liegt bereit. Ihre QR-Codes finden Sie in der Buchungsbestätigung.' : 'Clothes that can take a little paint are a good idea. Everything else is ready. Your QR codes are in your booking confirmation.');
-  return { subject, html: layout(l, subject, de ? 'Bis morgen.' : 'See you tomorrow.', body), text: `${subject}\n${day(e.startsAt, l)}\n${venueLine}` };
+  const subject = L(M.confirmation.subject(e.title, shortDate(e.startsAt, l)), l);
+  const spec: EmailSpec = {
+    locale: l,
+    division: 'atelier',
+    banner: c.banner,
+    siteUrl: c.siteUrl,
+    preheader: `${L(M.places(o.quantity), l)} · ${L(M.labels.doors, l)} ${clock(e.doorsAt, l)} · Galerie 26, Bayreuth`,
+    headline: L(M.confirmation.headline, l),
+    greeting: greet(o.firstName, l),
+    blocks: compact<EmailBlock>([
+      { type: 'section', body: [L(M.confirmation.lead, l)] },
+      { type: 'facts', rows: eveningRows(o, e, { paid: true }) },
+      ticketBlock(tickets, l),
+      c.links
+        ? { type: 'actions', primary: { label: L(M.actions.openTickets, l), href: c.links.page }, secondary: { label: L(M.actions.calendar, l), href: c.links.calendar } }
+        : null,
+      arrival(l),
+      included(e, l),
+      goodToKnow(e, l),
+      { type: 'section', label: L(M.section.conditions, l), body: [conditionsRich(c, l), L(M.conditions.receipt, l)] },
+    ]),
+    footerReason: ticketFooter(l),
+  };
+  return render(spec, subject);
 }
 
-export function scheduleChange(o: EmailOrder, e: EmailEdition, note: string): RenderedEmail {
+/* ── B — Payment received, confirmation pending ─────────────────────────── */
+
+export function paymentReceivedPending(o: EmailOrder, e: EmailEdition, context?: AtelierMailContext | string): RenderedEmail {
+  const c = ctxOf(context);
   const l = o.locale;
-  const de = l === 'de';
-  const subject = de ? `Änderung: ${e.title}` : `Change: ${e.title}`;
-  const body =
-    p(de ? `Guten Tag ${esc(o.firstName)}, zu Ihrem Abend gibt es eine Änderung.` : `Hello ${esc(o.firstName)}, there is a change to your evening.`) +
-    p(esc(note)) +
-    facts([
-      [de ? 'Datum' : 'Date', esc(day(e.startsAt, l))],
-      [de ? 'Einlass' : 'Doors', esc(time(e.doorsAt, l))],
-      [de ? 'Buchungsnummer' : 'Booking number', esc(o.orderNumber)],
-    ]) +
-    p(de ? 'Ihre Tickets bleiben gültig. Passt der neue Termin nicht, antworten Sie einfach auf diese E-Mail.' : 'Your tickets remain valid. If the new time does not suit you, simply reply to this email.');
-  return { subject, html: layout(l, subject, de ? 'Eine Änderung.' : 'A change.', body), text: `${subject}\n\n${note}\n\n${day(e.startsAt, l)}` };
+  const amount = o.amountReceivedCents ?? o.totalCents;
+  const next: Rich[] = compact<Rich>([
+    PAYMENT_PENDING_RESPONSE_WINDOW ? L(PAYMENT_PENDING_RESPONSE_WINDOW, l) : L(M.pending.personal, l),
+    L(M.pending.nothingToDo, l),
+    PAYMENT_PENDING_REFUND_COMMITMENT ? L(PAYMENT_PENDING_REFUND_COMMITMENT, l) : null,
+  ]);
+  const spec: EmailSpec = {
+    locale: l,
+    division: 'atelier',
+    banner: c.banner,
+    siteUrl: c.siteUrl,
+    preheader: `${o.orderNumber} · ${money(amount, l)} · ${e.title}`,
+    headline: L(M.pending.headline, l),
+    greeting: greet(o.firstName, l),
+    blocks: [
+      { type: 'section', body: [L(M.pending.lead, l)] },
+      {
+        type: 'facts',
+        rows: [
+          { label: L(M.labels.evening, l), value: e.title, detail: e.theme ?? undefined },
+          { label: L(M.labels.date, l), value: longDate(e.startsAt, l) },
+          { label: L(M.labels.seats, l), value: L(M.places(o.quantity), l) },
+          { label: L(M.labels.order, l), value: o.orderNumber, mono: true },
+          { label: L(M.labels.amount, l), value: money(amount, l), detail: vatLine(o, amount) },
+        ],
+      },
+      { type: 'section', label: L(M.section.nextSteps, l), body: next },
+      { type: 'note', body: L(M.pending.notYet, l), tone: 'notice' },
+    ],
+    footerReason: orderFooter(l),
+  };
+  return render(spec, L(M.pending.subject(e.title), l));
 }
 
-export function eventCancelled(o: EmailOrder, e: EmailEdition, note: string): RenderedEmail {
+/* ── C — Reminder ────────────────────────────────────────────────────────── */
+
+export function reminder(o: EmailOrder, e: EmailEdition, context?: AtelierMailContext | string, tickets: EmailTicket[] = []): RenderedEmail {
+  const c = ctxOf(context);
   const l = o.locale;
-  const de = l === 'de';
-  const subject = de ? `Abgesagt: ${e.title} · ${day(e.startsAt, l)}` : `Cancelled: ${e.title} · ${day(e.startsAt, l)}`;
-  const body =
-    p(de ? `Guten Tag ${esc(o.firstName)}, leider müssen wir diesen Abend absagen.` : `Hello ${esc(o.firstName)}, unfortunately we have to cancel this evening.`) +
-    p(esc(note)) +
-    p(de ? `Wir erstatten den vollen Betrag auf Ihr Zahlungsmittel und bestätigen die Erstattung in einer eigenen E-Mail. Buchungsnummer: ${esc(o.orderNumber)}.` : `We will refund the full amount to your payment method and confirm the refund in a separate email. Booking number: ${esc(o.orderNumber)}.`);
-  return { subject, html: layout(l, subject, de ? 'Das tut uns leid.' : 'We are sorry.', body), text: `${subject}\n\n${note}\n\n${o.orderNumber}` };
+  const subject = L(M.reminder.subject(time(e.doorsAt, l)), l);
+  const spec: EmailSpec = {
+    locale: l,
+    division: 'atelier',
+    banner: c.banner,
+    siteUrl: c.siteUrl,
+    preheader: `${e.title} · ${L(M.labels.doors, l)} ${time(e.doorsAt, l)} · ${venueLine}`,
+    headline: L(M.reminder.headline, l),
+    greeting: greet(o.firstName, l),
+    blocks: compact<EmailBlock>([
+      { type: 'section', body: [L(M.reminder.lead, l)] },
+      { type: 'facts', rows: eveningRows(o, e) },
+      c.links ? { type: 'actions', primary: { label: L(M.actions.yourTicket, l), href: c.links.page }, secondary: { label: L(M.actions.directions, l), href: ATELIER_VENUE.mapsUrl } } : arrival(l),
+      tickets.length ? ticketBlock(tickets, l) : null,
+      included(e, l),
+      goodToKnow(e, l),
+    ]),
+    footerReason: ticketFooter(l),
+  };
+  return render(spec, subject);
 }
 
-export function refundConfirmation(o: EmailOrder, e: EmailEdition, refundedCents: number): RenderedEmail {
+/* ── G — Schedule change ─────────────────────────────────────────────────── */
+
+const FIELD_LABEL: Record<ScheduleChange['field'], Localized> = {
+  starts_at: M.labels.start,
+  doors_at: M.labels.doors,
+  ends_at: M.labels.end,
+  title_de: M.labels.title,
+  title_en: M.labels.title,
+  theme_de: M.labels.theme,
+  theme_en: M.labels.theme,
+};
+
+function changeRow(ch: ScheduleChange, l: Locale): FactRow | null {
+  // Show only the guest's own language for title/theme changes.
+  if ((ch.field.endsWith('_de') && l === 'en') || (ch.field.endsWith('_en') && l === 'de')) return null;
+  const isTime = ch.field.endsWith('_at');
+  const removed = l === 'de' ? 'entfällt' : 'removed';
+  const fmt = (v: string | null, other: string | null) => {
+    if (v == null) return removed;
+    if (!isTime) return v;
+    const sameDay = other != null && longDate(v, l) === longDate(other, l);
+    return sameDay ? time(v, l) : `${longDate(v, l)}, ${time(v, l)}`;
+  };
+  return { label: L(FIELD_LABEL[ch.field], l), value: fmt(ch.after, ch.before), previous: ch.before == null ? undefined : fmt(ch.before, ch.after) };
+}
+
+export function scheduleChange(o: EmailOrder, e: EmailEdition, note: ScheduleChangeNote | string, context?: AtelierMailContext | string): RenderedEmail {
+  const c = ctxOf(context);
   const l = o.locale;
-  const de = l === 'de';
-  const subject = de ? `Erstattung · ${o.orderNumber}` : `Refund · ${o.orderNumber}`;
-  const body =
-    p(de ? `Guten Tag ${esc(o.firstName)}, wir haben ${esc(formatEuro(refundedCents, l))} für „${esc(e.title)}“ erstattet.` : `Hello ${esc(o.firstName)}, we have refunded ${esc(formatEuro(refundedCents, l))} for “${esc(e.title)}”.`) +
-    p(de ? 'Je nach Bank dauert es einige Werktage, bis der Betrag sichtbar ist. Ihre Tickets sind damit ungültig.' : 'Depending on your bank it can take a few working days to appear. Your tickets are no longer valid.');
-  return { subject, html: layout(l, subject, de ? 'Erstattet.' : 'Refunded.', body), text: `${subject}\n\n${formatEuro(refundedCents, l)} — ${e.title}` };
+  const parsed = typeof note === 'string' ? parseScheduleChangeNote(note) : note;
+  const changed = parsed.changes.map((ch) => changeRow(ch, l)).filter((r): r is FactRow => r !== null);
+  const reply: Rich[] = compact<Rich>([
+    SCHEDULE_CHANGE_REFUND_OFFER ? L(SCHEDULE_CHANGE_REFUND_OFFER, l) : L(M.change.reply, l),
+    c.termsUrl ? conditionsRich(c, l) : null,
+  ]);
+  const spec: EmailSpec = {
+    locale: l,
+    division: 'atelier',
+    banner: c.banner,
+    siteUrl: c.siteUrl,
+    preheader: `${e.title} · ${longDate(e.startsAt, l)} · ${L(M.labels.doors, l)} ${time(e.doorsAt, l)}`,
+    headline: L(M.change.headline, l),
+    greeting: greet(o.firstName, l),
+    blocks: compact<EmailBlock>([
+      { type: 'section', body: [L(M.change.lead, l)] },
+      parsed.message.trim() ? { type: 'note', body: parsed.message.trim(), tone: 'notice' } : null,
+      changed.length ? { type: 'facts', label: L(M.section.whatChanged, l), rows: changed } : null,
+      { type: 'section', label: L(M.section.whatStays, l), body: [L(M.change.stays, l)] },
+      { type: 'facts', rows: eveningRows(o, e) },
+      c.links ? { type: 'actions', primary: { label: L(M.actions.openTickets, l), href: c.links.page }, secondary: { label: L(M.actions.calendar, l), href: c.links.calendar } } : null,
+      { type: 'section', body: reply },
+    ]),
+    footerReason: ticketFooter(l),
+  };
+  return render(spec, L(M.change.subject(e.title, shortDate(e.startsAt, l)), l));
 }
 
-export function waitlistJoined(name: string, l: Locale, editionTitle: string | null): RenderedEmail {
-  const de = l === 'de';
-  const subject = de ? 'Sie stehen auf der Warteliste' : 'You are on the waiting list';
-  const body =
-    p(de ? `Guten Tag ${esc(name)}, Sie stehen auf der Warteliste${editionTitle ? ` für „${esc(editionTitle)}“` : ''}.` : `Hello ${esc(name)}, you are on the waiting list${editionTitle ? ` for “${esc(editionTitle)}”` : ''}.`) +
-    p(de ? 'Wird ein Platz frei oder öffnet ein neuer Abend, schreiben wir Ihnen. Keine Zahlung, keine Verpflichtung.' : 'If a seat becomes free or a new evening opens, we will write to you. No payment, no obligation.');
-  return { subject, html: layout(l, subject, de ? 'Notiert.' : 'Noted.', body), text: subject };
+/* ── H — Edition cancelled by us ────────────────────────────────────────── */
+
+/** What is still owed: received (or ordered) minus already refunded; never negative. */
+export function outstandingCents(o: EmailOrder): number {
+  return Math.max(0, (o.amountReceivedCents ?? o.totalCents) - (o.refundedCents ?? 0));
 }
 
-export function waitlistOpening(name: string, l: Locale, e: EmailEdition, remaining: number, siteUrl: string): RenderedEmail {
-  const de = l === 'de';
-  const subject = de ? `Plätze frei: ${e.title}` : `Seats available: ${e.title}`;
-  const body =
-    p(de ? `Guten Tag ${esc(name)}, für „${esc(e.title)}“ am ${esc(day(e.startsAt, l))} sind wieder ${remaining} ${remaining === 1 ? 'Platz' : 'Plätze'} frei.` : `Hello ${esc(name)}, ${remaining} ${remaining === 1 ? 'seat is' : 'seats are'} available again for “${esc(e.title)}” on ${esc(day(e.startsAt, l))}.`) +
-    p(de ? 'Wir können keinen Platz zurückhalten – wer zuerst bucht, ist dabei.' : 'We cannot hold a seat — first to book is in.') +
-    p(link(`${siteUrl}/atelier/events/${e.slug}`, de ? 'Zum Abend' : 'To the evening'));
-  return { subject, html: layout(l, subject, de ? 'Es ist wieder Platz.' : 'There is room again.', body), text: `${subject}\n${siteUrl}/atelier/events/${e.slug}` };
+export function eventCancelled(o: EmailOrder, e: EmailEdition, note: string, context?: AtelierMailContext | string): RenderedEmail {
+  const c = ctxOf(context);
+  const l = o.locale;
+  const day = longDate(e.startsAt, l);
+  const owed = outstandingCents(o);
+  const spec: EmailSpec = {
+    locale: l,
+    division: 'atelier',
+    banner: c.banner,
+    siteUrl: c.siteUrl,
+    preheader: `${e.title} · ${day} · ${o.orderNumber}`,
+    headline: L(M.cancelled.headline, l),
+    greeting: greet(o.firstName, l),
+    blocks: compact<EmailBlock>([
+      { type: 'section', body: [L(M.cancelled.lead(day), l)] },
+      note.trim() ? { type: 'note', body: note.trim(), tone: 'notice' } : null,
+      {
+        type: 'facts',
+        rows: compact<FactRow>([
+          { label: L(M.labels.evening, l), value: e.title, detail: e.theme ?? undefined },
+          { label: L(M.labels.date, l), value: day },
+          { label: L(M.labels.order, l), value: o.orderNumber, mono: true },
+          owed > 0 ? { label: L(M.labels.refund, l), value: money(owed, l) } : null,
+        ]),
+      },
+      owed > 0 ? { type: 'section', body: [L(M.cancelled.refund(money(owed, l)), l), L(M.cancelled.sorry, l)] } : { type: 'section', body: [L(M.cancelled.sorry, l)] },
+    ]),
+    footerReason: orderFooter(l),
+  };
+  return render(spec, L(M.cancelled.subject(e.title, shortDate(e.startsAt, l)), l));
 }
+
+/* ── H — Cancellation accepted (operator decision) ──────────────────────── */
+
+export function cancellationAccepted(o: EmailOrder, e: EmailEdition, decision: { refundCents: number }, context?: AtelierMailContext | string): RenderedEmail {
+  const c = ctxOf(context);
+  const l = o.locale;
+  const refund = Math.max(0, Math.trunc(decision.refundCents));
+  const spec: EmailSpec = {
+    locale: l,
+    division: 'atelier',
+    banner: c.banner,
+    siteUrl: c.siteUrl,
+    preheader: `${o.orderNumber} · ${e.title}`,
+    headline: L(M.cancellationAccepted.headline, l),
+    greeting: greet(o.firstName, l),
+    blocks: [
+      { type: 'section', body: [L(M.cancellationAccepted.lead, l)] },
+      {
+        type: 'facts',
+        rows: compact<FactRow>([
+          { label: L(M.labels.evening, l), value: e.title },
+          { label: L(M.labels.date, l), value: longDate(e.startsAt, l) },
+          { label: L(M.labels.order, l), value: o.orderNumber, mono: true },
+          refund > 0 ? { label: L(M.labels.refund, l), value: money(refund, l) } : null,
+        ]),
+      },
+      { type: 'section', body: compact<Rich>([refund > 0 ? L(M.cancellationAccepted.refund(money(refund, l)), l) : L(M.cancellationAccepted.noRefund, l), refund > 0 ? null : conditionsRich(c, l)]) },
+    ],
+    footerReason: orderFooter(l),
+  };
+  return render(spec, L(M.cancellationAccepted.subject(o.orderNumber), l));
+}
+
+/* ── H — Refund still pending (> 3 days) ─────────────────────────────────── */
+
+export function refundPending(o: EmailOrder, e: EmailEdition, pendingCents: number, context?: AtelierMailContext | string): RenderedEmail {
+  const c = ctxOf(context);
+  const l = o.locale;
+  const spec: EmailSpec = {
+    locale: l,
+    division: 'atelier',
+    banner: c.banner,
+    siteUrl: c.siteUrl,
+    preheader: `${o.orderNumber} · ${money(pendingCents, l)}`,
+    headline: L(M.refundPending.headline, l),
+    greeting: greet(o.firstName, l),
+    blocks: [
+      { type: 'section', body: [L(M.refundPending.lead(money(pendingCents, l)), l)] },
+      {
+        type: 'facts',
+        rows: [
+          { label: L(M.labels.evening, l), value: e.title },
+          { label: L(M.labels.order, l), value: o.orderNumber, mono: true },
+          { label: L(M.labels.refund, l), value: money(pendingCents, l) },
+        ],
+      },
+    ],
+    footerReason: orderFooter(l),
+  };
+  return render(spec, L(M.refundPending.subject(o.orderNumber), l));
+}
+
+/* ── H — Refund completed (provider-confirmed only) ─────────────────────── */
+
+export function refundConfirmation(
+  o: EmailOrder,
+  e: EmailEdition,
+  refundedCents: number,
+  opts: { totalRefundedCents?: number; partial?: boolean; context?: AtelierMailContext | string } = {},
+): RenderedEmail {
+  const c = ctxOf(opts.context);
+  const l = o.locale;
+  const total = opts.totalRefundedCents ?? refundedCents;
+  const partial = opts.partial ?? total < (o.amountReceivedCents ?? o.totalCents);
+  const spec: EmailSpec = {
+    locale: l,
+    division: 'atelier',
+    banner: c.banner,
+    siteUrl: c.siteUrl,
+    preheader: `${money(refundedCents, l)} · ${o.orderNumber}`,
+    headline: L(M.refunded.headline, l),
+    greeting: greet(o.firstName, l),
+    blocks: [
+      { type: 'section', body: [L(M.refunded.lead(money(refundedCents, l), e.title), l)] },
+      {
+        type: 'facts',
+        rows: compact<FactRow>([
+          { label: L(M.labels.evening, l), value: e.title },
+          { label: L(M.labels.order, l), value: o.orderNumber, mono: true },
+          { label: L(M.labels.refund, l), value: money(refundedCents, l) },
+          total !== refundedCents ? { label: L(M.labels.refundedSoFar, l), value: money(total, l) } : null,
+        ]),
+      },
+      { type: 'section', body: [L(partial ? M.refunded.partial : M.refunded.full, l), L(M.refunded.timing, l)] },
+    ],
+    footerReason: orderFooter(l),
+  };
+  return render(spec, L(M.refunded.subject(o.orderNumber), l));
+}
+
+/* ── H — Refund failed: guest copy after an operator decision ───────────── */
+
+export function refundFailed(o: EmailOrder, e: EmailEdition, context?: AtelierMailContext | string): RenderedEmail {
+  const c = ctxOf(context);
+  const l = o.locale;
+  const spec: EmailSpec = {
+    locale: l,
+    division: 'atelier',
+    banner: c.banner,
+    siteUrl: c.siteUrl,
+    preheader: `${o.orderNumber} · ${e.title}`,
+    headline: L(M.refundFailed.headline, l),
+    greeting: greet(o.firstName, l),
+    blocks: [
+      { type: 'section', body: [L(M.refundFailed.lead, l)] },
+      { type: 'facts', rows: [{ label: L(M.labels.evening, l), value: e.title }, { label: L(M.labels.order, l), value: o.orderNumber, mono: true }] },
+    ],
+    footerReason: orderFooter(l),
+  };
+  return render(spec, L(M.refundFailed.subject(o.orderNumber), l));
+}
+
+/* ── E — Waitlist joined ─────────────────────────────────────────────────── */
+
+export function waitlistJoined(name: string, l: Locale, editionTitle: string | null, context?: AtelierMailContext | string, edition?: Pick<EmailEdition, 'startsAt'> | null): RenderedEmail {
+  const c = ctxOf(context);
+  const subject = L(M.waitlistJoined.subject, l);
+  const spec: EmailSpec = {
+    locale: l,
+    division: 'atelier',
+    banner: c.banner,
+    siteUrl: c.siteUrl,
+    preheader: editionTitle ? `${L(M.labels.waitlistFor, l)} ${editionTitle}` : L(M.waitlistJoined.leadGeneral, l),
+    headline: L(M.waitlistJoined.headline, l),
+    greeting: greet(name, l),
+    blocks: compact<EmailBlock>([
+      { type: 'section', body: [editionTitle ? L(M.waitlistJoined.leadFor(editionTitle), l) : L(M.waitlistJoined.leadGeneral, l)] },
+      editionTitle
+        ? { type: 'facts', rows: compact<FactRow>([{ label: L(M.labels.waitlistFor, l), value: editionTitle }, edition ? { label: L(M.labels.date, l), value: longDate(edition.startsAt, l) } : null]) }
+        : null,
+      { type: 'section', body: [L(M.waitlistJoined.body, l)] },
+    ]),
+    footerReason: L(FOOTER_REASON.waitlist, l),
+    help: 'reply',
+  };
+  return render(spec, subject);
+}
+
+/* ── F — Waitlist: seats free ────────────────────────────────────────────── */
+
+export function waitlistOpening(name: string, l: Locale, e: EmailEdition, remaining: number, context?: AtelierMailContext | string): RenderedEmail {
+  const c = ctxOf(context);
+  const n = Math.max(0, Math.trunc(remaining));
+  const day = longDate(e.startsAt, l);
+  const eventUrl = absolute(`/atelier/events/${encodeURIComponent(e.slug)}`, c.siteUrl);
+  const spec: EmailSpec = {
+    locale: l,
+    division: 'atelier',
+    banner: c.banner,
+    siteUrl: c.siteUrl,
+    preheader: `${L(M.places(n), l)} · ${e.title} · ${day}`,
+    headline: L(M.waitlistOpening.headline, l),
+    greeting: greet(name, l),
+    blocks: [
+      { type: 'section', body: [L(M.waitlistOpening.lead(n, e.title, day), l)] },
+      {
+        type: 'facts',
+        rows: [
+          { label: L(M.labels.evening, l), value: e.title, detail: e.theme ?? undefined },
+          { label: L(M.labels.date, l), value: day },
+          { label: L(M.labels.times, l), value: timesValue(e, l) },
+          { label: L(M.labels.seats, l), value: L(M.places(n), l) },
+        ],
+      },
+      { type: 'section', body: [L(M.waitlistOpening.fairness, l)] },
+      { type: 'actions', primary: { label: L(M.actions.bookNow, l), href: eventUrl } },
+    ],
+    footerReason: L(FOOTER_REASON.waitlist, l),
+    help: 'reply',
+  };
+  return render(spec, L(M.waitlistOpening.subject(e.title), l));
+}
+
+/* ── D — Private enquiry receipt ─────────────────────────────────────────── */
 
 export interface EmailEnquiry {
+  id?: string;
   kind: string;
+  /** Localised label for `kind` (atelierCopy.private.kinds); falls back to the code. */
+  kindLabel?: Localized;
   groupSize: number;
   preferredDate: string | null;
   name: string;
@@ -223,33 +570,144 @@ export interface EmailEnquiry {
   locale: Locale;
 }
 
-export function enquiryReceipt(q: EmailEnquiry): RenderedEmail {
-  const de = q.locale === 'de';
-  const subject = de ? 'Ihre Anfrage für einen privaten Atelier-Abend' : 'Your private Atelier enquiry';
-  const body =
-    p(de ? `Guten Tag ${esc(q.name)}, danke für Ihre Anfrage für ${q.groupSize} Gäste.` : `Hello ${esc(q.name)}, thank you for your enquiry for ${q.groupSize} guests.`) +
-    p(de ? 'Wir prüfen den Termin und melden uns persönlich mit einem Vorschlag. Ihre Anfrage ist noch keine Buchung.' : 'We will check the date and reply personally with a proposal. Your enquiry is not yet a booking.');
-  return { subject, html: layout(q.locale, subject, de ? 'Danke.' : 'Thank you.', body), text: subject };
+export function enquiryReceipt(q: EmailEnquiry, context?: AtelierMailContext | string, responsePromise?: Localized): RenderedEmail {
+  const c = ctxOf(context);
+  const l = q.locale;
+  const kind = q.kindLabel ? L(q.kindLabel, l) : q.kind;
+  const next: Rich[] = compact<Rich>([L(M.enquiry.next, l), responsePromise ? L(responsePromise, l) : null]);
+  const spec: EmailSpec = {
+    locale: l,
+    division: 'atelier',
+    banner: c.banner,
+    siteUrl: c.siteUrl,
+    preheader: `${kind} · ${L(M.persons(q.groupSize), l)}`,
+    headline: L(M.enquiry.headline, l),
+    greeting: greet(q.name, l),
+    blocks: compact<EmailBlock>([
+      { type: 'section', body: [L(M.enquiry.lead, l)] },
+      {
+        type: 'facts',
+        rows: compact<FactRow>([
+          { label: L(M.labels.kind, l), value: kind },
+          { label: L(M.labels.groupSize, l), value: L(M.persons(q.groupSize), l) },
+          q.preferredDate ? { label: L(M.labels.preferredDate, l), value: calendarDate(q.preferredDate, l) } : null,
+          q.company ? { label: L(M.labels.company, l), value: q.company } : null,
+        ]),
+      },
+      { type: 'note', body: L(M.enquiry.notReservation, l), tone: 'notice' },
+      { type: 'section', label: L(M.section.nextSteps, l), body: next },
+      contact.email ? { type: 'section', body: [[l === 'de' ? 'Direkt erreichen Sie uns unter ' : 'You can reach us directly at ', { text: contact.email, href: `mailto:${contact.email}` }, '.']] } : null,
+    ]),
+    footerReason: L(FOOTER_REASON.enquiry, l),
+  };
+  return render(spec, L(M.enquiry.subject, l));
 }
 
-export function enquiryNotification(q: EmailEnquiry): RenderedEmail {
-  const subject = `Atelier-Anfrage: ${q.kind} · ${q.groupSize} Gäste · ${q.name}`;
-  const body = facts([
-    ['Art', esc(q.kind)],
-    ['Gäste', String(q.groupSize)],
-    ['Wunschtermin', esc(q.preferredDate ?? '–')],
-    ['Name', esc(q.name)],
-    ['Firma', esc(q.company ?? '–')],
-    ['E-Mail', esc(q.email)],
-    ['Telefon', esc(q.phone ?? '–')],
-  ]) + p(esc(q.message).replace(/\n/g, '<br>'));
-  return { subject, html: layout('de', subject, 'Neue Anfrage.', body), text: `${subject}\n\n${q.email}\n${q.message}` };
+/* ── I — Thank you (attendees who checked in) ───────────────────────────── */
+
+export function thankYou(firstName: string, l: Locale, e: EmailEdition, context?: AtelierMailContext | string, feedbackUrl: string | undefined = ATELIER_FEEDBACK_URL): RenderedEmail {
+  const c = ctxOf(context);
+  const spec: EmailSpec = {
+    locale: l,
+    division: 'atelier',
+    banner: c.banner,
+    siteUrl: c.siteUrl,
+    preheader: `${e.title} · ${longDate(e.startsAt, l)}`,
+    headline: L(M.thankYou.headline, l),
+    greeting: greet(firstName, l),
+    blocks: compact<EmailBlock>([
+      { type: 'section', body: [L(M.thankYou.lead(e.title), l)] },
+      feedbackUrl ? { type: 'section', body: [L(M.thankYou.feedback, l)] } : null,
+      feedbackUrl ? { type: 'actions', primary: { label: L(M.actions.feedback, l), href: feedbackUrl } } : null,
+    ]),
+    footerReason: [L(FOOTER_REASON.attended, l), L(FOOTER_REASON.transactional, l)],
+    help: 'reply',
+  };
+  return render(spec, L(M.thankYou.subject, l));
 }
 
-export function orderReview(orderNumber: string, reason: string): RenderedEmail {
-  const subject = `Atelier: Bestellung prüfen · ${orderNumber}`;
-  const body =
-    p(`Für ${esc(orderNumber)} ist eine Zahlung eingegangen, die nicht automatisch zu Tickets geführt hat (Grund: <strong>${esc(reason)}</strong>).`) +
-    p('Bitte in BoLaGio Control unter Atelier → Bestellungen prüfen. Keine Tickets wurden ausgestellt; eine Erstattung erfolgt nur über Control.');
-  return { subject, html: layout('de', subject, 'Bitte prüfen.', body), text: subject };
+/* ── J — Internal ────────────────────────────────────────────────────────── */
+
+function internalSpec(headline: string, preheader: string, reason: string, rows: FactRow[], link: string, extra: EmailBlock[] = [], banner?: string): EmailSpec {
+  return {
+    locale: 'de',
+    division: 'control',
+    banner,
+    preheader,
+    headline,
+    blocks: [
+      { type: 'section', body: [reason] },
+      { type: 'facts', rows: [{ label: 'Bereich', value: M.internal.division }, ...rows] },
+      ...extra,
+      { type: 'actions', primary: { label: M.actions.openInControl.de, href: link } },
+      { type: 'note', body: M.internal.privacy },
+    ],
+    footerReason: FOOTER_REASON.internal.de,
+    help: 'none',
+  };
+}
+
+/** Team notification: initials only — no guest email, phone or message in the body (05 §5.5 J). Reply-To is the guest. */
+export function enquiryNotification(q: EmailEnquiry, context?: AtelierMailContext | string): RenderedEmail {
+  const c = ctxOf(context);
+  const who = initials(q.name);
+  const kind = q.kindLabel ? q.kindLabel.de : q.kind;
+  const corporate = q.kind === 'corporate_atelier';
+  const subject = corporate ? M.internal.corporateSubject(q.groupSize, who) : M.internal.enquirySubject(kind, q.groupSize, who);
+  const ref = q.id ? q.id.slice(0, 8).toUpperCase() : null;
+  const rows = compact<FactRow>([
+    ref ? { label: 'Referenz', value: ref, mono: true } : null,
+    { label: 'Art', value: kind },
+    { label: 'Gäste', value: String(q.groupSize) },
+    { label: 'Wunschtermin', value: q.preferredDate ? calendarDate(q.preferredDate, 'de') : '–' },
+    { label: 'Gast', value: who },
+    { label: 'Sprache', value: q.locale === 'en' ? 'Englisch – bitte auf Englisch antworten' : 'Deutsch' },
+  ]);
+  const spec = internalSpec(M.internal.enquiryHeadline, `${kind} · ${q.groupSize} Gäste · ${who}`, M.internal.enquiryReason, rows, EMAIL_LINKS.control.atelierEnquiries(c.siteUrl), [], c.banner);
+  return render({ ...spec, siteUrl: c.siteUrl }, subject);
+}
+
+export function orderReview(orderNumber: string, reason: string, context?: AtelierMailContext | string): RenderedEmail {
+  const c = ctxOf(context);
+  const line = M.reviewReasons[reason] ?? reason;
+  const spec = internalSpec(
+    M.internal.reviewHeadline,
+    `${orderNumber} · ${line}`,
+    M.internal.reviewLead,
+    [
+      { label: 'Bestellung', value: orderNumber, mono: true },
+      { label: 'Grund', value: line, detail: line === reason ? undefined : reason },
+    ],
+    EMAIL_LINKS.control.atelierOrder(orderNumber, c.siteUrl),
+    [],
+    c.banner,
+  );
+  return render({ ...spec, siteUrl: c.siteUrl }, M.internal.reviewSubject(orderNumber));
+}
+
+export interface InternalAlert {
+  /** Order number, edition slug or another reference. */
+  reference: string;
+  /** Short title, e.g. "E-Mail unzustellbar". */
+  title: string;
+  /** One line: what happened and what is needed. */
+  reason: string;
+  priority?: 'P0' | 'P1' | 'P2' | 'P3';
+  /** Control path or absolute https URL. */
+  link?: string;
+}
+
+export function internalAlert(a: InternalAlert, context?: AtelierMailContext | string): RenderedEmail {
+  const c = ctxOf(context);
+  const link = a.link ? absolute(a.link, c.siteUrl) : EMAIL_LINKS.control.system(c.siteUrl);
+  const spec = internalSpec(
+    a.title,
+    `${a.priority ? `${a.priority} · ` : ''}${a.reference} · ${a.reason}`,
+    a.reason,
+    compact<FactRow>([a.priority ? { label: 'Priorität', value: a.priority } : null, { label: 'Referenz', value: a.reference, mono: true }]),
+    link,
+    [],
+    c.banner,
+  );
+  return render({ ...spec, siteUrl: c.siteUrl }, M.internal.alertSubject(a.title, a.reference));
 }

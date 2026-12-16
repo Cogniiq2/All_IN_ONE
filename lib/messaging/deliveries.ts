@@ -38,7 +38,8 @@ import { contractingPartyLine } from '@/lib/legal/company';
 import { nightsBetween } from '@/lib/booking/stay-rules';
 import { brand, contact, SITE_URL } from '@/lib/content/brand';
 import { getRentalUnit } from '@/lib/content/apartments';
-import { renderMessage, TemplateRenderError, type RenderedMessage } from '@/lib/messaging/render';
+import { TemplateRenderError } from '@/lib/messaging/render';
+import { renderMessageEmail, type RenderedMessageEmail } from '@/lib/messaging/email';
 import { toMessageLocale, type MessageKind } from '@/lib/messaging/templates';
 
 export interface PreparedMessage {
@@ -46,6 +47,10 @@ export interface PreparedMessage {
   to: string;
   subject: string;
   text: string;
+  /** The same message on the shared email layout (F-10: no longer the raw text). */
+  html: string;
+  /** Answers go to the monitored company inbox, not the sending address. */
+  replyTo?: string;
   locale: string;
   templateId: string;
   templateVersion: string;
@@ -164,9 +169,10 @@ export async function prepareGuestMessage(
   const content = getRentalUnit(intent.unitSlug);
   const locale = toMessageLocale(intent.guest.locale);
 
-  let rendered: RenderedMessage;
+  const replyTo = messagingContact().email ?? contact.email ?? undefined;
+  let rendered: RenderedMessageEmail;
   try {
-    rendered = renderMessage(input.kind, locale, {
+    rendered = renderMessageEmail(input.kind, locale, {
       firstName: intent.guest.firstName,
       lastName: intent.guest.lastName,
       reference: intent.reference,
@@ -233,6 +239,8 @@ export async function prepareGuestMessage(
       to: intent.guest.email,
       subject: rendered.subject,
       text: rendered.text,
+      html: rendered.html,
+      ...(replyTo ? { replyTo } : {}),
       locale,
       templateId: rendered.templateId,
       templateVersion: rendered.templateVersion,
