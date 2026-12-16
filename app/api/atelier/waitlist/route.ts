@@ -5,6 +5,7 @@ import { enqueueEmail, getPublicEdition, joinWaitlist } from '@/lib/atelier/repo
 import { isAtelierDbConfigured } from '@/lib/atelier/db';
 import { deliverPendingEmails } from '@/lib/atelier/email/outbox';
 import { AtelierError } from '@/lib/atelier/types';
+import { TURNSTILE_ACTIONS, turnstileGate } from '@/lib/security/turnstile';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -17,6 +18,8 @@ export async function POST(request: Request) {
     const parsed = waitlistInput.safeParse(await readJsonBody(request));
     if (!parsed.success) throw new AtelierError('invalid_input');
     const d = parsed.data;
+    // Turnstile only where TURNSTILE_SECRET_KEY is set; then fail closed (lib/security/turnstile.ts).
+    if (!(await turnstileGate(d.turnstile, { action: TURNSTILE_ACTIONS.atelierWaitlist, request })).ok) throw new AtelierError('challenge_failed');
     let editionId: string | null = null;
     if (d.edition) {
       const edition = await getPublicEdition(d.edition, false);

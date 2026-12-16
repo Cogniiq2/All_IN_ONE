@@ -6,6 +6,7 @@ import { errorCategory, readAcknowledgement, type DeliveryResult } from '@/lib/g
 import { handleWebsiteEnquiry, type ResolvedResidence, type WebsiteEnquiryPayload } from '@/lib/enquiry/website';
 import { enquiryLedger } from '@/lib/enquiry/ledger';
 import { isSupabaseConfigured, supabaseAdmin } from '@/lib/supabase/server';
+import { TURNSTILE_ACTIONS, turnstileGate } from '@/lib/security/turnstile';
 
 /**
  * POST /api/enquiry — the seven public accommodation and contact enquiries.
@@ -108,6 +109,14 @@ export async function POST(request: Request) {
     body = parsed as Record<string, unknown>;
   } catch {
     return NextResponse.json({ status: 'invalid', fields: ['body'] }, { status: 400, headers: NO_STORE });
+  }
+
+  // Turnstile only where TURNSTILE_SECRET_KEY is set; then fail closed (lib/security/turnstile.ts).
+  const challenge = await turnstileGate(body.turnstile, { action: TURNSTILE_ACTIONS.enquiry, request });
+  delete body.turnstile;
+  if (!challenge.ok) {
+    console.info(JSON.stringify({ scope: 'website-enquiry', outcome: 'challenge_failed', reason: challenge.reason, durationMs: Date.now() - started }));
+    return NextResponse.json({ status: 'challenge_failed' }, { status: 403, headers: NO_STORE });
   }
 
   const config = deliveryConfig();

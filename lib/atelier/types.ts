@@ -104,7 +104,9 @@ export type ConfirmOutcome =
 export type AtelierErrorCode =
   | 'sales_closed' | 'not_on_sale' | 'edition_not_found' | 'quantity_limit' | 'invalid_quantity'
   | 'capacity' | 'vat_not_configured' | 'price_not_configured' | 'terms_not_configured'
-  | 'invalid_input' | 'rate_limited' | 'payment_unavailable' | 'unavailable';
+  | 'invalid_input' | 'rate_limited' | 'payment_unavailable' | 'unavailable'
+  /** The Turnstile check failed (only where TURNSTILE_SECRET_KEY is set). */
+  | 'challenge_failed';
 
 export class AtelierError extends Error {
   constructor(public readonly code: AtelierErrorCode, public readonly remaining?: number) {

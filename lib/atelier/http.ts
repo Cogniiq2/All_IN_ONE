@@ -42,6 +42,7 @@ const STATUS: Record<AtelierErrorCode, number> = {
   rate_limited: 429,
   payment_unavailable: 503,
   unavailable: 503,
+  challenge_failed: 403,
 };
 
 export function atelierJson(body: unknown, status = 200): NextResponse {

@@ -214,6 +214,16 @@ visitor is told the truth. The whole workflow must answer within **8 seconds**.
 The website's duplicate memory is per Worker isolate and in memory; it is a
 convenience, not a guarantee. The receiver's id check is the real one.
 
+**Ledger first.** Before delivery, a non-preview enquiry is recorded in the core
+enquiry ledger (`bolagio_enquiry_record`, `division: galerie`, `kind` =
+`gallery-artwork-enquiry` / `gallery-enquiry`, `artwork_slug` = the work id,
+dedupe key `galerie:v1:` + SHA-256 of environment, UTC day, e-mail, work and
+message). When recorded, the ledger's uuid is the payload `id` — stable across
+server instances — and the visitor's `reference` is `ENQ-XXXX-XXXX`. Without the
+ledger (not configured, schema not deployed: `PGRST202`/`PGRST205`/`42883`/`42P01`)
+or on any ledger error, delivery runs exactly as before. Details and the
+optional Turnstile check (`403 challenge_failed`): docs/website-enquiry.md §2, §8.
+
 ## 6. Test enquiries never reach real customers
 
 - `test: true` on every environment except production, and on production the
@@ -237,6 +247,7 @@ convenience, not a guarantee. The receiver's id check is the real one.
 | 429 | `rate_limited` | try again in a few minutes |
 | 503 | `not_configured` | not possible right now — write directly |
 | 502 | `delivery_failed` | could not be sent — try again or write directly |
+| 403 | `challenge_failed` | only with `TURNSTILE_SECRET_KEY` set: the Turnstile check failed |
 
 The browser response never contains the URL, credential, upstream status or reason.
 

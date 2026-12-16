@@ -5,6 +5,7 @@ import { recordPrivateEnquiry } from '@/lib/atelier/repository';
 import { isAtelierDbConfigured } from '@/lib/atelier/db';
 import { deliverPendingEmails } from '@/lib/atelier/email/outbox';
 import { AtelierError } from '@/lib/atelier/types';
+import { TURNSTILE_ACTIONS, turnstileGate } from '@/lib/security/turnstile';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -16,6 +17,8 @@ export async function POST(request: Request) {
     const parsed = enquiryInput.safeParse(await readJsonBody(request, 12_000));
     if (!parsed.success) throw new AtelierError('invalid_input');
     const d = parsed.data;
+    // Turnstile only where TURNSTILE_SECRET_KEY is set; then fail closed (lib/security/turnstile.ts).
+    if (!(await turnstileGate(d.turnstile, { action: TURNSTILE_ACTIONS.atelierEnquiry, request })).ok) throw new AtelierError('challenge_failed');
     // The enquiry and both emails are ONE transaction, idempotent per
     // submission (A-16): a retried POST neither duplicates the enquiry nor
     // queues its emails twice.

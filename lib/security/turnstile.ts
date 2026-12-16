@@ -121,3 +121,52 @@ export async function verifyTurnstile(token: string | null | undefined, options:
   }
   return { ok: true, hostname, action };
 }
+
+/* ── The public forms' gate ─────────────────────────────────────────────── */
+
+/** Turnstile `action` per public form (≤ 32 chars, [a-z0-9_-]); the widget sends the same value. */
+export const TURNSTILE_ACTIONS = {
+  enquiry: 'enquiry',
+  gallery: 'gallery-enquiry',
+  atelierEnquiry: 'atelier-enquiry',
+  atelierWaitlist: 'atelier-waitlist',
+} as const;
+export type TurnstileAction = (typeof TURNSTILE_ACTIONS)[keyof typeof TURNSTILE_ACTIONS];
+
+export type TurnstileGate = { ok: true; checked: boolean } | { ok: false; reason: Extract<TurnstileResult, { ok: false }>['reason'] };
+
+/** The hosts this request may have come from (the page's hostname is what Siteverify reports). */
+export function requestHostnames(request: Request): string[] {
+  const hosts = [request.headers.get('host'), request.headers.get('x-forwarded-host')];
+  try {
+    hosts.push(new URL(request.url).host);
+  } catch {
+    /* no URL host */
+  }
+  return Array.from(new Set(hosts.filter((h): h is string => Boolean(h)).map((h) => h.trim().toLowerCase().replace(/:\d+$/, ''))));
+}
+
+/**
+ * Turnstile for the public enquiry/waitlist forms, OPTIONAL BY DEPLOYMENT:
+ *   TURNSTILE_SECRET_KEY unset            → not checked ({ ok: true, checked: false }): exactly today's behaviour
+ *   set, but refused by turnstileConfig   → fail closed (a test secret in production is a misconfiguration)
+ *   set                                   → verifyTurnstile(), fail closed, with the form's action and this host
+ * The decision to make it optional is taken here, once, for these forms only.
+ * The visitor's IP is never sent (data minimisation).
+ */
+export async function turnstileGate(
+  token: unknown,
+  options: { action: TurnstileAction; request?: Request; env?: TurnstileEnv; fetchImpl?: typeof fetch },
+): Promise<TurnstileGate> {
+  const env = options.env ?? process.env;
+  if (!env.TURNSTILE_SECRET_KEY?.trim()) return { ok: true, checked: false };
+  const config = turnstileConfig(env);
+  if (!config.secret) return { ok: false, reason: 'not_configured' };
+  const result = await verifyTurnstile(typeof token === 'string' ? token : null, {
+    config,
+    expectedAction: options.action,
+    ...(options.request ? { expectedHostnames: requestHostnames(options.request) } : {}),
+    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+  });
+  return result.ok ? { ok: true, checked: true } : { ok: false, reason: result.reason };
+}

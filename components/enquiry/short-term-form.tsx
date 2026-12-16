@@ -29,6 +29,8 @@ import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Loader as Loader2 } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
+import { useTurnstile } from '@/components/shared/turnstile';
+import { TURNSTILE_ACTIONS } from '@/lib/security/turnstile';
 import { apartments, bookableApartments } from '@/lib/content/apartments';
 import { brand } from '@/lib/content/brand';
 import { guestReference, submitEnquiry } from '@/lib/enquiry/submit';
@@ -58,6 +60,7 @@ export function ShortTermEnquiryForm({
   onClose: () => void;
 }) {
   const { locale } = useI18n();
+  const ts = useTurnstile(TURNSTILE_ACTIONS.enquiry, locale);
   const de = locale === 'de';
   const router = useRouter();
 
@@ -85,6 +88,7 @@ export function ShortTermEnquiryForm({
     e.preventDefault();
     setTouched(true);
     if (!canSubmit) return;
+    if (!ts.ready) return ts.nudge();
 
     setStatus('sending');
 
@@ -110,6 +114,7 @@ export function ShortTermEnquiryForm({
           source: 'website-enquiry',
           brand: brand.name,
         },
+        turnstile: ts.token,
       });
       // The confirmation is a page of its own (/thank-you/stay-enquiry). The
       // dialog lives in the persistent layout, so it closes before we leave.
@@ -124,6 +129,7 @@ export function ShortTermEnquiryForm({
       onClose();
       router.push('/thank-you/stay-enquiry');
     } catch {
+      ts.reset();
       setStatus('error');
     }
   };
@@ -220,6 +226,8 @@ export function ShortTermEnquiryForm({
       {status === 'error' && <SubmitError locale={locale} />}
 
       <PrivacyNotice locale={locale} />
+
+      {ts.widget}
 
       <div className="pt-1">
         <CtaButton type="submit" full disabled={status === 'sending'}>

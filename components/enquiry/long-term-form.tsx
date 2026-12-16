@@ -28,6 +28,8 @@ import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Loader as Loader2 } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
+import { useTurnstile } from '@/components/shared/turnstile';
+import { TURNSTILE_ACTIONS } from '@/lib/security/turnstile';
 import {
   getRentalUnit,
   lettableUnits,
@@ -92,6 +94,7 @@ export function LongTermEnquiryForm({
   onClose: () => void;
 }) {
   const { locale } = useI18n();
+  const ts = useTurnstile(TURNSTILE_ACTIONS.enquiry, locale);
   const de = locale === 'de';
   const router = useRouter();
 
@@ -135,6 +138,7 @@ export function LongTermEnquiryForm({
     e.preventDefault();
     setTouched(true);
     if (!canSubmit) return;
+    if (!ts.ready) return ts.nudge();
 
     setStatus('sending');
     const unit = form.unit ? getRentalUnit(form.unit) : undefined;
@@ -168,6 +172,7 @@ export function LongTermEnquiryForm({
           source: 'website-rental-enquiry',
           brand: brand.name,
         },
+        turnstile: ts.token,
       });
       saveReceipt(kind, {
         firstName: firstNameOf(form.name),
@@ -180,6 +185,7 @@ export function LongTermEnquiryForm({
       onClose();
       router.push(`/thank-you/${kind}`);
     } catch {
+      ts.reset();
       setStatus('error');
     }
   };
@@ -360,6 +366,8 @@ export function LongTermEnquiryForm({
       {status === 'error' && <SubmitError locale={locale} />}
 
       <PrivacyNotice locale={locale} />
+
+      {ts.widget}
 
       <div className="pt-1">
         <CtaButton type="submit" full disabled={status === 'sending'}>

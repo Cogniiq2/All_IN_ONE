@@ -15,6 +15,8 @@ Claude does none of it without explicit approval (Phase F).
 | Admin: `/admin/atelier` in BoLaGio Control | Built: editions, people, images, door, refunds, CSV, enquiries, outbox | Ships with the next Control deployment; shows "database not connected" until provisioned |
 | Email (Resend) | Built: outbox, confirmation with CID QR codes, reminders, cancellation, schedule change, refund | **No sender domain or key**; transport `disabled` by default |
 | Staging preview (`ATELIER_PREVIEW`) | Built: demonstration data, banner, checkout walkthrough, Control over demo rows; every write refused; refused in production and next to a real database ([staging-rollout.md §S0](staging-rollout.md)) | **On `bolagio-staging`** (no database, no Stripe, no email) |
+| Ticket page `/atelier/tickets/[token]` (+ `/calendar.ics`) | Built: the signed link from the confirmation email (`ATELIER_TICKET_LINK_SECRET`, ≥ 32 chars). Live order and tickets read server-side; per-ticket QR only for a valid ticket — checked-in, refunded and cancelled tickets show no scannable code. Invalid token, missing secret or no database → the generic not-found page. `no-store`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer` (middleware), disallowed in robots, not in the sitemap. Preview: a labelled demonstration at `/atelier/tickets/demo` (`?state=valid|checked_in|refunded|cancelled`), 404 everywhere else | Not deployed |
+| Waitlist notifications (A-12, D-7) | Publishing an evening (draft → published), a released checkout hold and a full refund each call `notify_waitlist_batch(edition, 3)`; emails go through the outbox kind `waitlist_opening`. Never in preview, never with the sales gate closed. Only edition waitlists: the general ("next evening") list is not covered by the SQL function. Holds expired by the cron (`expire_stale_holds`) do not notify | — |
 | Gift vouchers | **Disabled by design.** The page says they are not available; no purchase path exists | — |
 | Sales gate | Closed unless `ATELIER_SALES_ENABLED=true` **and** the configuration is consistent **and** the ticket conditions are published (`sales.terms_version` + `sales.terms_url`) | Closed everywhere |
 
@@ -134,11 +136,15 @@ All are server-side; none is `NEXT_PUBLIC`. Secrets are set as **secrets**, neve
 | `ATELIER_EMAIL_TRANSPORT` | var | `resend` once the domain is verified | same |
 | `ATELIER_RESEND_API_KEY` | secret | | |
 | `ATELIER_EMAIL_FROM`, `ATELIER_EMAIL_REPLY_TO`, `ATELIER_NOTIFY_EMAIL` | var | owners' addresses | owners' addresses |
+| `ATELIER_TICKET_LINK_SECRET` | secret | random, ≥ 32 chars | a different one. Without it the ticket page is not found and emails carry no ticket link |
 | `ATELIER_EMAIL_ALLOWED_RECIPIENTS` | var | **required** with `resend`: the authorised test mailboxes | must be unset; refused |
 | `ATELIER_CRON_SECRET` | secret | random, ≥ 32 chars | a different one |
 | `ATELIER_REFUNDS_ENABLED` | var | `true` for the sandbox test | `true` only after the sandbox refund test passed |
 | `ATELIER_PLACEHOLDER_MEDIA` | var | `true` allowed (labelled) | must be unset; refused |
 | `ATELIER_SALES_ENABLED` | var | `true` for the test window | `true` only at the approved launch |
+
+Production refuses `ATELIER_SALES_ENABLED=true` without a valid `ATELIER_NOTIFY_EMAIL` (A-16): nobody would
+hear of a paid order that needs a person.
 
 `ATELIER_STRIPE_SIMULATOR_URL` and `ATELIER_EMAIL_SIMULATOR_URL` are honoured only with `APP_ENV=local`; set
 anywhere else, they close sales.
@@ -201,6 +207,8 @@ Unresolved; none of them is decided by this code:
 4. **Datenschutzerklärung.** Add the Atelier processing:
    - ticket orders, the door check-in log, waitlist and enquiries;
    - processors: Stripe (payment), Resend (email), Supabase (EU hosting), Cloudflare;
+   - Cloudflare Turnstile on the waitlist and private-enquiry forms, if `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is
+     set (a third-party script in the visitor's browser; consent decision — docs/website-enquiry.md §8);
    - retention: § 147 AO / § 257 HGB for payment records;
    - marketing consent: opt-in, recorded per order.
 5. **Impressum:** unchanged operator (BoLaGio GmbH). Confirm whether the Atelier needs a separate mention,

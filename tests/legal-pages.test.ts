@@ -152,9 +152,21 @@ describe('no tracking before consent (§ 25 TDDDG)', () => {
     expect(offenders.map((f) => path.relative(ROOT, f))).toEqual([]);
   });
 
-  it('injects third-party script only in the PayPal button, which mounts only at the payment step', () => {
+  it('injects third-party script only in the PayPal button (payment step) and the Turnstile loader (off by default)', () => {
     const injectors = PUBLIC_SOURCES.filter((f) => /createElement\(\s*['"]script['"]\s*\)|<Script\b|next\/script/.test(code(f)));
-    expect(injectors.map((f) => path.relative(ROOT, f))).toEqual([path.join('components', 'booking', 'paypal-button.tsx')]);
+    expect(injectors.map((f) => path.relative(ROOT, f)).sort()).toEqual(
+      [path.join('components', 'booking', 'paypal-button.tsx'), path.join('components', 'shared', 'turnstile.tsx')].sort(),
+    );
+  });
+
+  it('Turnstile (the only other injector) is off without its site key and loads only when a form is in view', () => {
+    // A third-party embed: before NEXT_PUBLIC_TURNSTILE_SITE_KEY is set in production the privacy
+    // notice must name it (docs/website-enquiry.md §8). These pin the conditions it loads under.
+    const source = code(path.join(ROOT, 'components', 'shared', 'turnstile.tsx'));
+    expect(source).toMatch(/const SITE_KEY = process\.env\.NEXT_PUBLIC_TURNSTILE_SITE_KEY\?\.trim\(\) \?\? '';/);
+    expect(source).toMatch(/widget: enabled \?/);
+    expect(source).toMatch(/new IntersectionObserver\(/);
+    expect(source).toMatch(/if \(io\) io\.observe\(el\);/);
   });
 
   it('renders the contact map without the Google iframe until the visitor clicks', () => {

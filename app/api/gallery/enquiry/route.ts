@@ -8,6 +8,7 @@ import { errorCategory, handleEnquiry, readAcknowledgement, type DeliveryResult,
 import type { Artwork } from '@/lib/gallery/schema';
 import { enquiryLedger } from '@/lib/enquiry/ledger';
 import { isSupabaseConfigured, supabaseAdmin } from '@/lib/supabase/server';
+import { TURNSTILE_ACTIONS, turnstileGate } from '@/lib/security/turnstile';
 
 /**
  * POST /api/gallery/enquiry — Galerie 26 purchase and general enquiries.
@@ -99,6 +100,14 @@ export async function POST(request: Request) {
     body = await readJson(request);
   } catch {
     return NextResponse.json({ status: 'invalid', fields: ['body'] }, { status: 400 });
+  }
+
+  // Turnstile only where TURNSTILE_SECRET_KEY is set; then fail closed (lib/security/turnstile.ts).
+  const challenge = await turnstileGate(body.turnstile, { action: TURNSTILE_ACTIONS.gallery, request });
+  delete body.turnstile;
+  if (!challenge.ok) {
+    console.info(JSON.stringify({ scope: 'gallery', event: 'enquiry', outcome: 'challenge_failed', reason: challenge.reason, durationMs: Date.now() - started }));
+    return NextResponse.json({ status: 'challenge_failed' }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
   }
 
   const config = deliveryConfig();

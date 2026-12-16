@@ -18,6 +18,8 @@
  */
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useTurnstile } from '@/components/shared/turnstile';
+import { TURNSTILE_ACTIONS } from '@/lib/security/turnstile';
 import { contact } from '@/lib/content/brand';
 import { G } from '@/lib/gallery/copy';
 import { catalogueNumber } from '@/lib/gallery/format';
@@ -41,6 +43,7 @@ const DONE: Status[] = ['success', 'test', 'duplicate'];
 
 export function EnquiryPanel({ open, onClose, work, preview = false }: { open: boolean; onClose: () => void; work?: EnquiryWork; preview?: boolean }) {
   const { tr, locale } = useG();
+  const ts = useTurnstile(TURNSTILE_ACTIONS.gallery, locale);
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [shown, setShown] = useState(false);
@@ -99,6 +102,7 @@ export function EnquiryPanel({ open, onClose, work, preview = false }: { open: b
     e.preventDefault();
     setTouched(true);
     if (!nameOk || !emailOk || status === 'sending') return;
+    if (!ts.ready) return ts.nudge();
     setStatus('sending');
     let next: Status = 'error';
     try {
@@ -114,6 +118,7 @@ export function EnquiryPanel({ open, onClose, work, preview = false }: { open: b
           locale,
           website: form.website,
           preview,
+          turnstile: ts.token,
         }),
       });
       const json = (await response.json().catch(() => ({}))) as { status?: string };
@@ -128,6 +133,7 @@ export function EnquiryPanel({ open, onClose, work, preview = false }: { open: b
     } catch {
       next = 'error';
     }
+    if (!DONE.includes(next)) ts.reset();
     setStatus(next);
     if (DONE.includes(next)) requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
   };
@@ -229,6 +235,8 @@ export function EnquiryPanel({ open, onClose, work, preview = false }: { open: b
                     </a>
                   </div>
                 )}
+
+                {ts.widget}
 
                 <button type="submit" className="g-button g-button--full" disabled={status === 'sending'} aria-busy={status === 'sending'}>
                   {status === 'sending' ? (

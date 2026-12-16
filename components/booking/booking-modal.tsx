@@ -35,6 +35,8 @@ import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, Banknote, Check, CreditCard, Loader as Loader2, Minus, Plus, Wallet } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
+import { useTurnstile } from '@/components/shared/turnstile';
+import { TURNSTILE_ACTIONS } from '@/lib/security/turnstile';
 import { brand } from '@/lib/content/brand';
 import { guestReference, submitEnquiry } from '@/lib/enquiry/submit';
 import { nightsBetween } from '@/lib/booking/availability';
@@ -135,6 +137,7 @@ const NO_BEDROOM_PACKAGES: readonly BedroomPackage[] = [];
 
 export function BookingModal() {
   const { locale } = useI18n();
+  const ts = useTurnstile(TURNSTILE_ACTIONS.enquiry, locale);
   const de = locale === 'de';
   const { unit, stage, backToDetail, close, openBooking } = useUnitFlow();
   const { stay, setStay } = useStay();
@@ -602,6 +605,7 @@ export function BookingModal() {
    * request, a person answers it, and the confirmation screen says so.
    */
   const requestBooking = async () => {
+    if (!ts.ready) return ts.nudge();
     setStatus('sending');
     setStay({ arrival: dates.arrival, departure: dates.departure, guests });
     // A request (or, for a residence in preparation, a note to be told):
@@ -635,6 +639,7 @@ export function BookingModal() {
           locale,
         },
         meta: { source: 'website-booking', brand: brand.name },
+        turnstile: ts.token,
       });
       saveReceipt(kind, {
         firstName: firstNameOf(contact.name),
@@ -646,6 +651,7 @@ export function BookingModal() {
       });
       finishAt(`/thank-you/${kind}`);
     } catch {
+      ts.reset();
       setNotice({ code: 'unexpected' });
       setStatus('idle');
     }
@@ -706,6 +712,7 @@ export function BookingModal() {
                 touched={touched}
               />
               {notice && <div className="mt-5"><BookingNotice code={notice.code} meta={notice.meta} locale={locale} /></div>}
+              {ts.widget && <div className="mt-5">{ts.widget}</div>}
               <div className="mt-7">
                 <CtaButton
                   full
@@ -806,6 +813,8 @@ export function BookingModal() {
                   setNotice(null);
                 }} />
               )}
+
+              {step === LAST_STEP && !bookable && ts.widget && <div className="mt-5">{ts.widget}</div>}
 
               {notice && !(unavailable && notice.code === 'availability_conflict') && (
                 <div className="mt-5"><BookingNotice code={notice.code} meta={notice.meta} locale={locale} /></div>

@@ -32,6 +32,8 @@ import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, Briefcase, Check, Loader as Loader2, User } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
+import { useTurnstile } from '@/components/shared/turnstile';
+import { TURNSTILE_ACTIONS } from '@/lib/security/turnstile';
 import { brand } from '@/lib/content/brand';
 import { guestReference, submitEnquiry } from '@/lib/enquiry/submit';
 import { todayIso } from '@/lib/booking/availability';
@@ -90,6 +92,7 @@ const LAST_STEP = 3;
 
 export function AppointmentModal() {
   const { locale } = useI18n();
+  const ts = useTurnstile(TURNSTILE_ACTIONS.enquiry, locale);
   const de = locale === 'de';
   const { unit, stage, backToDetail, close } = useUnitFlow();
   const router = useRouter();
@@ -147,6 +150,7 @@ export function AppointmentModal() {
 
   const submit = async () => {
     if (!contactValid) { setTouched(true); return; }
+    if (!ts.ready) return ts.nudge();
     setStatus('sending');
     try {
       const sent = await submitEnquiry('appointment-request', {
@@ -169,6 +173,7 @@ export function AppointmentModal() {
           locale,
         },
         meta: { source: 'website-rental-appointment', brand: brand.name },
+        turnstile: ts.token,
       });
       // Only a real, fixed time counts. A request that went through is not one.
       const fixed = readConfirmedAppointment(sent) ?? null;
@@ -191,6 +196,7 @@ export function AppointmentModal() {
       setConfirmed(fixed);
       setStatus('success');
     } catch {
+      ts.reset();
       setStatus('error');
     }
   };
@@ -238,6 +244,7 @@ export function AppointmentModal() {
                 <>
                   <StepContact form={form} setForm={setForm} touched={touched} valid={contactValid} />
                   <PrivacyNotice locale={locale} className="mt-4" />
+                  {ts.widget && <div className="mt-4">{ts.widget}</div>}
                 </>
               )}
 

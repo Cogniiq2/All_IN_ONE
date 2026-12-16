@@ -7,6 +7,8 @@ import { atelierCopy as C } from '@/lib/atelier/content';
 import { formatEuro } from '@/lib/atelier/money';
 import type { PublicEdition } from '@/lib/atelier/types';
 import { useAtelierLocale } from './atelier-ui';
+import { useTurnstile } from '@/components/shared/turnstile';
+import { TURNSTILE_ACTIONS } from '@/lib/security/turnstile';
 
 // Kept here rather than imported from lib/atelier/forms.ts, so zod stays out of the browser bundle.
 const ENQUIRY_KINDS = ['private_atelier', 'corporate_atelier', 'private_after_dark', 'other'] as const;
@@ -73,6 +75,7 @@ export function WaitlistForm({ edition, enabled, invert = false, preview = false
   const { l, t } = useAtelierLocale();
   const id = useId();
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
+  const ts = useTurnstile(TURNSTILE_ACTIONS.atelierWaitlist, l);
 
   if (!enabled && !preview) {
     return <p className="text-[15px]" style={{ color: invert ? 'hsl(var(--on-dark-muted))' : undefined }}>{t(C.waitlist.unavailable)}</p>;
@@ -84,6 +87,7 @@ export function WaitlistForm({ edition, enabled, invert = false, preview = false
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (preview) return;
+    if (!ts.ready) return ts.nudge();
     const f = new FormData(e.currentTarget);
     setStatus({ kind: 'sending' });
     const r = await post('/api/atelier/waitlist', {
@@ -94,7 +98,9 @@ export function WaitlistForm({ edition, enabled, invert = false, preview = false
       locale: l,
       consent: f.get('consent') === 'on',
       website: String(f.get('website') ?? ''),
+      ...(ts.token ? { turnstile: ts.token } : {}),
     }).catch(() => ({ ok: false, status: 0, data: {} }));
+    if (!r.ok) ts.reset();
     setStatus(r.ok ? { kind: 'done' } : { kind: 'error', message: t(r.status === 422 ? C.checkout.errors.invalid : r.status === 429 ? C.checkout.errors.rate : C.checkout.errors.generic) });
   }
 
@@ -115,6 +121,7 @@ export function WaitlistForm({ edition, enabled, invert = false, preview = false
           <Link href="/datenschutz" className="underline underline-offset-2">{l === 'de' ? 'Datenschutz' : 'Privacy'}</Link>
         </span>
       </label>
+      {!preview && ts.widget && <div className="sm:col-span-2">{ts.widget}</div>}
       <div className="flex flex-wrap items-center gap-4 sm:col-span-2">
         <button type="submit" disabled={preview || status.kind === 'sending'} className={invert ? 'cta-primary-invert' : 'cta-primary'}>
           {t(C.waitlist.submit)}
@@ -131,6 +138,7 @@ export function EnquiryForm({ enabled, prices, preview = false }: { enabled: boo
   const { l, t } = useAtelierLocale();
   const id = useId();
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
+  const ts = useTurnstile(TURNSTILE_ACTIONS.atelierEnquiry, l);
 
   if (!enabled && !preview) return <p className="text-[15px] text-muted-foreground">{t(C.waitlist.unavailable)}</p>;
   if (status.kind === 'done') {
@@ -140,6 +148,7 @@ export function EnquiryForm({ enabled, prices, preview = false }: { enabled: boo
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (preview) return;
+    if (!ts.ready) return ts.nudge();
     const f = new FormData(e.currentTarget);
     setStatus({ kind: 'sending' });
     const r = await post('/api/atelier/enquiry', {
@@ -154,7 +163,9 @@ export function EnquiryForm({ enabled, prices, preview = false }: { enabled: boo
       locale: l,
       consent: f.get('consent') === 'on',
       website: String(f.get('website') ?? ''),
+      ...(ts.token ? { turnstile: ts.token } : {}),
     }).catch(() => ({ ok: false, status: 0, data: {} }));
+    if (!r.ok) ts.reset();
     setStatus(r.ok ? { kind: 'done' } : { kind: 'error', message: t(r.status === 422 ? C.checkout.errors.invalid : r.status === 429 ? C.checkout.errors.rate : C.checkout.errors.generic) });
   }
 
@@ -204,6 +215,7 @@ export function EnquiryForm({ enabled, prices, preview = false }: { enabled: boo
           <Link href="/datenschutz" className="underline underline-offset-2">{l === 'de' ? 'Datenschutz' : 'Privacy'}</Link>
         </span>
       </label>
+      {!preview && ts.widget && <div className="sm:col-span-2">{ts.widget}</div>}
       <div className="flex flex-wrap items-center gap-4 sm:col-span-2">
         <button type="submit" disabled={preview || status.kind === 'sending'} className="cta-primary">{l === 'de' ? 'Anfrage senden' : 'Send enquiry'}</button>
         {preview ? <PreviewNote /> : <Notice status={status} />}

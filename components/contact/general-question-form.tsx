@@ -18,6 +18,8 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader as Loader2 } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
+import { useTurnstile } from '@/components/shared/turnstile';
+import { TURNSTILE_ACTIONS } from '@/lib/security/turnstile';
 import { brand } from '@/lib/content/brand';
 import { guestReference, submitEnquiry } from '@/lib/enquiry/submit';
 import { CtaButton } from '@/components/ui-kit/cta';
@@ -38,6 +40,7 @@ const MIN_MESSAGE = 10;
 
 export function GeneralQuestionForm() {
   const { locale } = useI18n();
+  const ts = useTurnstile(TURNSTILE_ACTIONS.enquiry, locale);
   const de = locale === 'de';
   const router = useRouter();
 
@@ -53,6 +56,7 @@ export function GeneralQuestionForm() {
     event.preventDefault();
     setTouched(true);
     if (!nameValid || !emailValid || !messageValid || status === 'sending') return;
+    if (!ts.ready) return ts.nudge();
     setStatus('sending');
     try {
       const sent = await submitEnquiry('message', {
@@ -65,10 +69,12 @@ export function GeneralQuestionForm() {
           locale,
         },
         meta: { source: 'website-contact', brand: brand.name },
+        turnstile: ts.token,
       });
       saveReceipt('message', { firstName: firstNameOf(form.name), reference: guestReference(sent.reference) });
       router.push('/thank-you/message');
     } catch {
+      ts.reset();
       setStatus('error');
     }
   };
@@ -110,6 +116,8 @@ export function GeneralQuestionForm() {
           <SubmitError locale={locale} />
         </div>
       )}
+
+      {ts.widget && <div className="sm:col-span-2">{ts.widget}</div>}
 
       <div className="flex flex-col gap-4 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
         <PrivacyNotice locale={locale} className="max-w-[52ch]" />

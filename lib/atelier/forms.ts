@@ -9,6 +9,8 @@ export const waitlistInput = z.object({
   locale: z.enum(['de', 'en']).default('de'),
   consent: z.literal(true),
   website: z.string().max(0).optional(),
+  /** Cloudflare Turnstile token; checked by the route only where TURNSTILE_SECRET_KEY is set. */
+  turnstile: z.string().max(2048).optional(),
 }).strict();
 
 export const ENQUIRY_KINDS = ['private_atelier', 'corporate_atelier', 'private_after_dark', 'other'] as const;
@@ -25,4 +27,6 @@ export const enquiryInput = z.object({
   locale: z.enum(['de', 'en']).default('de'),
   consent: z.literal(true),
   website: z.string().max(0).optional(),
+  /** Cloudflare Turnstile token; checked by the route only where TURNSTILE_SECRET_KEY is set. */
+  turnstile: z.string().max(2048).optional(),
 }).strict();

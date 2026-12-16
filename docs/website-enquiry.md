@@ -44,6 +44,24 @@ Code: `lib/enquiry/website.ts` (pure: validation, normalisation, dedupe key, out
 | `429` | more than 6 enquiries per client per 10 min |
 | `502 delivery_failed` | n8n unreachable, timeout (8 s), non-2xx, 3xx, no/foreign acknowledgement |
 | `503 not_configured` | `ENQUIRY_WEBHOOK_URL` or `ENQUIRY_WEBHOOK_TOKEN` missing, or the URL is not HTTPS |
+| `403 challenge_failed` | only with `TURNSTILE_SECRET_KEY` set: no or invalid Turnstile token (§8) |
+
+**Ledger first.** Before n8n is called, a valid enquiry is recorded in `bolagio_enquiries` through
+`bolagio_enquiry_record(p)` (`lib/enquiry/ledger.ts`): dedupe key `residences:v1:<dedupeKey>` (same
+enquiry, environment and UTC day → same row), normalised `details` (no HTML), a one-line `summary`,
+`division: residences`, locale and a correlation id. The function queues `enquiry_ack` /
+`enquiry_notify` itself. When recorded, the ledger id becomes the n8n payload `id` (stable across
+instances, so a resend after a failure is recognised by n8n) and the visitor's `reference` is the
+`ENQ-XXXX-XXXX` reference, shown on the thank-you ticket. "Delivered" still means n8n accepted it.
+
+| Ledger | Behaviour |
+|---|---|
+| recorded | as above |
+| Supabase not configured, or `PGRST202` / `PGRST205` / `42883` / `42P01` (schema not deployed) | the n8n path exactly as before (uuid reference, not shown); one log line `enquiry.ledger_unavailable` with the code only |
+| any other error | n8n is still attempted, same responses; one log line `enquiry.ledger_failed` with the code only |
+
+No application sender drains `enquiry_ack` / `enquiry_notify` yet; until one does, n8n remains the
+notification path and those rows stay `queued`.
 
 - Redirects are never followed (`redirect:'manual'`; every 3xx is a failure), so the
   bearer token can never be forwarded to another host. No `cache` option (workerd).
@@ -176,3 +194,32 @@ GDPR). The privacy notice (`/datenschutz`) must name the processing path: websit
 (Cloudflare), the workflow server (self-hosted n8n on Hetzner — confirm the server location and the processor
 agreement) and Microsoft 365 as mail provider. This is a **wording check for the owners /
 their adviser**, not something the code can settle.
+
+## 8. Turnstile (optional bot check)
+
+The enquiry forms on `/api/enquiry` (all seven kinds), the Galerie 26 enquiry and the Atelier
+private-event enquiry and waitlist can carry a Cloudflare Turnstile token. **Off by default**: with
+neither variable set, nothing changes — no widget, no Cloudflare script, no server check.
+
+| Variable | Where | Effect |
+|---|---|---|
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | build-time var | the forms render the widget (`interaction-only`: invisible unless Cloudflare needs a click). The script `challenges.cloudflare.com/turnstile/v0/api.js` is loaded lazily, only when a form comes into view (`components/shared/turnstile.tsx`) |
+| `TURNSTILE_SECRET_KEY` | secret | the routes verify the token with Siteverify **before** anything is recorded or sent, fail closed: no or bad token → `403 challenge_failed` (Atelier: `{error:'challenge_failed'}`). The action (`enquiry`, `gallery-enquiry`, `atelier-enquiry`, `atelier-waitlist`) and the page host must match. The visitor's IP is not sent |
+
+Set the site key first and deploy, then the secret: a secret without a widget refuses every form.
+A Cloudflare **test** secret is refused when `APP_ENV=production` (`turnstileConfig`) — the gate then
+fails closed rather than skipping.
+
+Cloudflare's public test keys (no account needed; local and staging only —
+<https://developers.cloudflare.com/turnstile/troubleshooting/testing/>):
+
+| | always passes | always blocks / fails |
+|---|---|---|
+| site key | `1x00000000000000000000AA` | `2x00000000000000000000AB` (`3x00000000000000000000FF` forces an interactive challenge) |
+| secret | `1x0000000000000000000000000000000AA` | `2x0000000000000000000000000000000AA` (`3x…AA`: "token already spent") |
+
+**Legal flag — before production:** Turnstile is a third-party embed: Cloudflare's script runs in
+the visitor's browser and contacts Cloudflare. The privacy notice (`/datenschutz`) must name it, and
+the owners and their adviser decide whether it needs consent (TDDDG §25) or rests on legitimate
+interest. Until then, do not set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` in production. Tests:
+`tests/security/turnstile-gate.test.ts`.
