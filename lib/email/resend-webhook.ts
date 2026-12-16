@@ -220,10 +220,12 @@ export async function handleResendWebhook(input: {
 export interface MailEventTables {
   events: string;
   deliveries: string;
+  /** The events table's link to the delivery row (core: `delivery_id`, Atelier: `outbox_id`). */
+  deliveryLink: 'delivery_id' | 'outbox_id';
 }
 
-export const CORE_MAIL_TABLES: MailEventTables = { events: 'bolagio_mail_events', deliveries: 'bolagio_message_deliveries' };
-export const ATELIER_MAIL_TABLES: MailEventTables = { events: 'email_events', deliveries: 'email_outbox' };
+export const CORE_MAIL_TABLES: MailEventTables = { events: 'bolagio_mail_events', deliveries: 'bolagio_message_deliveries', deliveryLink: 'delivery_id' };
+export const ATELIER_MAIL_TABLES: MailEventTables = { events: 'email_events', deliveries: 'email_outbox', deliveryLink: 'outbox_id' };
 
 type AnyClient = SupabaseClient<any, any, any>;
 
@@ -269,7 +271,7 @@ export function supabaseMailEventStore(db: AnyClient, tables: MailEventTables): 
       return (rows?.length ?? 0) > 0;
     },
     async markApplied(eventId, deliveryId, applied) {
-      check(await db.from(tables.events).update({ delivery_id: deliveryId, applied }).eq('id', eventId), 'mail event update');
+      check(await db.from(tables.events).update({ [tables.deliveryLink]: deliveryId, applied }).eq('id', eventId), 'mail event update');
     },
   };
 }

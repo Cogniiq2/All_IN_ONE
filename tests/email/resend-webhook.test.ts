@@ -223,7 +223,7 @@ function fakeClient(responses: Record<string, { data: unknown; error: { message:
 }
 
 describe('supabaseMailEventStore', () => {
-  const tables = { events: 'email_events', deliveries: 'email_outbox' };
+  const tables = { events: 'email_events', deliveries: 'email_outbox', deliveryLink: 'outbox_id' as const };
 
   it('inserts events with ignoreDuplicates on the provider event id and reads back applied', async () => {
     const { client, calls } = fakeClient({ 'email_events.select': { data: { applied: true }, error: null } });
