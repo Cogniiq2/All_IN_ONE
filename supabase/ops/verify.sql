@@ -236,6 +236,49 @@ do $$ begin
 end $$;
 
 \echo ''
+\echo '── 20261217 operations platform (verified when applied) ──'
+do $$
+declare fn text;
+begin
+  if to_regprocedure('public.bolagio_enquiry_record(jsonb)') is null then
+    raise notice 'info — 20261217120000_operations_platform not applied: its assertions skipped';
+    return;
+  end if;
+  -- I-02: every SQL function written before #17 without one now has a pinned search_path.
+  foreach fn in array array[
+    'bolagio_touch_updated_at()', 'bolagio_finance_append_only()', 'bolagio_finance_tax_adjustment_guard()',
+    'bolagio_finance_document_guard()', 'bolagio_finance_payment_guard()', 'bolagio_status_reserves(bolagio_booking_status)',
+    'bolagio_transition_allowed(bolagio_booking_status,bolagio_booking_status)',
+    'bolagio_payment_transition_allowed(bolagio_payment_status,bolagio_payment_status)',
+    'bolagio_booking_status_guard()', 'bolagio_finance_period_key(date)', 'bolagio_finance_invoice_guard()'] loop
+    perform pg_temp.v_assert(coalesce((select proconfig from pg_proc where oid = to_regprocedure(fn)::oid), '{}') @> array['search_path=public, pg_temp'],
+      '20261217 ' || fn || ' has a pinned search_path');
+  end loop;
+  -- C-06: the operator audit log, the ops event ledger and enquiry notes are append-only for service_role.
+  perform pg_temp.v_assert(not has_table_privilege('service_role', 'public.bolagio_admin_audit_log', 'update') and not has_table_privilege('service_role', 'public.bolagio_admin_audit_log', 'delete'), '20261217 service_role cannot rewrite the operator audit log');
+  perform pg_temp.v_assert(not has_table_privilege('service_role', 'public.bolagio_ops_events', 'update') and not has_table_privilege('service_role', 'public.bolagio_ops_events', 'delete'), '20261217 ops events are append-only');
+  perform pg_temp.v_assert(exists (select 1 from pg_trigger where tgname = 'bolagio_enquiry_notes_append_only'), '20261217 enquiry notes are append-only');
+  -- R-01, R-02
+  perform pg_temp.v_assert(pg_get_functiondef('bolagio_record_refund_outcome(uuid,text,text,integer,text,text,text)'::regprocedure) like '%REFUND_AMOUNT_MISMATCH%', '20261217 refund evidence must match the decided amount');
+  perform pg_temp.v_assert(pg_get_functiondef('bolagio_claim_reconciliation_jobs(text,integer)'::regprocedure) like '%10 minutes%', '20261217 stale reconciliation claims are reclaimed');
+  perform pg_temp.v_assert(pg_get_functiondef('bolagio_claim_payment_events(text,integer)'::regprocedure) like '%10 minutes%', '20261217 stale payment-event claims are reclaimed');
+  -- Incidents, enquiries, deliveries
+  perform pg_temp.v_assert(exists (select 1 from pg_indexes where indexname = 'bolagio_incidents_open_dedupe'), '20261217 one open incident per dedupe key');
+  perform pg_temp.v_assert(not exists (select 1 from bolagio_incidents where resolved_at is null group by dedupe_key having count(*) > 1), '20261217 no condition has two open incidents');
+  perform pg_temp.v_assert(exists (select 1 from pg_constraint where conname = 'bolagio_enquiries_dedupe_key_key'), '20261217 one enquiry per dedupe key');
+  perform pg_temp.v_assert(exists (select 1 from information_schema.columns where table_name = 'bolagio_message_deliveries' and column_name = 'delivery_state'), '20261217 deliveries carry a delivery state');
+  -- Grants
+  perform pg_temp.v_assert(not exists (
+    select 1 from unnest(array['bolagio_enquiries','bolagio_enquiry_notes','bolagio_mail_events','bolagio_ops_events','bolagio_incidents','bolagio_heartbeats']) t
+     where not (select relrowsecurity from pg_class where oid = ('public.' || t)::regclass)
+        or has_table_privilege('anon', 'public.' || t, 'select') or has_table_privilege('authenticated', 'public.' || t, 'select')
+        or has_table_privilege('anon', 'public.' || t, 'insert') or has_table_privilege('authenticated', 'public.' || t, 'insert')),
+    '20261217 RLS on, and nothing for anon/authenticated, on every new table');
+  perform pg_temp.v_assert(has_function_privilege('service_role', 'bolagio_enquiry_record(jsonb)', 'execute') and not has_function_privilege('anon', 'bolagio_enquiry_record(jsonb)', 'execute') and not has_function_privilege('authenticated', 'bolagio_enquiry_record(jsonb)', 'execute'), '20261217 bolagio_enquiry_record: service_role only');
+  perform pg_temp.v_assert(has_function_privilege('service_role', 'bolagio_observe_incident(text,text,text,text,text)', 'execute') and not has_function_privilege('anon', 'bolagio_observe_incident(text,text,text,text,text)', 'execute') and not has_function_privilege('authenticated', 'bolagio_observe_incident(text,text,text,text,text)', 'execute'), '20261217 bolagio_observe_incident: service_role only');
+end $$;
+
+\echo ''
 \echo '── Operational snapshot (informational) ────────────────────────────────'
 select * from bolagio_ops_queues order by 1,2;
 select job, ok, finished_at, error from bolagio_scheduler_status order by job;

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ════════════════════════════════════════════════════════════════════════════
 # Prove the operations SQL on a throwaway cluster:
-#   preflight (empty) → apply all → verify → rollback 20260920 → re-apply → verify
+#   preflight (empty) → apply all → verify → per-migration rollback / re-apply cycles
+#   (20260926 … 20261014, 20261217, then 20260922 … 20260920) → verify
 #
 # Same cluster handling as scripts/db-test.sh. Nothing here touches a real
 # project unless DATABASE_URL points at one — and even then it works in a
@@ -86,6 +87,32 @@ psql "$TEST" -Atc "select case when not exists (select 1 from information_schema
 psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261014120000_channel_turnovers.sql >/dev/null
 psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261014120000_channel_turnovers.sql >/dev/null 2>&1
 psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/ops/verify.sql 2>&1 | grep -E "FAILED|passed" | tail -1
+echo "── apply 20261217 (operations platform); roll it back losslessly and re-apply it twice ──"
+psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261217120000_operations_platform.sql >/dev/null 2>&1
+psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/ops/verify.sql 2>&1 | grep -E "20261217|FAILED|passed" | tail -2
+psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/ops/preflight.sql | grep -E "operations_platform" | head -1
+psql "$TEST" -v ON_ERROR_STOP=1 -qAt -c "select created from bolagio_enquiry_record('{\"division\":\"residences\",\"kind\":\"stay-enquiry\",\"name\":\"Ops Check\",\"email\":\"ops@example.invalid\",\"dedupe_key\":\"ops-check-rollback-1\"}'::jsonb);" >/dev/null
+psql "$TEST" -1 -v ON_ERROR_STOP=1 -q -f supabase/ops/rollback_20261217.sql
+R=$(psql "$TEST" -Atc "select case when to_regprocedure('bolagio_enquiry_record(jsonb)') is null
+  and to_regprocedure('bolagio_observe_incident(text,text,text,text,text)') is null
+  and pg_get_functiondef('bolagio_record_refund_outcome(uuid,text,text,integer,text,text,text)'::regprocedure) not like '%REFUND_AMOUNT_MISMATCH%'
+  and pg_get_functiondef('bolagio_claim_payment_events(text,integer)'::regprocedure) not like '%10 minutes%'
+  and (select count(*) from bolagio_enquiries where dedupe_key = 'ops-check-rollback-1') = 1
+  and (select count(*) from bolagio_message_deliveries where kind = 'enquiry_ack') = 1
+  and to_regclass('public.bolagio_ops_events') is not null
+  then 'ok — 20261217 rolled back: behaviour gone, enquiry and its delivery kept' else 'ERROR: 20261217 rollback incomplete or lossy' end;")
+echo "$R"; case "$R" in ok*) ;; *) exit 1 ;; esac
+psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261217120000_operations_platform.sql >/dev/null 2>&1
+psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261217120000_operations_platform.sql >/dev/null 2>&1
+R=$(psql "$TEST" -Atc "select case when (select created from bolagio_enquiry_record('{\"division\":\"residences\",\"kind\":\"stay-enquiry\",\"name\":\"Ops Check\",\"email\":\"ops@example.invalid\",\"dedupe_key\":\"ops-check-rollback-1\"}'::jsonb)) = false then 'ok — re-applied 20261217 finds the kept enquiry (no duplicate)' else 'ERROR: re-apply lost the kept enquiry' end;")
+echo "$R"; case "$R" in ok*) ;; *) exit 1 ;; esac
+psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/ops/verify.sql 2>&1 | grep -E "FAILED|passed" | tail -1
+# 20261217 KEEPS its tables on rollback (records stay). The older sections below drop
+# bolagio_message_deliveries (20260921), which bolagio_mail_events references, so this
+# throwaway database deletes the kept tables by hand — the separately authorised step
+# the rollback header describes, never part of a rollback.
+psql "$TEST" -1 -v ON_ERROR_STOP=1 -q -f supabase/ops/rollback_20261217.sql
+psql "$TEST" -v ON_ERROR_STOP=1 -q -c "drop table bolagio_mail_events, bolagio_enquiry_notes, bolagio_enquiries, bolagio_ops_events, bolagio_incidents, bolagio_heartbeats;" -c "delete from bolagio_message_deliveries where kind in ('enquiry_ack', 'enquiry_notify');"
 # 20261014 references bolagio_reservations and bolagio_turnovers: roll it back before the older sections.
 psql "$TEST" -1 -v ON_ERROR_STOP=1 -q -f supabase/ops/rollback_20261014.sql
 # 20261012 adds a column to the intents table: roll it back before the older sections.
@@ -125,6 +152,9 @@ psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20260926120000_booking
 psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20260927120000_finance_ingestion_pipeline.sql >/dev/null
 psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261012120000_booking_bedroom_package.sql >/dev/null
 psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261014120000_channel_turnovers.sql >/dev/null
+# Last: re-applying an older migration re-creates its functions without the pinned
+# search_path (I-02); #17 re-pins them, so it is always re-applied after them.
+psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261217120000_operations_platform.sql >/dev/null 2>&1
 echo "── verify again ──"
 psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/ops/verify.sql 2>&1 | grep -E "FAILED|passed" | tail -1
 psql "$DATABASE_URL" -q -c "drop database if exists bolagio_ops_check;"

@@ -239,6 +239,36 @@ do $$ begin
 end $$;
 
 \echo ''
+\echo '── #17: operations platform (verified when applied) ──'
+do $$
+declare fn text;
+begin
+  if to_regprocedure('public.bolagio_enquiry_record(jsonb)') is null then
+    raise notice 'info — #17 20261217120000_operations_platform not applied: its assertions skipped';
+    return;
+  end if;
+  foreach fn in array array[
+    'bolagio_touch_updated_at()', 'bolagio_finance_append_only()', 'bolagio_finance_tax_adjustment_guard()',
+    'bolagio_finance_document_guard()', 'bolagio_finance_payment_guard()', 'bolagio_status_reserves(bolagio_booking_status)',
+    'bolagio_transition_allowed(bolagio_booking_status,bolagio_booking_status)',
+    'bolagio_payment_transition_allowed(bolagio_payment_status,bolagio_payment_status)',
+    'bolagio_booking_status_guard()', 'bolagio_finance_period_key(date)', 'bolagio_finance_invoice_guard()'] loop
+    perform pg_temp.v_assert(coalesce((select proconfig from pg_proc where oid = to_regprocedure('public.' || fn)::oid), '{}') @> array['search_path=public, pg_temp'],
+      '#17 ' || fn || ' has a pinned search_path');
+  end loop;
+  perform pg_temp.v_assert(not has_table_privilege('service_role', 'public.bolagio_admin_audit_log', 'update') and not has_table_privilege('service_role', 'public.bolagio_admin_audit_log', 'delete') and not has_table_privilege('service_role', 'public.bolagio_admin_audit_log', 'truncate'), '#17 service_role cannot rewrite the operator audit log');
+  perform pg_temp.v_assert(not has_table_privilege('service_role', 'public.bolagio_ops_events', 'update') and not has_table_privilege('service_role', 'public.bolagio_ops_events', 'delete'), '#17 ops events are append-only');
+  perform pg_temp.v_assert(exists (select 1 from pg_trigger where tgname = 'bolagio_enquiry_notes_append_only' and tgrelid = 'public.bolagio_enquiry_notes'::regclass), '#17 enquiry notes are append-only');
+  perform pg_temp.v_assert(exists (select 1 from pg_indexes where indexname = 'bolagio_incidents_open_dedupe' and tablename = 'bolagio_incidents'), '#17 one open incident per dedupe key');
+  perform pg_temp.v_assert(pg_get_functiondef('public.bolagio_record_refund_outcome(uuid,text,text,integer,text,text,text)'::regprocedure) like '%REFUND_AMOUNT_MISMATCH%', '#17 refund evidence must match the decided amount');
+  perform pg_temp.v_assert(pg_get_functiondef('public.bolagio_claim_reconciliation_jobs(text,integer)'::regprocedure) like '%10 minutes%'
+                       and pg_get_functiondef('public.bolagio_claim_payment_events(text,integer)'::regprocedure) like '%10 minutes%', '#17 stale claims are reclaimed');
+  perform pg_temp.v_assert(has_function_privilege('service_role', 'public.bolagio_enquiry_record(jsonb)', 'execute') and not has_function_privilege('anon', 'public.bolagio_enquiry_record(jsonb)', 'execute') and not has_function_privilege('authenticated', 'public.bolagio_enquiry_record(jsonb)', 'execute'), '#17 bolagio_enquiry_record: service_role only');
+  perform pg_temp.v_assert(has_function_privilege('service_role', 'public.bolagio_observe_incident(text,text,text,text,text)', 'execute') and not has_function_privilege('anon', 'public.bolagio_observe_incident(text,text,text,text,text)', 'execute') and not has_function_privilege('authenticated', 'public.bolagio_observe_incident(text,text,text,text,text)', 'execute'), '#17 bolagio_observe_incident: service_role only');
+  -- RLS and browser privileges on the six new tables are covered by §A below.
+end $$;
+
+\echo ''
 \echo '── §A–§E shared-project invariants ─────────────────────────────────────'
 do $$
 declare r record; n int; bad text;

@@ -76,6 +76,10 @@ select 'payment_provider_neutrality (20261215120000)' as migration,
        case when to_regclass('public.bolagio_payment_attempts') is not null
              and to_regprocedure('bolagio_open_payment_attempt(uuid,bolagio_payment_provider,text)') is not null
             then 'applied' else 'not applied' end as actual;
+select 'operations_platform (20261217120000)' as migration,
+       case when to_regprocedure('public.bolagio_enquiry_record(jsonb)') is not null
+             and to_regclass('public.bolagio_ops_events') is not null
+            then 'applied' else 'not applied' end as actual;
 
 \echo ''
 \echo '── 4. Supabase migration history (if the CLI has been used) ────────────'
