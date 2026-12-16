@@ -62,7 +62,7 @@ vi.mock('@/lib/supabase/server', () => ({
   isSupabaseConfigured: () => true,
 }));
 
-const { currentOperator, requireOperator, revokeOperatorSessions, signInLockedOut, SIGN_IN_LOCKOUT } = await import('@/lib/admin/auth');
+import { currentOperator, requireOperator, revokeOperatorSessions, signInLockedOut, SIGN_IN_LOCKOUT } from '@/lib/admin/auth';
 
 const NOW = new Date('2026-12-16T09:00:00Z');
 const OPERATOR_ROW = {

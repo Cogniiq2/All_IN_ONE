@@ -1,5 +1,12 @@
 # Runbook — production activation of the BoLaGio n8n package
 
+> **Package W1–W6 (2026-12).** The workflows were renamed (*Outbox Event Pump* → *Ops Event
+> Pump* W1, *Operational Alert* → *Alert Router* W3, *Health Poll* → *Watchdog* W4) and *Digest*
+> (W5) was added. **Guest Message is retired** (`n8n/retired/`): the application sends guest
+> e-mail, so every step below that concerns Guest Message, `BOLAGIO_MESSAGING_TRANSPORT` or
+> guest-message deliveries no longer applies. Requests are signed **HMAC v2** and the client
+> refuses any origin but its pinned one. Read `n8n/README.md` §1, §2 and §4b first.
+
 Goal: the package running against the **production** worker with real
 transports, activated in an order that cannot send a guest a message the
 backend did not intend, and that cannot silently consume a real booking's
@@ -44,14 +51,14 @@ same package commit and after the go/no-go in `docs/production-readiness.md`.
 2. **Error Handler.** Activate *BoLaGio · Error Handler*. Do not provoke
    an error to test it — never misconfigure production to test. The alert
    path is proven in step 3.
-3. **Health Poll.** Activate it. Its first execution with any open
+3. **Watchdog.** Activate it. Its first execution with any open
    CRITICAL/HIGH condition posts `HEALTH_ALERTS` to the on-call channel; a
    clean system posts nothing. If you need positive proof of the channel,
-   run *BoLaGio · Operational Alert → Test workflow* with a pinned input
+   run *BoLaGio · Alert Router → Test workflow* with a pinned input
    `{ "alert": { "level": "MEDIUM", "code": "N8N_CHANNEL_CHECK", "title": "Production alert channel check", "detail": "manual" } }`
    and remove the pin afterwards.
 4. **Pump with messaging disabled — only while no confirmed booking
-   exists.** Activate *BoLaGio · Outbox Event Pump*. It drains whatever
+   exists.** Activate *BoLaGio · Ops Event Pump*. It drains whatever
    operational events exist (alerts route to on-call; silent types are
    acked). Watch 15 minutes: executions every 60 s, green.
 
@@ -90,10 +97,10 @@ Poll has posted nothing since the last change.
 
 ## Rollback
 
-1. Deactivate **BoLaGio · Outbox Event Pump**. Events accumulate safely in
+1. Deactivate **BoLaGio · Ops Event Pump**. Events accumulate safely in
    the outbox; guest messages are simply not sent until it runs again; no
    booking state is affected (n8n has no authority over it).
-2. Leave the Health Poll and Error Handler active — they are how you learn
+2. Leave the Watchdog and Error Handler active — they are how you learn
    what is wrong.
 3. If a wrong message was sent: it cannot be recalled; the ledger row
    records provider, message id and time for the guest communication that

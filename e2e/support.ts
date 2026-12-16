@@ -123,7 +123,7 @@ export async function captureViaApi(reference: string): Promise<{ status: number
   return { status: r.status, body: text ? JSON.parse(text) : null };
 }
 
-/** A request the automation platform would make: HMAC-SHA256 over `v1:<ts>:<body>`, as n8n/README.md specifies. */
+/** A request the automation platform would make: HMAC v2 (method, path?query, nonce, body hash), as docs/n8n-booking-contract.md §2 specifies. */
 export async function internal(pathname: string, body: unknown): Promise<{ status: number; body: any }> {
   const raw = JSON.stringify(body);
   // HMAC v2 (E-11): method, path with query, body hash and a fresh nonce.

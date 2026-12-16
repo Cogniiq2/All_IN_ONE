@@ -1,0 +1,102 @@
+{
+  "name": "BoLaGio STAGING · Watchdog",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "104e04c4-d60b-45d3-aefb-aa952e64e349",
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ═══ BoLaGio internal API client — identical in every \"BoLaGio ·\" workflow ═══\n// HMAC v2 (docs/n8n-booking-contract.md §2): HMAC-SHA256 over\n//   \"v2:<unix seconds>:<nonce>:<METHOD>:<path?query>:<hex sha256(raw body)>\"\n// headers x-bolagio-timestamp, x-bolagio-nonce, x-bolagio-signature: v2=<hex>.\n// The body string is built once, signed, and sent unchanged. A GET hashes \"\".\n// Requires: NODE_FUNCTION_ALLOW_BUILTIN to include \"crypto\", env access in Code nodes.\nconst crypto = require('crypto');\nconst helpers = this.helpers;\nconst BOLAGIO_STAGING_PINNED_ORIGIN = 'https://bolagio-staging.popovic-lazar0603.workers.dev';\n\nfunction bolagioConfig() {\n  const site = String($env.BOLAGIO_STAGING_SITE_URL || '').replace(new RegExp('/+$'), '');\n  const secret = String($env.BOLAGIO_STAGING_N8N_INTERNAL_SECRET || '');\n  if (!site) throw new Error('BOLAGIO_STAGING_SITE_URL is not set (expected ' + BOLAGIO_STAGING_PINNED_ORIGIN + ')');\n  if (site !== BOLAGIO_STAGING_PINNED_ORIGIN) throw new Error('BOLAGIO_STAGING_SITE_URL is not the pinned origin of this package (' + BOLAGIO_STAGING_PINNED_ORIGIN + ')');\n  if (!secret) throw new Error('BOLAGIO_STAGING_N8N_INTERNAL_SECRET is not set');\n  return { site, secret };\n}\n\nfunction bolagioSignature(secret, timestamp, nonce, method, pathAndQuery, rawBody) {\n  const bodyHash = crypto.createHash('sha256').update(rawBody, 'utf8').digest('hex');\n  const canonical = 'v2:' + timestamp + ':' + nonce + ':' + method + ':' + pathAndQuery + ':' + bodyHash;\n  return 'v2=' + crypto.createHmac('sha256', secret).update(canonical).digest('hex');\n}\n\nasync function bolagioRequest(method, path, rawBody, timeoutMs) {\n  const config = bolagioConfig();\n  const verb = String(method).toUpperCase();\n  const body = verb === 'GET' ? '' : String(rawBody);\n  const timestamp = String(Math.floor(Date.now() / 1000));\n  const nonce = crypto.randomBytes(18).toString('base64url');\n  const headers = {\n    'x-bolagio-timestamp': timestamp,\n    'x-bolagio-nonce': nonce,\n    'x-bolagio-signature': bolagioSignature(config.secret, timestamp, nonce, verb, path, body),\n    accept: 'application/json',\n  };\n  const options = {\n    method: verb,\n    url: config.site + path,\n    headers: headers,\n    returnFullResponse: true,\n    ignoreHttpStatusErrors: true,\n    timeout: timeoutMs || 20000,\n  };\n  if (verb !== 'GET') {\n    headers['content-type'] = 'application/json';\n    options.body = body;\n    options.json = false;\n  }\n  const response = await helpers.httpRequest(options);\n  const status = Number(response.statusCode);\n  let data = response.body;\n  if (typeof data === 'string') {\n    if (data.length === 0) data = null;\n    else { try { data = JSON.parse(data); } catch (err) { data = { raw: data.slice(0, 200) }; } }\n  }\n  if (data === undefined) data = null;\n  return { status: status, data: data };\n}\n\nfunction bolagioExpect(result, path) {\n  if (result.status === 401) throw new Error('BoLaGio ' + path + ': 401 (secret mismatch, clock skew over 120 s, path or body mismatch, or replay)');\n  if (result.status < 200 || result.status >= 300) throw new Error('BoLaGio ' + path + ': HTTP ' + result.status);\n  return result.data;\n}\n// ═══ end of shared client ═══\n// Error text never carries guest data: e-mail addresses are masked, length capped.\nfunction redact(text) {\n  const raw = text === undefined || text === null ? '' : (typeof text === 'string' ? text : (text.message || JSON.stringify(text)));\n  return String(raw).replace(new RegExp('[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\\\.[A-Za-z]{2,}', 'g'), '[email]').slice(0, 400);\n}\n\n// Poll the signed health verdict every five minutes (the signed poll is also the\n// n8n heartbeat the application records). TWO CONSECUTIVE failures = down: no answer,\n// a refused signature, or HTTP 503 (a health card is unavailable). Alerts go to W3,\n// only on CHANGE. State lives in the workflow's static data (production executions):\n//   failures / downAlerted      consecutive failed polls, and whether \"down\" was sent\n//   activeCodes / alerting      CRITICAL/HIGH alert codes last seen\n//   cardsAlerted                scheduler/backup cards currently alerted\nconst state = $getWorkflowStaticData('global');\nconst watch = state.bolagioWatchdog || { failures: 0, downAlerted: false, activeCodes: [], alerting: false, cardsAlerted: [] };\nconst FAILURES_BEFORE_DOWN = 2;\nconst CARD_ALERTS = { scheduler: ['SCHEDULER_SILENT', 'Scheduler silent'], backups: ['BACKUP_STALE', 'Backup stale'] };\nconst output = [];\n\nfunction emit(priority, code, title, detail, environment) {\n  const level = priority === 'P0' ? 'CRITICAL' : (priority === 'P1' ? 'HIGH' : 'MEDIUM');\n  output.push({ json: { alert: { priority: priority, level: level, code: code, title: title, detail: detail, environment: environment, reference: null } } });\n}\n\nlet result = null;\nlet transportError = null;\ntry {\n  result = await bolagioRequest('GET', '/api/internal/health', '', 10000);\n} catch (err) {\n  transportError = redact(err);\n}\n\nconst body = result && result.data && typeof result.data === 'object' && Array.isArray(result.data.cards) ? result.data : null;\nconst environment = String((body && body.environment) || $env.BOLAGIO_STAGING_ENVIRONMENT || 'unknown');\nconst cards = body && Array.isArray(body.cards) ? body.cards : [];\nconst unavailable = cards.filter(function (c) { return c && c.state === 'unavailable'; }).map(function (c) { return String(c.id); });\nconst healthy = Boolean(result && result.status === 200 && body);\n\nif (!healthy) {\n  watch.failures += 1;\n  const why = transportError\n    ? 'unreachable: ' + transportError\n    : (result && result.status === 401 ? 'HTTP 401: signature refused'\n      : (result && result.status === 503 ? 'HTTP 503: unavailable ' + (unavailable.length ? unavailable.join(', ') : '(no verdict)')\n        : 'HTTP ' + String(result ? result.status : 'none') + ': no verdict'));\n  if (watch.failures >= FAILURES_BEFORE_DOWN && !watch.downAlerted) {\n    watch.downAlerted = true;\n    emit('P0', 'APP_UNHEALTHY', 'Application unhealthy', why + ' (' + String(watch.failures) + ' consecutive polls)', environment);\n  }\n} else {\n  if (watch.downAlerted) emit('P2', 'APP_HEALTHY_AGAIN', 'Application answering healthy again', 'after ' + String(watch.failures) + ' failed polls', environment);\n  watch.failures = 0;\n  watch.downAlerted = false;\n}\n\nif (body) {\n  // Scheduler silent / backup stale: their own P0, once until the card recovers.\n  const alerted = Array.isArray(watch.cardsAlerted) ? watch.cardsAlerted : [];\n  const now = [];\n  Object.keys(CARD_ALERTS).forEach(function (id) {\n    const card = cards.find(function (c) { return c && c.id === id; });\n    if (card && card.state === 'unavailable') {\n      now.push(id);\n      if (!alerted.includes(id)) emit('P0', CARD_ALERTS[id][0], CARD_ALERTS[id][1], redact(card.summary || ''), environment);\n    }\n  });\n  watch.cardsAlerted = now;\n\n}\n\nif (body && Array.isArray(body.alerts)) {\n  // New CRITICAL/HIGH conditions in the alert list (the app's own incidents page too).\n  const counts = body.counts || {};\n  const countText = 'counts CRITICAL=' + String(counts.CRITICAL || 0) + ' HIGH=' + String(counts.HIGH || 0) + ' MEDIUM=' + String(counts.MEDIUM || 0);\n  const active = body.alerts.filter(function (a) { return a && (a.level === 'CRITICAL' || a.level === 'HIGH'); });\n  const codes = Array.from(new Set(active.map(function (a) { return String(a.level) + ':' + String(a.code); }))).sort();\n  const previous = Array.isArray(watch.activeCodes) ? watch.activeCodes : [];\n  const appeared = codes.filter(function (c) { return !previous.includes(c); });\n  if (appeared.length > 0) {\n    const critical = appeared.some(function (c) { return c.startsWith('CRITICAL:'); });\n    const lines = appeared.map(function (c) {\n      const parts = c.split(':');\n      const a = active.find(function (x) { return String(x.level) === parts[0] && String(x.code) === parts.slice(1).join(':'); }) || {};\n      return c + (a.count ? ' ×' + String(a.count) : '') + (a.title ? ' — ' + String(a.title) : '');\n    });\n    emit(critical ? 'P0' : 'P1', 'HEALTH_ALERTS', 'New ' + (critical ? 'CRITICAL' : 'HIGH') + ' condition on ' + environment, lines.join('\\n') + '\\n' + countText, environment);\n    watch.alerting = true;\n  } else if (codes.length === 0 && watch.alerting) {\n    emit('P2', 'HEALTH_ALL_CLEAR', 'All CRITICAL/HIGH conditions cleared on ' + environment, countText, environment);\n    watch.alerting = false;\n  }\n  watch.activeCodes = codes;\n}\n\nstate.bolagioWatchdog = watch;\nreturn output;\n"
+      },
+      "id": "83be478a-8cda-4bb1-b728-72ea4de10c83",
+      "name": "Poll health (two failures = down)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "pt1NDRwFPbt7uO7m"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "1e05cbd0-4c1f-474b-bb2d-7334218204ab",
+      "name": "Alert Router",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        200
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Poll health (two failures = down)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll health (two failures = down)": {
+      "main": [
+        [
+          {
+            "node": "Alert Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "errorWorkflow": "BQFS4ZlbfoLF8tVa"
+  },
+  "tags": [
+    {
+      "name": "bolagio-staging"
+    }
+  ],
+  "id": "eE5sBdRO3Hh3aIgM",
+  "active": false,
+  "pinData": {}
+}

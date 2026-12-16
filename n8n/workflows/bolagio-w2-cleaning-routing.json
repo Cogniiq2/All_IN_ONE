@@ -1,5 +1,5 @@
 {
-  "name": "BoLaGio STAGING · Cleaning Routing",
+  "name": "BoLaGio · Cleaning Routing",
   "nodes": [
     {
       "parameters": {
@@ -17,7 +17,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "function resolveTransport() {\n  const value = String($env.BOLAGIO_STAGING_CLEANING_TRANSPORT || 'disabled').trim().toLowerCase();\n  const allowed = [\"disabled\",\"webhook\"];\n  if (!allowed.includes(value)) throw new Error('BOLAGIO_STAGING_CLEANING_TRANSPORT has an unsupported value; expected one of ' + allowed.join(', '));\n  return value;\n}\n\n// One deterministic work item per stay, keyed on the booking reference. required and\n// rescheduled both UPSERT the same key; cancelled CANCELS it — a downstream tool can\n// never end up with two tasks for one turnover.\nconst event = $input.first().json;\nconst payload = event.payload && typeof event.payload === 'object' ? event.payload : {};\nconst reference = String(payload.reference || event.reference || '');\nif (!new RegExp('^BLG-[A-Z0-9]{6}$').test(reference)) throw new Error('cleaning event without a booking reference');\nconst action = event.cleaningAction === 'cancel' ? 'cancel' : 'upsert';\nconst workItem = {\n  action: action,\n  key: 'bolagio:turnover:' + reference,\n  reference: reference,\n  unitSlug: payload.unitSlug === undefined ? null : payload.unitSlug,\n  departure: payload.departure === undefined ? null : payload.departure,\n  nextArrival: payload.nextArrival === undefined ? null : payload.nextArrival,\n  sameDay: payload.sameDay === true,\n  windowStart: payload.windowStart === undefined ? null : payload.windowStart,\n  windowEnd: payload.windowEnd === undefined ? null : payload.windowEnd,\n};\nif (payload.previousDeparture !== undefined) workItem.previousDeparture = payload.previousDeparture;\nreturn [{ json: { eventId: event.eventId, reference: reference, type: event.type, transport: resolveTransport(), workItem: workItem } }];\n"
+        "jsCode": "function resolveTransport() {\n  const value = String($env.BOLAGIO_CLEANING_TRANSPORT || 'disabled').trim().toLowerCase();\n  const allowed = [\"disabled\",\"webhook\"];\n  if (!allowed.includes(value)) throw new Error('BOLAGIO_CLEANING_TRANSPORT has an unsupported value; expected one of ' + allowed.join(', '));\n  return value;\n}\n\n// One deterministic work item per stay, keyed on the booking reference. required and\n// rescheduled both UPSERT the same key; cancelled CANCELS it — a downstream tool can\n// never end up with two tasks for one turnover.\n// Only the fields below are read from the payload: no guest name, e-mail or phone\n// is ever part of a cleaning message, whatever the event carries.\nconst event = $input.first().json;\nconst payload = event.payload && typeof event.payload === 'object' ? event.payload : {};\nconst reference = String(payload.reference || event.reference || '');\nif (!new RegExp('^BLG-[A-Z0-9]{6}$').test(reference)) throw new Error('cleaning event without a booking reference');\nconst action = event.cleaningAction === 'cancel' ? 'cancel' : 'upsert';\nconst workItem = {\n  action: action,\n  key: 'bolagio:turnover:' + reference,\n  reference: reference,\n  unitSlug: payload.unitSlug === undefined ? null : payload.unitSlug,\n  departure: payload.departure === undefined ? null : payload.departure,\n  nextArrival: payload.nextArrival === undefined ? null : payload.nextArrival,\n  sameDay: payload.sameDay === true,\n  windowStart: payload.windowStart === undefined ? null : payload.windowStart,\n  windowEnd: payload.windowEnd === undefined ? null : payload.windowEnd,\n};\nif (payload.previousDeparture !== undefined) workItem.previousDeparture = payload.previousDeparture;\nreturn [{ json: { eventId: event.eventId, reference: reference, type: event.type, transport: resolveTransport(), workItem: workItem } }];\n"
       },
       "id": "5a4ab1cf-7f31-48fc-be77-6bb660b68d5b",
       "name": "Build work item",
@@ -112,7 +112,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.BOLAGIO_STAGING_CLEANING_WEBHOOK_URL }}",
+        "url": "={{ $env.BOLAGIO_CLEANING_WEBHOOK_URL }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -138,7 +138,10 @@
         760,
         320
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
     },
     {
       "parameters": {
@@ -218,14 +221,18 @@
   "settings": {
     "executionOrder": "v1",
     "timezone": "Europe/Berlin",
-    "errorWorkflow": "BQFS4ZlbfoLF8tVa"
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "errorWorkflow": "A2cTUS2WXAeObiEM"
   },
   "tags": [
     {
-      "name": "bolagio-staging"
+      "name": "bolagio"
     }
   ],
-  "id": "UNl6xKRxPKrDMROP",
+  "id": "Ofnr3ItMsitTJQ6b",
   "active": false,
   "pinData": {}
 }

@@ -1,5 +1,12 @@
 # BoLaGio n8n — test mode
 
+> **Package W1–W6 (2026-12).** The workflows were renamed (*Outbox Event Pump* → *Ops Event
+> Pump* W1, *Operational Alert* → *Alert Router* W3, *Health Poll* → *Watchdog* W4) and *Digest*
+> (W5) was added. **Guest Message is retired** (`n8n/retired/`): the application sends guest
+> e-mail, so every step below that concerns Guest Message, `BOLAGIO_MESSAGING_TRANSPORT` or
+> guest-message deliveries no longer applies. Requests are signed **HMAC v2** and the client
+> refuses any origin but its pinned one. Read `n8n/README.md` §1, §2 and §4b first.
+
 How to run the entire package against **staging** without a single message,
 alert or work item leaving n8n, and what to assert in the backend to prove
 the exactly-once behaviour before any transport is switched on.
@@ -44,24 +51,29 @@ dead-letter after eight attempts.
 
    ```bash
    SITE='https://<staging worker>'; SECRET='<staging N8N_INTERNAL_SECRET>'
-   TS=$(date +%s); SIG=$(printf 'v1:%s:' "$TS" | openssl dgst -sha256 -hmac "$SECRET" -hex | sed 's/^.* //')
+   TS=$(date +%s); NONCE=$(openssl rand -hex 12)
+   BODY_HASH=$(printf '' | openssl dgst -sha256 -hex | sed 's/^.* //')
+   SIG=$(printf 'v2:%s:%s:GET:/api/internal/health:%s' "$TS" "$NONCE" "$BODY_HASH" | openssl dgst -sha256 -hmac "$SECRET" -hex | sed 's/^.* //')
    curl -sS -o /dev/null -w '%{http_code}\n' "$SITE/api/internal/health" \
-     -H "x-bolagio-timestamp: $TS" -H "x-bolagio-signature: v1=$SIG"
+     -H "x-bolagio-timestamp: $TS" -H "x-bolagio-nonce: $NONCE" -H "x-bolagio-signature: v2=$SIG"
    ```
 
-   Expect `200`. A `401` means the secret pair or the clock; fix that first.
+   Expect `200` (or `503` if a health card is unavailable — the body says
+   which). A `401` means the secret pair, a clock more than 120 s off, or a
+   reused nonce; fix that first. Each nonce is accepted once: re-run the
+   whole block, not just the `curl`.
 
 ## 3. Running
 
-1. Open **BoLaGio · Health Poll** → *Test workflow*. The Code node must
+1. Open **BoLaGio · Watchdog** → *Test workflow*. The Code node must
    produce either no items (nothing to alert) or one alert item; the
-   Operational Alert sub-workflow returns `ok:true, outcome:'skipped'`.
+   Alert Router sub-workflow returns `ok:true, outcome:'skipped'`.
    Remember that static data is empty in a manual run.
 2. Create a staging booking that reaches `booking.confirmed` (the PayPal
    sandbox E2E, `docs/paypal-sandbox-e2e.md`, produces one), or requeue an
    already-acked `booking.confirmed` event from BoLaGio Control
    (*Operations → queue → requeue*).
-3. Open **BoLaGio · Outbox Event Pump** → *Test workflow*. Watch the
+3. Open **BoLaGio · Ops Event Pump** → *Test workflow*. Watch the
    execution: *Claim events* returns N items, the loop runs N times, each
    iteration ends in *Settle event* with `settled:'ack'` (or `'fail'` with a
    readable error).
