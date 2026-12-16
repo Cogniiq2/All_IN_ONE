@@ -25,6 +25,7 @@ import { deliverPendingEmails } from './email/outbox';
 import { changeFingerprint, encodeScheduleChangeNote, scheduleChanges, type EditionSnapshot } from './email/changes';
 import { notifyWaitlistBatch, recordAtelierOpsEvent } from './repository';
 import { createRefund, expireCheckoutSession } from './stripe';
+import { notifyWaitlistOnChange } from './waitlist';
 
 /** Same shape as Control's other command results, declared here so the Atelier imports nothing from finance. */
 export type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; reason: 'unauthenticated' | 'forbidden' | 'preview' | 'fixture' | 'invalid' | 'failed' | 'refused'; detail?: string };
@@ -151,16 +152,30 @@ export async function saveEditionAction(fd: FormData): Promise<ActionResult<{ id
   }
 }
 
-export async function setEditionStatusAction(id: string, status: 'published' | 'draft'): Promise<ActionResult> {
+export async function setEditionStatusAction(id: string, status: 'published' | 'draft'): Promise<ActionResult<{ waitlistNotified?: number }>> {
   const g = await gate('atelier.publish');
   if (!g.ok) return g;
   if (!UUID.test(id) || (status !== 'published' && status !== 'draft')) return { ok: false, reason: 'invalid' };
   try {
-    const { error } = await atelierDb().from('editions').update({ status, updated_by: g.actor }).eq('id', id);
+    const db = atelierDb();
+    const { data: before, error: readError } = await db.from('editions').select('status').eq('id', id).maybeSingle();
+    if (readError) throw readError;
+    const { error } = await db.from('editions').update({ status, updated_by: g.actor }).eq('id', id);
     if (error) throw error;
     await auditRow(g.actor, status === 'published' ? 'edition.published' : 'edition.unpublished', 'edition', id);
+    // A-12 / D-7: the evening's waitlist hears first — on the transition to
+    // published only, so a repeated click never sends a second batch.
+    // Best effort: the publish stands whatever the waitlist does.
+    let waitlistNotified: number | undefined;
+    if (status === 'published' && before?.status !== 'published') {
+      const w = await notifyWaitlistOnChange(id, 'published');
+      if (w.outcome === 'notified') {
+        waitlistNotified = w.notified;
+        await deliverPendingEmails({ limit: 10 }).catch(() => undefined);
+      }
+    }
     refresh(id);
-    return { ok: true };
+    return { ok: true, ...(waitlistNotified ? { waitlistNotified } : {}) };
   } catch (cause) {
     return fail(cause);
   }

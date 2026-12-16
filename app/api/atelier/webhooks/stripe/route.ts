@@ -25,6 +25,7 @@ import {
   recordRefund,
 } from '@/lib/atelier/repository';
 import { deliverPendingEmails } from '@/lib/atelier/email/outbox';
+import { notifyWaitlistForFreedSeats } from '@/lib/atelier/waitlist';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -62,6 +63,9 @@ export async function POST(request: Request) {
       });
       await finishStripeEvent(event.id, result.status === 'processed' ? 'processed' : 'ignored', result.detail);
       if (result.status === 'processed') {
+        // Seats given back (released hold, full refund): the waitlist's next
+        // batch (A-12, D-7). Best effort — the event is already recorded.
+        if (result.freed) await notifyWaitlistForFreedSeats(result.freed).catch(() => undefined);
         // Best effort: the outbox keeps anything not sent; the cron retries.
         await deliverPendingEmails({ limit: 5 }).catch(() => undefined);
       }

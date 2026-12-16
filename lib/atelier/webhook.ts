@@ -28,8 +28,16 @@ export interface WebhookDeps {
   orderByPaymentIntent(pi: string): Promise<Pick<OrderRow, 'id'> | null>;
 }
 
+/**
+ * Seats this event gave back to the evening (D-7): a hold released by an
+ * expired or failed checkout, or an order that has just become fully
+ * refunded. Reported only on the transition itself, so a redelivered or
+ * repeated event never triggers a second waitlist batch.
+ */
+export type FreedSeats = { sessionId: string } | { paymentIntent: string };
+
 export type HandleResult =
-  | { status: 'processed'; detail: string; orderId?: string }
+  | { status: 'processed'; detail: string; orderId?: string; freed?: FreedSeats }
   | { status: 'ignored'; detail: string };
 
 export class UnboundPaymentError extends Error {
@@ -76,9 +84,10 @@ export async function handleAtelierEvent(event: Stripe.Event, deps: WebhookDeps)
         return { status: 'processed', detail: r.outcome === 'requires_review' ? `requires_review:${r.reason}` : r.outcome, orderId: r.order_id };
       }
       case 'checkout.session.expired':
-        return { status: 'processed', detail: `released:${await deps.cancelPendingOrder(session.id, 'expired')}` };
-      case 'checkout.session.async_payment_failed':
-        return { status: 'processed', detail: `released:${await deps.cancelPendingOrder(session.id, 'failed')}` };
+      case 'checkout.session.async_payment_failed': {
+        const released = await deps.cancelPendingOrder(session.id, event.type === 'checkout.session.expired' ? 'expired' : 'failed');
+        return { status: 'processed', detail: `released:${released}`, ...(released === 'released' ? { freed: { sessionId: session.id } } : {}) };
+      }
       default:
         return { status: 'ignored', detail: 'unhandled_session_event' };
     }
@@ -102,7 +111,9 @@ export async function handleAtelierEvent(event: Stripe.Event, deps: WebhookDeps)
       status: refund.status ?? 'pending',
     });
     if (r.outcome === 'unknown_order') return { status: 'ignored', detail: 'unknown_order' };
-    return { status: 'processed', detail: `refund:${r.order_status ?? r.outcome}` };
+    // A full refund releases the order's seats (seats_taken stops counting it).
+    const freed = r.outcome === 'recorded' && r.order_status === 'refunded' ? { freed: { paymentIntent: pi } } : {};
+    return { status: 'processed', detail: `refund:${r.order_status ?? r.outcome}`, ...freed };
   }
 
   return { status: 'ignored', detail: 'unhandled_type' };
