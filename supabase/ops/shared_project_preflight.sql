@@ -545,7 +545,8 @@ declare
     'bolagio_payment_attempt_on_capture()',
     -- #17
     'bolagio_crockford_code(integer)', 'bolagio_append_only_guard()', 'bolagio_enquiry_record(jsonb)',
-    'bolagio_incident_guard()', 'bolagio_observe_incident(text,text,text,text,text)'];
+    'bolagio_incident_guard()', 'bolagio_observe_incident(text,text,text,text,text)',
+    'bolagio_claim_outbox_events_for(text,integer,integer,text[],text[])'];
   r record; collisions text := ''; n_rel int := 0; n_type int := 0; n_fn int := 0;
 begin
   for r in

@@ -32,7 +32,7 @@ export interface HeartbeatRow {
   details: Record<string, unknown> | null;
 }
 
-const KEY = /^[a-z][a-z0-9_]*(\.[a-z0-9_*-]+){0,3}$/;
+const KEY = /^[a-z][a-z0-9_]*(\.[a-z0-9_-]+){0,3}$/;
 
 export function isHeartbeatKey(key: string): boolean {
   return KEY.test(key);

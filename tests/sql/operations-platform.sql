@@ -300,6 +300,29 @@ begin
   perform t_assert(exists (select 1 from bolagio_heartbeats where key = 'cron.outbox'), 'a heartbeat is recorded');
 end $$;
 
+-- ── The n8n audience claim: only ops events, never guest messages ───────
+do $$
+declare v_ids uuid[]; v_types text[];
+begin
+  delete from bolagio_outbox_events where reference = 'AUD-TEST';
+  insert into bolagio_outbox_events (event_type, aggregate_type, reference) values
+    ('booking.confirmed', 'booking_intent', 'AUD-TEST'),
+    ('guest.pre_arrival', 'booking_intent', 'AUD-TEST'),
+    ('incident.opened',   'incident',       'AUD-TEST'),
+    ('cleaning.required', 'booking_intent', 'AUD-TEST');
+  select array_agg(id), array_agg(event_type order by event_type) into v_ids, v_types
+    from bolagio_claim_outbox_events_for('n8n-test', 200, 300, array['cleaning.required'], array['incident'])
+    where reference = 'AUD-TEST';
+  perform t_assert(v_types = array['cleaning.required','incident.opened'], 'the audience claim returns only ops events: ' || coalesce(v_types::text, 'none'));
+  perform t_assert((select count(*) from bolagio_outbox_events where reference = 'AUD-TEST' and status = 'pending'
+                     and event_type in ('booking.confirmed','guest.pre_arrival')) = 2, 'guest-message events stay unleased');
+  perform t_assert(not exists (select 1 from bolagio_claim_outbox_events_for('n8n-test', 200, 300, '{}', '{}')), 'an empty filter claims nothing');
+  perform t_assert(not exists (select 1 from bolagio_claim_outbox_events_for('n8n-test', 200, 300, null, null)), 'a null filter claims nothing');
+  perform t_assert(not exists (select 1 from bolagio_claim_outbox_events_for('n8n-test-2', 200, 300, array['cleaning.required'], array['incident'])
+                               where reference = 'AUD-TEST'), 'a live lease is not handed to a second worker');
+  delete from bolagio_outbox_events where reference = 'AUD-TEST';
+end $$;
+
 -- ── Grants: nothing new is reachable by a browser role ───────────────────
 do $$
 declare t text; fn text; ro text;
@@ -311,7 +334,7 @@ begin
         format('%s reaches nothing in %s', ro, t));
       perform t_assert((select relrowsecurity from pg_class where oid = ('public.' || t)::regclass), format('RLS on %s', t));
     end loop;
-    foreach fn in array array['bolagio_enquiry_record(jsonb)', 'bolagio_observe_incident(text,text,text,text,text)', 'bolagio_crockford_code(integer)'] loop
+    foreach fn in array array['bolagio_enquiry_record(jsonb)', 'bolagio_observe_incident(text,text,text,text,text)', 'bolagio_crockford_code(integer)', 'bolagio_claim_outbox_events_for(text,integer,integer,text[],text[])'] loop
       perform t_assert(not has_function_privilege(ro, fn, 'execute') and has_function_privilege('service_role', fn, 'execute'),
         format('%s cannot execute %s; service_role can', ro, fn));
     end loop;

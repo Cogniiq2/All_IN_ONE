@@ -264,6 +264,7 @@ begin
   perform pg_temp.v_assert(pg_get_functiondef('bolagio_claim_payment_events(text,integer)'::regprocedure) like '%10 minutes%', '20261217 stale payment-event claims are reclaimed');
   -- Incidents, enquiries, deliveries
   perform pg_temp.v_assert(exists (select 1 from pg_indexes where indexname = 'bolagio_incidents_open_dedupe'), '20261217 one open incident per dedupe key');
+  perform pg_temp.v_assert(to_regprocedure('bolagio_claim_outbox_events_for(text,integer,integer,text[],text[])') is not null and not has_function_privilege('anon', 'bolagio_claim_outbox_events_for(text,integer,integer,text[],text[])', 'execute'), '20261217 the n8n audience claim exists and is service_role only');
   perform pg_temp.v_assert(not exists (select 1 from bolagio_incidents where resolved_at is null group by dedupe_key having count(*) > 1), '20261217 no condition has two open incidents');
   perform pg_temp.v_assert(exists (select 1 from pg_constraint where conname = 'bolagio_enquiries_dedupe_key_key'), '20261217 one enquiry per dedupe key');
   perform pg_temp.v_assert(exists (select 1 from information_schema.columns where table_name = 'bolagio_message_deliveries' and column_name = 'delivery_state'), '20261217 deliveries carry a delivery state');

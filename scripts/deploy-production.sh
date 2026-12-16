@@ -76,7 +76,12 @@ put_known  GALLERY_ENQUIRY_WEBHOOK_URL  'https://n8n-bolagio.cogniiq.co/webhook/
 put_hidden GALLERY_ENQUIRY_WEBHOOK_TOKEN 'Galerie 26 token (the same value as on bolagio-staging)'
 
 say "Checking the live Worker"
-BASE='https://bolagio.popovic-lazar0603.workers.dev'   # the Worker's own address, until the domain is attached
+# wrangler.jsonc sets workers_dev:false on production (C-03): the Worker answers only on its
+# custom domain. Override BOLAGIO_CHECK_BASE only for a deliberate one-off check.
+BASE="${BOLAGIO_CHECK_BASE:-https://bolagio-residences.de}"
+if [[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/robots.txt")" == "000" ]]; then
+  echo "  ! $BASE does not answer — is the custom domain attached to 'bolagio' (Settings → Domains & Routes)?"
+fi
 for path in / /apartments /gallery /contact /thank-you/message /robots.txt /sitemap.xml; do
   printf '  %-22s %s\n' "$path" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE$path")"
 done

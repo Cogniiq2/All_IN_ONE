@@ -265,6 +265,7 @@ begin
                        and pg_get_functiondef('public.bolagio_claim_payment_events(text,integer)'::regprocedure) like '%10 minutes%', '#17 stale claims are reclaimed');
   perform pg_temp.v_assert(has_function_privilege('service_role', 'public.bolagio_enquiry_record(jsonb)', 'execute') and not has_function_privilege('anon', 'public.bolagio_enquiry_record(jsonb)', 'execute') and not has_function_privilege('authenticated', 'public.bolagio_enquiry_record(jsonb)', 'execute'), '#17 bolagio_enquiry_record: service_role only');
   perform pg_temp.v_assert(has_function_privilege('service_role', 'public.bolagio_observe_incident(text,text,text,text,text)', 'execute') and not has_function_privilege('anon', 'public.bolagio_observe_incident(text,text,text,text,text)', 'execute') and not has_function_privilege('authenticated', 'public.bolagio_observe_incident(text,text,text,text,text)', 'execute'), '#17 bolagio_observe_incident: service_role only');
+  perform pg_temp.v_assert(has_function_privilege('service_role', 'public.bolagio_claim_outbox_events_for(text,integer,integer,text[],text[])', 'execute') and not has_function_privilege('anon', 'public.bolagio_claim_outbox_events_for(text,integer,integer,text[],text[])', 'execute') and not has_function_privilege('authenticated', 'public.bolagio_claim_outbox_events_for(text,integer,integer,text[],text[])', 'execute'), '#17 bolagio_claim_outbox_events_for: service_role only');
   -- RLS and browser privileges on the six new tables are covered by §A below.
 end $$;
 

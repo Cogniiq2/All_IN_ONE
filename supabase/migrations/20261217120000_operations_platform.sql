@@ -801,6 +801,50 @@ create table if not exists bolagio_heartbeats (
 comment on table bolagio_heartbeats is
   'Last start / success / failure per scheduled job. A missing or late heartbeat is itself an incident (04 §4.9).';
 
+-- ── 13b. The n8n audience claim (04 §4.4.2) ──────────────────────────────
+--
+-- n8n may claim only staff-facing ("ops") events. The filter runs in the
+-- database under the same lease and SKIP LOCKED as bolagio_claim_outbox_events,
+-- so a guest-message event is never leased to — let alone logged by — n8n.
+-- An empty filter claims nothing (fail closed), never "everything".
+create or replace function bolagio_claim_outbox_events_for(
+  p_worker          text,
+  p_limit           integer,
+  p_lease_seconds   integer,
+  p_event_types     text[],
+  p_event_families  text[]
+) returns setof bolagio_outbox_events
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if coalesce(cardinality(p_event_types), 0) = 0 and coalesce(cardinality(p_event_families), 0) = 0 then
+    return;
+  end if;
+  return query
+  with claimable as (
+    select id from bolagio_outbox_events
+    where status in ('pending','claimed')
+      and processed_at is null
+      and available_at <= now()
+      and (claim_expires_at is null or claim_expires_at < now())
+      and (event_type = any(coalesce(p_event_types, '{}'::text[]))
+           or split_part(event_type, '.', 1) = any(coalesce(p_event_families, '{}'::text[])))
+    order by created_at
+    limit greatest(1, least(200, coalesce(p_limit, 20)))
+    for update skip locked
+  )
+  update bolagio_outbox_events o set
+    status = 'claimed',
+    claimed_at = now(),
+    claimed_by = left(coalesce(p_worker, 'unknown'), 100),
+    claim_expires_at = now() + make_interval(secs => greatest(30, least(3600, coalesce(p_lease_seconds, 300)))),
+    attempts = o.attempts + 1
+  from claimable c
+  where o.id = c.id
+  returning o.*;
+end $$;
+
 -- ── 14. Privileges ────────────────────────────────────────────────────────
 alter table bolagio_enquiries      enable row level security;
 alter table bolagio_enquiry_notes  enable row level security;
@@ -827,6 +871,7 @@ begin
     'bolagio_enquiry_record(jsonb)',
     'bolagio_incident_guard()',
     'bolagio_observe_incident(text,text,text,text,text)',
+    'bolagio_claim_outbox_events_for(text,integer,integer,text[],text[])',
     'bolagio_record_refund_outcome(uuid,text,text,integer,text,text,text)',
     'bolagio_claim_reconciliation_jobs(text,integer)',
     'bolagio_claim_payment_events(text,integer)',

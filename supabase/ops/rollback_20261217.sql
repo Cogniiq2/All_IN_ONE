@@ -36,6 +36,7 @@
 -- ════════════════════════════════════════════════════════════════════════════
 \set ON_ERROR_STOP on
 
+drop function if exists bolagio_claim_outbox_events_for(text,integer,integer,text[],text[]);
 drop function if exists bolagio_enquiry_record(jsonb);
 drop function if exists bolagio_observe_incident(text,text,text,text,text);
 drop function if exists bolagio_crockford_code(integer);
