@@ -24,10 +24,17 @@ export function fmtTime(iso: string, l: 'de' | 'en'): string {
   return l === 'de' ? `${t} Uhr` : t;
 }
 
-/** The seat line. Shows a number only when it is true and useful. */
-export function SeatState({ edition, invert = false }: { edition: PublicEdition; invert?: boolean }) {
+/** The deployment's sales gate, as every component passes it (publicSalesGate). */
+export type SalesGate = { salesPermitted: boolean };
+
+/**
+ * The seat line. Shows a number only when it is true and useful — and never
+ * while the deployment's sales are closed (`gate`: the edition reads
+ * "Buchung noch nicht geöffnet", A-30).
+ */
+export function SeatState({ edition, gate, invert = false }: { edition: PublicEdition; gate: SalesGate; invert?: boolean }) {
   const { l, t } = useAtelierLocale();
-  const a = deriveAvailability(edition);
+  const a = deriveAvailability(edition, new Date(), undefined, gate);
   const text =
     a.state === 'few' ? C.editions.seats(a.remaining)[l] : t(C.editions.states[a.state] ?? C.editions.states.not_on_sale);
   return (
@@ -41,7 +48,7 @@ export function SeatState({ edition, invert = false }: { edition: PublicEdition;
   );
 }
 
-export function EditionRow({ edition }: { edition: PublicEdition }) {
+export function EditionRow({ edition, gate }: { edition: PublicEdition; gate: SalesGate }) {
   const { l, t } = useAtelierLocale();
   return (
     <li className="border-t" style={{ borderColor: 'hsl(var(--border))' }}>
@@ -59,7 +66,7 @@ export function EditionRow({ edition }: { edition: PublicEdition }) {
         </span>
         <span className="flex items-center gap-4 sm:justify-end">
           <span className="text-[15px] tabular-nums">{formatEuro(edition.priceCents, l)}</span>
-          <SeatState edition={edition} />
+          <SeatState edition={edition} gate={gate} />
           <ArrowRight className="hidden h-4 w-4 transition-transform duration-300 group-hover:translate-x-1 sm:block" aria-hidden="true" />
         </span>
       </Link>

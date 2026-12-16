@@ -77,6 +77,8 @@ export const atelierCopy = {
       past: { de: 'Vorbei', en: 'Past' },
       cancelled: { de: 'Abgesagt', en: 'Cancelled' },
       not_on_sale: { de: 'Noch nicht buchbar', en: 'Not yet bookable' },
+      // A-30: the evening is real, ticket sales are closed on this deployment.
+      announced: { de: 'Buchung noch nicht geöffnet', en: 'Booking not open yet' },
     } as Record<string, Localized>,
     details: { de: 'Zum Abend', en: 'View evening' },
     all: { de: 'Alle Termine', en: 'All dates' },
@@ -173,9 +175,13 @@ export const atelierCopy = {
       en: 'Stripe has not confirmed the payment to us yet. This page refreshes; your tickets arrive by email once it is confirmed.',
     },
     reviewTitle: { de: 'Wir prüfen Ihre Buchung persönlich.', en: 'We are checking your booking personally.' },
+    // Aligned with the ticket conditions' wording ("… veranlassen wir"): no
+    // response time and no refund deadline is promised until the owners set
+    // one there. NEEDS CONFIRMATION (lib/atelier/email/content.ts:
+    // PAYMENT_PENDING_REFUND_COMMITMENT / _RESPONSE_WINDOW).
     reviewText: {
-      de: 'Ihre Zahlung ist eingegangen, konnte aber nicht automatisch zugeordnet werden. Wir melden uns innerhalb eines Werktags und erstatten den Betrag vollständig, falls wir keinen Platz bestätigen können.',
-      en: 'Your payment arrived but could not be matched automatically. We will contact you within one working day and refund it in full if we cannot confirm a seat.',
+      de: 'Ihre Zahlung ist eingegangen, konnte aber nicht automatisch zugeordnet werden. Wir prüfen die Buchung persönlich und melden uns bei Ihnen. Können wir keinen Platz bestätigen, veranlassen wir die Erstattung.',
+      en: 'Your payment arrived but could not be matched automatically. We are checking the booking personally and will contact you. If we cannot confirm a seat, we will arrange the refund.',
     },
     unknownTitle: { de: 'Wir finden diese Buchung nicht.', en: 'We cannot find this booking.' },
     unknownText: { de: 'Falls Sie bezahlt haben, schreiben Sie uns bitte mit Ihrer Stripe-Quittung.', en: 'If you have paid, please write to us with your Stripe receipt.' },

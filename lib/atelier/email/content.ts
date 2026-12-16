@@ -21,9 +21,10 @@ export const ATELIER_VAT_CONFIRMED = false as boolean;
 /**
  * B — "Kommt keine Buchung zustande, erstatten wir den vollen Betrag."
  * NEEDS CONFIRMATION (owner commitment). Undefined → sentence omitted.
- * Note: the public success page (atelierCopy.success.reviewText) already
- * states a full refund and "within one working day"; the owners should
- * confirm both, then set this and the window below.
+ * The public success page (atelierCopy.success.reviewText) promises neither
+ * a deadline nor an amount: "veranlassen wir die Erstattung", like the
+ * ticket conditions. Once the owners confirm both, set this and the window
+ * below and align that page in the same change.
  */
 export const PAYMENT_PENDING_REFUND_COMMITMENT: Localized | undefined = undefined;
 

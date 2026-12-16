@@ -8,9 +8,10 @@ import { Section, SectionHeader } from '@/components/ui-kit/section';
 import { Reveal } from '@/components/ui-kit/reveal';
 import { CtaLink } from '@/components/ui-kit/cta';
 import { atelierCopy as C, atelierFaq } from '@/lib/atelier/content';
-import { deriveAvailability } from '@/lib/atelier/availability';
+import { deriveAvailability, publicSalesGate } from '@/lib/atelier/availability';
 import { formatEuro } from '@/lib/atelier/money';
 import type { AtelierPublicData } from '@/lib/atelier/public';
+import type { SuccessState } from '@/lib/atelier/success';
 import type { PublicEdition } from '@/lib/atelier/types';
 import { ATELIER_VENUE, venueLine } from '@/lib/atelier/venue';
 import { EditionRow, FaqList, PlaceholderMedia, PreviewBadge, SeatState, fmtDay, fmtTime, useAtelierLocale } from './atelier-ui';
@@ -41,7 +42,7 @@ export function EventsView({ data }: { data: AtelierPublicData }) {
         <div className="container-luxury">
           {data.editions.length > 0 ? (
             <ul className="border-b" style={{ borderColor: 'hsl(var(--border))' }}>
-              {data.editions.map((e) => <EditionRow key={e.id} edition={e} />)}
+              {data.editions.map((e) => <EditionRow key={e.id} edition={e} gate={publicSalesGate(data)} />)}
             </ul>
           ) : (
             <div className="max-w-[640px]">
@@ -59,7 +60,8 @@ export function EventsView({ data }: { data: AtelierPublicData }) {
 /* ── /atelier/events/[slug] ────────────────────────────────────────────── */
 export function EditionView({ edition, data }: { edition: PublicEdition; data: AtelierPublicData }) {
   const { l, t } = useAtelierLocale();
-  const a = deriveAvailability(edition);
+  const gate = publicSalesGate(data);
+  const a = deriveAvailability(edition, new Date(), undefined, gate);
   const format = data.formats.find((f) => f.code === edition.formatCode);
   const facts: [string, ReactNode][] = [
     [t(C.facts.doors), fmtTime(edition.doorsAt, l)],
@@ -120,7 +122,7 @@ export function EditionView({ edition, data }: { edition: PublicEdition; data: A
             <div className="card-surface-static border p-7" style={{ borderColor: 'hsl(var(--border))', borderRadius: 'var(--radius-lg)', background: 'hsl(var(--card))' }}>
               <div className="flex items-baseline justify-between gap-4">
                 <span className="display-3 tabular-nums">{formatEuro(edition.priceCents, l)}</span>
-                <SeatState edition={edition} />
+                <SeatState edition={edition} gate={gate} />
               </div>
               {data.preview && <div className="mt-4"><PreviewBadge /></div>}
               <div className="mt-6">
@@ -148,7 +150,7 @@ export function EditionView({ edition, data }: { edition: PublicEdition; data: A
 /* ── /atelier/checkout/[slug] ──────────────────────────────────────────── */
 export function CheckoutView({ edition, salesOpen, termsHref, preview = false }: { edition: PublicEdition; salesOpen: boolean; termsHref: string | null; preview?: boolean }) {
   const { l, t } = useAtelierLocale();
-  const bookable = deriveAvailability(edition).bookable;
+  const bookable = deriveAvailability(edition, new Date(), undefined, publicSalesGate({ salesOpen, preview })).bookable;
   return (
     <>
       <PageHead
@@ -166,11 +168,7 @@ export function CheckoutView({ edition, salesOpen, termsHref, preview = false }:
 }
 
 /* ── /atelier/checkout/success ─────────────────────────────────────────── */
-export type SuccessState =
-  | { kind: 'paid'; orderNumber: string; email: string; quantity: number; editionSlug: string | null }
-  | { kind: 'pending'; orderNumber: string }
-  | { kind: 'review'; orderNumber: string }
-  | { kind: 'unknown' };
+export type { SuccessState };
 
 export function SuccessView({ state, preview = null }: { state: SuccessState; preview?: { edition: string | null } | null }) {
   const { t } = useAtelierLocale();

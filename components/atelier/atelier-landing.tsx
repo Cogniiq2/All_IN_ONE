@@ -6,7 +6,7 @@ import { Section, SectionHeader } from '@/components/ui-kit/section';
 import { Reveal } from '@/components/ui-kit/reveal';
 import { CtaLink } from '@/components/ui-kit/cta';
 import { atelierCopy as C, atelierFaq } from '@/lib/atelier/content';
-import { deriveAvailability } from '@/lib/atelier/availability';
+import { deriveAvailability, publicSalesGate } from '@/lib/atelier/availability';
 import { formatEuro } from '@/lib/atelier/money';
 import type { AtelierPublicData } from '@/lib/atelier/public';
 import { venueLine } from '@/lib/atelier/venue';
@@ -25,7 +25,8 @@ import { WaitlistForm } from './forms';
 export function AtelierLanding({ data }: { data: AtelierPublicData }) {
   const { l, t } = useAtelierLocale();
   const upcoming = data.editions.filter((e) => !e.cancelled);
-  const next = upcoming.find((e) => deriveAvailability(e).bookable) ?? upcoming[0] ?? null;
+  const gate = publicSalesGate(data);
+  const next = upcoming.find((e) => deriveAvailability(e, new Date(), undefined, gate).bookable) ?? upcoming[0] ?? null;
   const included = data.formats.find((f) => f.code === 'session')?.includes ?? [];
 
   return (
@@ -68,7 +69,7 @@ export function AtelierLanding({ data }: { data: AtelierPublicData }) {
                   </p>
                   <div className="mt-6 flex items-center justify-between gap-4">
                     <span className="text-[17px] tabular-nums" style={{ color: 'hsl(var(--on-dark))' }}>{formatEuro(next.priceCents, l)}</span>
-                    <SeatState edition={next} invert />
+                    <SeatState edition={next} gate={gate} invert />
                   </div>
                   <div className="mt-7">
                     <CtaLink href={`/atelier/events/${next.slug}`} invert withArrow full>
@@ -127,7 +128,7 @@ export function AtelierLanding({ data }: { data: AtelierPublicData }) {
           </div>
           {upcoming.length > 0 ? (
             <ul className="mt-10 border-b" style={{ borderColor: 'hsl(var(--border))' }}>
-              {upcoming.slice(0, 6).map((e) => <EditionRow key={e.id} edition={e} />)}
+              {upcoming.slice(0, 6).map((e) => <EditionRow key={e.id} edition={e} gate={gate} />)}
             </ul>
           ) : (
             <p className="mt-8 text-[16px] text-muted-foreground">{t(C.editions.empty)}</p>

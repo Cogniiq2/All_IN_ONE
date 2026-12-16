@@ -50,6 +50,24 @@ export function deriveAvailability(
 }
 
 /**
+ * The gate every guest-facing component passes to `deriveAvailability`.
+ *
+ * `salesOpen` (lib/atelier/public.ts) is the deployment's real gate:
+ * ATELIER_SALES_ENABLED, a consistent configuration AND published ticket
+ * conditions. While it is false nothing may read "bookable", "few seats" or
+ * a seat count — the edition is `announced`.
+ *
+ * The one exception is the staging preview (ATELIER_PREVIEW; never in
+ * production, never next to a database): it DEMONSTRATES the selling state
+ * on labelled demonstration evenings, and its checkout is a walkthrough that
+ * creates no order and never reaches Stripe. Structured data never takes
+ * this exception (lib/atelier/seo.ts passes `salesOpen` alone).
+ */
+export function publicSalesGate(data: { salesOpen: boolean; preview: boolean }): { salesPermitted: boolean } {
+  return { salesPermitted: data.salesOpen || data.preview };
+}
+
+/**
  * schema.org ItemAvailability for an Offer; `null` when no Offer may be
  * published at all (sales closed on this deployment — A-30).
  */
