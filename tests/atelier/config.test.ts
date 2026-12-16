@@ -96,4 +96,23 @@ describe('Atelier sales gate', () => {
     expect(atelierConfig(prod).email.allowedRecipients).toBeNull();
     expect(atelierConfig({ ...prod, ATELIER_EMAIL_ALLOWED_RECIPIENTS: 'owner@example.com' }).refusals).toContain('ATELIER_EMAIL_ALLOWED_RECIPIENTS is set in production');
   });
+
+  it('A-16: refuses a production launch with sales on but no team address', () => {
+    const prod = { ...base, APP_ENV: 'production', ATELIER_STRIPE_MODE: 'live', ATELIER_STRIPE_SECRET_KEY: k('rk', 'live', 'atelierkey'), ATELIER_SALES_ENABLED: 'true' };
+    const missing = atelierConfig(prod);
+    expect(missing.salesPermitted).toBe(false);
+    expect(missing.refusals).toContain('ATELIER_SALES_ENABLED=true in production without a valid ATELIER_NOTIFY_EMAIL');
+    // Not an address → the same refusal; the value is never echoed.
+    const junk = atelierConfig({ ...prod, ATELIER_NOTIFY_EMAIL: 'team-inbox' });
+    expect(junk.salesPermitted).toBe(false);
+    expect(junk.refusals.join(' ')).not.toMatch(/team-inbox/);
+    // With one, the launch configuration is consistent.
+    const ok = atelierConfig({ ...prod, ATELIER_NOTIFY_EMAIL: 'atelier@example.com' });
+    expect(ok.refusals).toEqual([]);
+    expect(ok.salesPermitted).toBe(true);
+    expect(ok.email.notify).toBe('atelier@example.com');
+    // Outside production, or with sales off, the address stays optional.
+    expect(atelierConfig({ ...base, ATELIER_SALES_ENABLED: 'true' }).salesPermitted).toBe(true);
+    expect(atelierConfig({ ...prod, ATELIER_SALES_ENABLED: '' }).refusals).toEqual([]);
+  });
 });

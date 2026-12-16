@@ -15,6 +15,8 @@ const prod = {
   ATELIER_STRIPE_SECRET_KEY: k('rk', 'live', 'atelierkey'),
   ATELIER_STRIPE_WEBHOOK_SECRET: k('whsec', 'atelier'),
   SUPABASE_URL: 'https://accommodation.example.invalid',
+  // A-16: a production launch needs a team address (tests/atelier/config.test.ts).
+  ATELIER_NOTIFY_EMAIL: 'atelier-team@example.invalid',
 };
 
 describe('A-18: production takes a restricted Stripe key only', () => {

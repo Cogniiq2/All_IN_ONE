@@ -23,7 +23,8 @@
  *                                    @domain entries. Anything else is suppressed.
  *                                    Refused in production.
  *   ATELIER_RESEND_API_KEY, ATELIER_EMAIL_FROM, ATELIER_EMAIL_REPLY_TO,
- *   ATELIER_NOTIFY_EMAIL             operator inbox for enquiries/reviews
+ *   ATELIER_NOTIFY_EMAIL             operator inbox for enquiries/reviews;
+ *                                    REQUIRED for sales in production (A-16)
  *   ATELIER_CRON_SECRET              bearer for /api/atelier/cron/*
  *   ATELIER_TICKET_LINK_SECRET       HMAC key for signed ticket links (≥ 32
  *                                    characters, distinct from every other
@@ -53,6 +54,9 @@
  */
 
 import { appEnvironment, type AppEnvironment } from '@/lib/config/environment';
+
+/** One plain address: what the outbox can send the team's mail to. */
+const NOTIFY_ADDRESS = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 
 export type AtelierEnvSource = Readonly<Record<string, string | undefined>>;
 
@@ -236,6 +240,15 @@ export function atelierConfig(source: AtelierEnvSource = process.env): AtelierCo
     if (stripeProblem) refusals.push(stripeProblem);
   }
 
+  // A-16: a live sale creates mail only a person can act on — orders held for
+  // review, private enquiries, internal alerts. Without a team address those
+  // rows are `blocked`, so a production launch without one is refused rather
+  // than discovered later as silently unanswered guests.
+  const notify = read(source, 'ATELIER_NOTIFY_EMAIL');
+  if (salesRequested && environment === 'production' && !(notify && NOTIFY_ADDRESS.test(notify))) {
+    refusals.push('ATELIER_SALES_ENABLED=true in production without a valid ATELIER_NOTIFY_EMAIL');
+  }
+
   return {
     environment,
     database: { url: dbUrl, serviceRoleKey: dbKey, configured: databaseConfigured },
@@ -245,7 +258,7 @@ export function atelierConfig(source: AtelierEnvSource = process.env): AtelierCo
       resendApiKey: read(source, 'ATELIER_RESEND_API_KEY'),
       from: read(source, 'ATELIER_EMAIL_FROM'),
       replyTo: read(source, 'ATELIER_EMAIL_REPLY_TO'),
-      notify: read(source, 'ATELIER_NOTIFY_EMAIL'),
+      notify,
       simulatorUrl: emailSimulatorUrl,
       allowedRecipients,
     },
