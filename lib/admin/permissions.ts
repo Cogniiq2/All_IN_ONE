@@ -70,18 +70,28 @@ export type Capability =
   /** Request a refund through Stripe (also gated by ATELIER_REFUNDS_ENABLED). */
   | 'atelier.refund'
   /** Download guest lists and order CSVs. */
-  | 'atelier.export';
+  | 'atelier.export'
+  /* ── Enquiries (the enquiry ledger, docs/platform-audit/04 §4.6) ──────── */
+  /** Read the enquiry inbox and an enquiry's timeline (contact details included). */
+  | 'enquiries.view'
+  /** Set an enquiry's status, owner and follow-up date; add a note. Audited. */
+  | 'enquiries.edit'
+  /* ── Operations (incidents, 04 §4.3.3) ────────────────────────────────── */
+  /** Acknowledge and resolve incidents (a note always; a verification reference for money). */
+  | 'ops.resolve';
 
 const GRANTS: Readonly<Record<OperatorRole, readonly Capability[]>> = {
-  viewer: ['view', 'finance.view', 'commercial.view', 'atelier.view'],
+  viewer: ['view', 'finance.view', 'commercial.view', 'atelier.view', 'enquiries.view'],
   operator: ['view', 'reconcile_booking', 'run_reconciliation_pass', 'cancel_unpaid_booking', 'manage_cleaning', 'requeue_automation',
     'finance.view', 'finance.edit', 'finance.review', 'finance.export',
     'commercial.view', 'commercial.edit', 'commercial.suspend',
-    'atelier.view', 'atelier.edit', 'atelier.checkin', 'atelier.export'],
+    'atelier.view', 'atelier.edit', 'atelier.checkin', 'atelier.export',
+    'enquiries.view', 'enquiries.edit', 'ops.resolve'],
   admin: ['view', 'reconcile_booking', 'run_reconciliation_pass', 'cancel_unpaid_booking', 'cancel_paid_booking', 'manage_cleaning', 'requeue_automation', 'manage_operators',
     'finance.view', 'finance.edit', 'finance.review', 'finance.tax_review', 'finance.export', 'finance.configure',
     'commercial.view', 'commercial.edit', 'commercial.suspend', 'commercial.approve',
-    'atelier.view', 'atelier.edit', 'atelier.publish', 'atelier.checkin', 'atelier.refund', 'atelier.export'],
+    'atelier.view', 'atelier.edit', 'atelier.publish', 'atelier.checkin', 'atelier.refund', 'atelier.export',
+    'enquiries.view', 'enquiries.edit', 'ops.resolve'],
 };
 
 export function isOperatorRole(value: unknown): value is OperatorRole {

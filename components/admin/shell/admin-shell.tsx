@@ -23,7 +23,8 @@ export function AdminShell({
 }: {
   operator: Operator;
   posture: AdminPosture;
-  attentionCount: number;
+  /** Critical + high items; null when the attention inbox could not be read completely. */
+  attentionCount: number | null;
   properties: { slug: string; name: string }[];
   children: ReactNode;
 }) {

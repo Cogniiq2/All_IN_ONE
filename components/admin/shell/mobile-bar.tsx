@@ -15,7 +15,7 @@ import { brandArt } from '@/lib/content/media';
  * outside tap close it, and the page behind is inert. The drawer contains the
  * same `SidebarNav` the desktop rail uses, so there is one navigation.
  */
-export function MobileBar({ attentionCount, footer, preview }: { attentionCount: number; footer: ReactNode; preview?: boolean }) {
+export function MobileBar({ attentionCount, footer, preview }: { attentionCount: number | null; footer: ReactNode; preview?: boolean }) {
   const [open, setOpen] = useState(false);
 
   return (

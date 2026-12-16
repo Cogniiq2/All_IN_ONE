@@ -7,6 +7,9 @@ import { PageHeader, Section, ErrorNotice, Metric, Notice, JobBadge, When } from
 import { RefreshControl } from '@/components/admin/shell/refresh-control';
 import { DeliveryGroup } from '@/components/admin/automations/delivery-list';
 import { RequeueOutboxButton } from '@/components/admin/automations/requeue-buttons';
+import { coreSource, loadAutomationCenter } from '@/lib/admin/ops-data';
+import { SystemTabs } from '@/components/admin/ops/ops';
+import { AutomationCenterSections } from '@/components/admin/ops/automation-center';
 
 export const metadata: Metadata = { title: 'Automations' };
 
@@ -20,12 +23,17 @@ export const metadata: Metadata = { title: 'Automations' };
 export default async function AutomationsPage() {
   // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
   await requireOperator('view', '/admin/automations');
-  const [board, outbox, signals, operator] = await Promise.all([loadAutomationsBoard(), loadRecentOutbox(40), loadIntegrationSignals(), currentOperator()]);
+  const [board, outbox, signals, operator, center] = await Promise.all([loadAutomationsBoard(), loadRecentOutbox(40), loadIntegrationSignals(), currentOperator(), loadAutomationCenter()]);
   const mayRequeue = can(operator?.role, 'requeue_automation') && !operator?.preview;
 
   return (
     <>
-      <PageHeader eyebrow="Behind the scenes" title="Automations" description="Guest messages, automation events and what the platform last said. Delivered means a provider confirmed it; nothing else counts." actions={<RefreshControl loadedAt={board.loadedAt} every={60} />} />
+      <SystemTabs />
+      <PageHeader eyebrow="Behind the scenes" title="Automations" description="Scheduled jobs, n8n workflows, the outbox, guest messages and what the platform last said. Delivered means a provider confirmed it; nothing else counts." actions={<RefreshControl loadedAt={board.loadedAt} every={60} />} />
+
+      <AutomationCenterSections center={center} demo={coreSource() === 'demo'} />
+
+      <h2 className="bc-h2 mt-10 mb-2">Guest messages</h2>
 
       {!board.ok ? (
         <ErrorNotice title="The delivery ledger could not be loaded.">{board.error}</ErrorNotice>

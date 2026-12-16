@@ -9,6 +9,8 @@ import { formatBpAsPercent, formatCentsAsInput, isoToBerlinLocal } from '@/lib/a
 import { formatEuro } from '@/lib/atelier/money';
 import { BackLink, EmptyState, KeyValue, Metric, Notice, PageHeader, Section } from '@/components/admin/primitives';
 import { EditionForm, EditionLifecycle, HeroButton, MediaForm, NotifyWaitlistButton, PersonForm, PersonRowActions, RefundControls } from '@/components/admin/atelier/controls';
+import { loadEditionProfitability } from '@/lib/admin/ops-data';
+import { EditionProfitability } from '@/components/admin/atelier/profitability';
 
 export const metadata: Metadata = { title: 'Atelier evening' };
 export const dynamic = 'force-dynamic';
@@ -25,6 +27,7 @@ export default async function EditionPage({ params }: { params: { id: string } }
   const [data, formats] = await Promise.all([getAdminEdition(params.id), listFormatsAdmin()]);
   if (!data) notFound();
   const { edition: e, figures: f } = data;
+  const profitability = await loadEditionProfitability(e.id, data.orders);
   const live = !operator.preview;
   const mayEdit = can(operator.role, 'atelier.edit') && live;
   const mayPublish = can(operator.role, 'atelier.publish') && live;
@@ -64,6 +67,10 @@ export default async function EditionPage({ params }: { params: { id: string } }
         <Metric label="Kept after refunds" value={formatEuro(f.netCents, 'de')} note={`of which VAT ${formatEuro(f.vatContainedCents, 'de')} (at each order’s rate)`} />
       </div>
 
+      <Section title="Profitability" meta={<span>{profitability.state === 'ok' && profitability.demo ? 'Preview · demo figures' : 'integer cents · verified figures only'}</span>} id="profitability">
+        <EditionProfitability view={profitability} />
+      </Section>
+
       <Section title="Status" id="status">
         <EditionLifecycle id={e.id} slug={e.slug} status={e.status} mayPublish={mayPublish} mayEdit={mayEdit} />
         {mayExport && (
@@ -83,7 +90,7 @@ export default async function EditionPage({ params }: { params: { id: string } }
               <tbody>
                 {visibleOrders.map((o) => (
                   <tr key={o.id}>
-                    <td>{o.orderNumber}<div className="bc-meta">{when(o.paidAt ?? o.createdAt)}{o.livemode ? '' : ' · test'}</div></td>
+                    <td><Link href={`/admin/atelier/orders/${o.orderNumber}`} className="bc-ref">{o.orderNumber}</Link><div className="bc-meta">{when(o.paidAt ?? o.createdAt)}{o.livemode ? '' : ' · test'}</div></td>
                     <td>{o.firstName} {o.lastName}<div className="bc-meta">{o.email}{o.marketingConsent ? ' · newsletter yes' : ''}</div></td>
                     <td>{o.quantity}</td>
                     <td>{formatEuro(o.amountReceivedCents ?? o.totalCents, 'de')}{o.refundedCents ? <div className="bc-meta">−{formatEuro(o.refundedCents, 'de')} refunded</div> : null}</td>

@@ -33,6 +33,8 @@ function sectionCapability(file: string): string {
   if (rel.startsWith('finance/')) return 'finance.view';
   if (rel.startsWith('commercial/')) return 'commercial.view';
   if (rel.startsWith('atelier/')) return 'atelier.';
+  // The enquiry inbox holds names and contact details: its own read capability.
+  if (rel.startsWith('enquiries/')) return 'enquiries.view';
   return 'view';
 }
 

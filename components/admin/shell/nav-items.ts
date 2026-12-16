@@ -1,7 +1,7 @@
 /**
- * The navigation, as data. Six destinations in the order a day is run —
- * today, the calendar, the bookings, the cleaning, the money, the
- * apartments — each a place nothing else duplicates. What needs a person is
+ * The navigation, as data. Seven destinations in the order a day is run —
+ * today, the calendar, the bookings, the enquiries, the cleaning, the money,
+ * the apartments — each a place nothing else duplicates. What needs a person is
  * not a destination but a signal: the "Needs you" row above the list.
  * Everything a day does not need sits behind a collapsed group.
  */
@@ -35,6 +35,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/admin', label: 'Today', icon: 'overview', match: (p) => p === '/admin' },
       { href: '/admin/calendar', label: 'Calendar', icon: 'calendar', match: startsWith('/admin/calendar') },
       { href: '/admin/reservations', label: 'Reservations', icon: 'reservations', match: startsWith('/admin/reservations') },
+      // Website enquiries (Residences, Galerie 26) — the inbox with references and follow-up dates.
+      { href: '/admin/enquiries', label: 'Enquiries', icon: 'inbox', match: startsWith('/admin/enquiries') },
       { href: '/admin/cleaning', label: 'Cleaning', icon: 'cleaning', match: startsWith('/admin/cleaning') },
       // Finance is a separate domain (docs/finance/architecture.md); its own
       // layout carries the grouped section list.

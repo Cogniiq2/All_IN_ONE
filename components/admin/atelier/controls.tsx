@@ -117,7 +117,7 @@ export function EditionLifecycle({ id, slug, status, mayPublish, mayEdit }: { id
           }}>Cancel evening…</button>
         )}
       </div>
-      <ResultNotice result={result} success={(r) => ('guestsNotified' in r ? `Cancelled. ${r.releasedHolds} hold(s) released, ${r.guestsNotified} guest(s) will be emailed. Request refunds per order below.` : 'Done.')} />
+      <ResultNotice result={result} success={(r) => ('guestsNotified' in r ? <CancelSummary r={r} /> : 'Done.')} />
       {mayEdit && (
         <details className="bc-details">
           <summary>Duplicate as a new draft</summary>
@@ -131,6 +131,18 @@ export function EditionLifecycle({ id, slug, status, mayPublish, mayEdit }: { id
         </details>
       )}
     </div>
+  );
+}
+
+/** The cancel result, including the open Stripe Checkout sessions it could and could not expire. */
+function CancelSummary({ r }: { r: Record<string, unknown> }) {
+  const n = (k: string) => (typeof r[k] === 'number' ? (r[k] as number) : 0);
+  const failed = n('sessionsFailed');
+  return (
+    <>
+      Cancelled. {n('releasedHolds')} hold(s) released, {n('guestsNotified')} guest(s) will be emailed, {n('sessionsExpired')} open checkout session(s) expired at Stripe.
+      {failed > 0 ? <strong> {failed} checkout session(s) could not be expired — a guest could still pay; watch for orders in review.</strong> : null} Request refunds per order below.
+    </>
   );
 }
 
@@ -383,6 +395,7 @@ export function DrainOutboxButton() {
 
 const TABS = [
   { href: '/admin/atelier', label: 'Evenings', match: (p: string) => p === '/admin/atelier' || p.startsWith('/admin/atelier/editions') },
+  { href: '/admin/atelier/orders', label: 'Orders', match: (p: string) => p.startsWith('/admin/atelier/orders') },
   { href: '/admin/atelier/check-in', label: 'Door', match: (p: string) => p.startsWith('/admin/atelier/check-in') },
   { href: '/admin/atelier/enquiries', label: 'Enquiries & waitlist', match: (p: string) => p.startsWith('/admin/atelier/enquiries') },
 ];

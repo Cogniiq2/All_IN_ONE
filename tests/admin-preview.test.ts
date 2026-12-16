@@ -273,6 +273,10 @@ describe('5 — every write is refused in the demo', () => {
     expect(previewAllows('reconcile_booking')).toBe(false);
     expect(previewAllows('run_reconciliation_pass')).toBe(false);
     expect(previewAllows('manage_operators')).toBe(false);
+    // The enquiry inbox is readable on the demo; changing an enquiry or an incident is not.
+    expect(previewAllows('enquiries.view')).toBe(true);
+    expect(previewAllows('enquiries.edit')).toBe(false);
+    expect(previewAllows('ops.resolve')).toBe(false);
   });
 
   it('gives the demo viewer a role that grants no write either', () => {
