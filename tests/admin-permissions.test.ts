@@ -25,6 +25,15 @@ describe('operator permissions', () => {
     expect(can('admin', 'cancel_paid_booking')).toBe(true);
   });
 
+  it('lets every role read enquiries and keeps enquiry and incident writes from viewers', () => {
+    for (const role of OPERATOR_ROLES) expect(can(role, 'enquiries.view')).toBe(true);
+    for (const cap of ['enquiries.edit', 'ops.resolve'] as const) {
+      expect(can('viewer', cap)).toBe(false);
+      expect(can('operator', cap)).toBe(true);
+      expect(can('admin', cap)).toBe(true);
+    }
+  });
+
   it('gives an unknown or missing role nothing at all', () => {
     expect(can('superuser', 'view')).toBe(false);
     expect(can(undefined, 'view')).toBe(false);

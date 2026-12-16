@@ -171,5 +171,8 @@ export function previewAllows(capability: Capability): boolean {
   // The READ capabilities, and nothing that writes. `finance.view` is a
   // read like `view`; every finance write (`finance.edit`, `.review`,
   // `.tax_review`, `.export`, `.configure`) is refused here regardless of role.
-  return capability === 'view' || capability === 'finance.view' || capability === 'commercial.view';
+  // `enquiries.view` is a read too, and in the demo it reads only synthetic
+  // enquiries (lib/admin/ops-data.ts never constructs a client in preview).
+  // `enquiries.edit` and `ops.resolve` are writes and stay refused.
+  return capability === 'view' || capability === 'finance.view' || capability === 'commercial.view' || capability === 'enquiries.view';
 }
