@@ -90,7 +90,11 @@ export async function GET(request: NextRequest) {
 
     // The watchdog was heard from. Never blocks or fails the answer.
     if (posture.mode === 'supabase') {
-      await touchHeartbeat(coreTarget(supabaseAdmin() as unknown as OpsDb), 'n8n.watchdog', 300, now).catch(() => false);
+      try {
+        await touchHeartbeat(coreTarget(supabaseAdmin() as unknown as OpsDb), 'n8n.watchdog', 300, now);
+      } catch {
+        // The client could not even be built; the cards already say so.
+      }
     }
 
     const status = !alerts.ok || !healthCards ? 503 : healthHttpStatus(healthCards);

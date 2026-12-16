@@ -81,12 +81,12 @@ describe('the automations board', () => {
     const reference = await confirmed();
     const prepare = async () => {
       const raw = JSON.stringify({ action: 'prepare', kind: 'booking_confirmation', reference });
-      return h.call('POST', '/api/internal/messages', raw, await signedHeaders(raw));
+      return h.call('POST', '/api/internal/messages', raw, await signedHeaders(raw, '/api/internal/messages'));
     };
     const first = await prepare();
     expect(first.body.outcome).toBe('claimed');
     const rawFail = JSON.stringify({ action: 'complete', deliveryId: first.body.deliveryId, outcome: 'failed', provider: 'smtp', error: 'bounce', retryable: false });
-    await h.call('POST', '/api/internal/messages', rawFail, await signedHeaders(rawFail));
+    await h.call('POST', '/api/internal/messages', rawFail, await signedHeaders(rawFail, '/api/internal/messages'));
 
     const { loadAutomationsBoard, loadDeliveriesForBooking } = await import('@/lib/admin/queries');
     const board = await loadAutomationsBoard();
@@ -102,7 +102,7 @@ describe('the automations board', () => {
     expect(second.body.outcome).toBe('claimed');
     expect(second.body.deliveryId).toBe(first.body.deliveryId);
     const rawSent = JSON.stringify({ action: 'complete', deliveryId: second.body.deliveryId, outcome: 'sent', provider: 'smtp', providerMessageId: 'm-1' });
-    await h.call('POST', '/api/internal/messages', rawSent, await signedHeaders(rawSent));
+    await h.call('POST', '/api/internal/messages', rawSent, await signedHeaders(rawSent, '/api/internal/messages'));
     expect(await requeueMessageDelivery(first.body.deliveryId, 'ops@example.com')).toBe(false);
 
     const forBooking = await loadDeliveriesForBooking(reference);
