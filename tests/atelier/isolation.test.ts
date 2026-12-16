@@ -43,7 +43,7 @@ function imports(file: string, source?: string): string[] {
   const src = source ?? readFileSync(path.join(root, file), 'utf8');
   const out = new Set<string>();
   for (const form of IMPORT_FORMS) {
-    for (const m of src.matchAll(form)) {
+    for (const m of Array.from(src.matchAll(form))) {
       const spec = m[1];
       if (spec.startsWith('.')) {
         const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file.split(path.sep).join('/')), spec));
@@ -53,7 +53,7 @@ function imports(file: string, source?: string): string[] {
       }
     }
   }
-  return [...out];
+  return Array.from(out);
 }
 
 const ATELIER_CONTROL = 'app/(admin)/admin/(control)/atelier';

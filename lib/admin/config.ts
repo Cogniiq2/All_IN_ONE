@@ -86,6 +86,20 @@ export function isFixtureData(mode: AdminMode = adminMode()): boolean {
   return mode === 'fixture' || mode === 'preview';
 }
 
+/**
+ * C-01: whether an operator must complete a second factor (TOTP) to sign in.
+ *
+ * Required everywhere — staging and production included — with one escape
+ * hatch: `ADMIN_MFA_REQUIRED=false` on `APP_ENV=local`, for a developer's own
+ * machine and the local test stack. The variable is ignored anywhere else.
+ * Fixture and preview-demo sessions are not operator sessions and are
+ * unaffected (they never reach Supabase Auth).
+ */
+export function adminMfaRequired(): boolean {
+  if (appEnvironment() === 'local' && env('ADMIN_MFA_REQUIRED') === 'false') return false;
+  return true;
+}
+
 export function isSecureCookieContext(): boolean {
   // Plain HTTP only ever happens in local development.
   return process.env.NODE_ENV === 'production';
