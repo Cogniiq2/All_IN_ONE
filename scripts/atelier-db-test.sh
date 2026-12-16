@@ -20,6 +20,7 @@ cd "$(dirname "$0")/.."
 
 ATELIER_MIGRATIONS=(
   supabase/atelier/migrations/20261216120000_atelier_core.sql
+  supabase/atelier/migrations/20261216130000_atelier_admin.sql
 )
 
 if [ -z "${DATABASE_URL:-}" ]; then
@@ -57,6 +58,15 @@ echo "── apply"; apply
 echo "── verify"; psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/atelier/ops/verify.sql 2>&1 | grep -E "atelier verify|ERROR" 
 echo "── core"; psql "$DB" -q -v ON_ERROR_STOP=1 -f tests/sql/atelier/core.sql 2>&1 | grep -vE "^$"
 echo "── race"; tests/sql/atelier/race.sh "$DB"
+echo "── admin"; psql "$DB" -q -v ON_ERROR_STOP=1 -f tests/sql/atelier/admin.sql 2>&1 | grep -vE "^$"
+
+echo "── admin rollback (keeps every row), then re-apply"
+before="$(psql "$DB" -qtA -c "select count(*) from atelier.orders")"
+psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/atelier/ops/rollback_20261216130000.sql
+[ "$(psql "$DB" -qtA -c "select count(*) from atelier.orders")" = "$before" ] || { echo "ADMIN ROLLBACK LOST ROWS" >&2; exit 1; }
+[ "$(psql "$DB" -qtA -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'atelier' and p.proname in ('cancel_edition','duplicate_edition','edition_figures','guard_edition','withdraw_refund_request')")" = "0" ] || { echo "ADMIN ROLLBACK INCOMPLETE" >&2; exit 1; }
+psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/atelier/migrations/20261216130000_atelier_admin.sql
+psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/atelier/ops/verify.sql 2>&1 | grep -E "atelier verify|ERROR"
 
 echo "── rollback with orders present (must refuse)"
 if psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/atelier/ops/rollback_20261216120000.sql 2>/dev/null; then
@@ -66,6 +76,7 @@ psql "$DB" -qtA -c "select 'orders kept: ' || count(*) from atelier.orders"
 
 echo "── rollback on an empty schema, re-apply, verify"
 psql "$DB" -q -v ON_ERROR_STOP=1 -c "truncate atelier.tickets, atelier.refunds, atelier.email_outbox, atelier.checkins, atelier.orders cascade;"
+psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/atelier/ops/rollback_20261216130000.sql
 psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/atelier/ops/rollback_20261216120000.sql
 apply
 psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/atelier/ops/verify.sql 2>&1 | grep -E "atelier verify|ERROR"

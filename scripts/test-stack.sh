@@ -60,6 +60,7 @@ ATELIER_REST_PORT="${BOLAGIO_STACK_ATELIER_REST_PORT:-56437}"
 ATELIER_PGRST_PORT="${BOLAGIO_STACK_ATELIER_PGRST_PORT:-56438}"
 ATELIER_MIGRATIONS=(
   supabase/atelier/migrations/20261216120000_atelier_core.sql
+  supabase/atelier/migrations/20261216130000_atelier_admin.sql
 )
 
 PGBIN="${PGBIN:-$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)}"

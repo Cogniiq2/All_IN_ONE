@@ -9,6 +9,10 @@
 set client_min_messages = warning;
 
 -- Fixtures (as the migration owner).
+-- The 'test-no-vat' row is one the admin guard (20261216130000) would refuse
+-- to publish. It is inserted with triggers off ON PURPOSE: it proves that
+-- create_order_with_hold refuses on its own, should such a row ever exist.
+set session_replication_role = replica;
 insert into atelier.editions (id, slug, format_code, title_de, title_en, doors_at, starts_at, ends_at,
                               capacity, price_cents, vat_rate_bp, max_per_order, status, published_at)
 values
@@ -24,6 +28,7 @@ values
   ('44444444-4444-4444-8444-444444444444', 'test-other', 'after_dark', 'Other', 'Other',
    now() + interval '13 days', now() + interval '13 days 30 minutes', now() + interval '13 days 4 hours',
    2, 6900, 1900, 6, 'published', now());
+set session_replication_role = origin;
 
 -- ── A1. anon and authenticated: no table, no sequence, no function ─────────
 do $$
