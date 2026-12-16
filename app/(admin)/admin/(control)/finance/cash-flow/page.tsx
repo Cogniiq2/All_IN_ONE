@@ -6,10 +6,13 @@ import { periodLabel } from '@/lib/finance/periods';
 import { PageHeader, Section, ErrorNotice, Notice, When } from '@/components/admin/primitives';
 import { Money, Provenance, LedgerRow, PlainFigure, DateCell } from '@/components/admin/finance/primitives';
 import { ExportButton } from '@/components/admin/finance/controls';
+import { requireOperator } from '@/lib/admin/auth';
 
 export const metadata: Metadata = { title: 'Cash flow' };
 
 export default async function CashFlowPage({ searchParams }: { searchParams: Params }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance/cash-flow');
   const months = Math.min(24, Math.max(3, Number.parseInt(one(searchParams, 'months', 3) ?? '6', 10) || 6));
   const result = await loadCashFlow(months);
   if (!result.ok) return <><PageHeader eyebrow="Money · Reports" title="Cash flow" /><ErrorNotice title="Cash flow could not be built.">{result.error}</ErrorNotice></>;

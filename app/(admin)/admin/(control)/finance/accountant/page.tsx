@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { loadAccountant } from '@/lib/finance/queries';
 import { periodLabel } from '@/lib/finance/periods';
@@ -20,6 +20,8 @@ const READINESS: Record<string, { label: string; tone: string }> = {
 const EXPORT_KINDS: ExportKind[] = ['transaction_ledger', 'revenue_ledger', 'expense_ledger', 'payments_ledger', 'vat_report', 'reverse_charge_report', 'booking_com_commission', 'profit_loss', 'cash_flow', 'property_profitability', 'tax_estimate', 'tax_adjustments', 'missing_documents', 'asset_candidates', 'accountant_review'];
 
 export default async function AccountantPage() {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance/accountant');
   const [result, operator] = await Promise.all([loadAccountant(), currentOperator()]);
   if (!result.ok) return <><PageHeader eyebrow="Money · Tax" title="For the accountant" /><ErrorNotice title="The accountant view could not be loaded.">{result.error}</ErrorNotice></>;
   const a = result.data;

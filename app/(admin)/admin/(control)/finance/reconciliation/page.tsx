@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { loadReconciliation, unitNamer } from '@/lib/finance/queries';
 import { one, type Params } from '@/lib/finance/params';
@@ -18,6 +18,8 @@ export const metadata: Metadata = { title: 'Reconciliation' };
  * rules propose, each with its rule, confidence and reason.
  */
 export default async function ReconciliationPage({ searchParams }: { searchParams: Params }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance/reconciliation');
   const focusPayment = one(searchParams, 'payment', 60);
   const [result, operator] = await Promise.all([loadReconciliation(), currentOperator()]);
   if (!result.ok) return <><PageHeader eyebrow="Money · Setup" title="Bank matching" /><ErrorNotice title="Reconciliation could not be loaded.">{result.error}</ErrorNotice></>;

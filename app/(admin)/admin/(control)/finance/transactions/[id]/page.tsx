@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { formatInvoiceNumber } from '@/lib/invoicing/contract';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { loadTransaction, unitNamer } from '@/lib/finance/queries';
 import { isUuid } from '@/lib/finance/params';
@@ -23,6 +23,8 @@ export const metadata: Metadata = { title: 'Transaction' };
  * aggregate screen drills down to a list of these.
  */
 export default async function TransactionPage({ params }: { params: { id: string } }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', `/admin/finance/transactions/${encodeURIComponent(params.id)}`);
   if (!isUuid(params.id) && !/^tx-\d{3}$/.test(params.id)) notFound();
   const [result, operator] = await Promise.all([loadTransaction(params.id), currentOperator()]);
   if (!result.ok) return <><PageHeader eyebrow="Money · Reports" title="Transaction" /><ErrorNotice title="The transaction could not be loaded.">{result.error}</ErrorNotice></>;

@@ -6,10 +6,13 @@ import { CHANNEL_LABEL } from '@/lib/finance/presentation';
 import { PageHeader, Section, ErrorNotice, Notice } from '@/components/admin/primitives';
 import { Money, RangeForm, LedgerRow, Bars, Provenance, Caveats } from '@/components/admin/finance/primitives';
 import { ExportButton, PrintButton } from '@/components/admin/finance/controls';
+import { requireOperator } from '@/lib/admin/auth';
 
 export const metadata: Metadata = { title: 'Profit & loss' };
 
 export default async function ProfitLossPage({ searchParams }: { searchParams: Params }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance/profit-loss');
   const range = rangeOf(searchParams, 'ytd');
   const unitId = one(searchParams, 'unit', 60);
   const channel = one(searchParams, 'channel', 20);

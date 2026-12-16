@@ -8,6 +8,7 @@ import { CHANNEL_LABEL, KIND_LABEL } from '@/lib/finance/presentation';
 import { PageHeader, Section, ErrorNotice, EmptyState } from '@/components/admin/primitives';
 import { Money, Pct, RangeForm, PlainFigure, StateBadge, DateCell } from '@/components/admin/finance/primitives';
 import { ExportButton } from '@/components/admin/finance/controls';
+import { requireOperator } from '@/lib/admin/auth';
 
 export const metadata: Metadata = { title: 'Income' };
 
@@ -17,6 +18,8 @@ export const metadata: Metadata = { title: 'Income' };
  * revenue lines by category, channel and unit, each linked to its entry.
  */
 export default async function RevenuePage({ searchParams }: { searchParams: Params }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance/revenue');
   const range = rangeOf(searchParams, 'mtd');
   const [result, income] = await Promise.all([loadRevenue(range), loadIncome(range)]);
   return (

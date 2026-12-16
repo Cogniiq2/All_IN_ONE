@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { loadExpenses, unitNamer } from '@/lib/finance/queries';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { presetsFor, rangeOf, type Params } from '@/lib/finance/params';
 import { categoryLabel } from '@/lib/finance/categories';
@@ -13,6 +13,8 @@ import { ExportButton } from '@/components/admin/finance/controls';
 export const metadata: Metadata = { title: 'Expenses' };
 
 export default async function ExpensesPage({ searchParams }: { searchParams: Params }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance/expenses');
   const range = rangeOf(searchParams, 'mtd');
   const [result, operator] = await Promise.all([loadExpenses(range), currentOperator()]);
   const mayEdit = can(operator?.role, 'finance.edit') && !operator?.preview;

@@ -8,7 +8,7 @@ import { relationOn } from '@/lib/admin/calendar';
 import { BackLink, Badge, Dash, ErrorNotice, KeyValue, Notice, Section, When } from '@/components/admin/primitives';
 import { RefreshControl } from '@/components/admin/shell/refresh-control';
 import { CopyButton } from '@/components/admin/copy-button';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { loadStayTax } from '@/lib/finance/queries';
 import { KIND_LABEL, monthName, type StayTax } from '@/lib/finance/tax/stay-tax';
@@ -23,6 +23,8 @@ const STALE_MS = 24 * 60 * 60_000;
  * truth, and a change is made there — this page shows it within seconds.
  */
 export default async function ReservationDetailPage({ params }: { params: { id: string } }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('view', `/admin/reservations/${encodeURIComponent(params.id)}`);
   const id = decodeURIComponent(params.id);
   const [result, operator] = await Promise.all([loadReservation(id), currentOperator()]);
   // The money view is finance data: shown only to roles that may read Finance.

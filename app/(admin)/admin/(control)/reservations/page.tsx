@@ -8,6 +8,7 @@ import { RefreshControl } from '@/components/admin/shell/refresh-control';
 import { ReservationExplorer } from '@/components/admin/reservations/reservation-explorer';
 import { ReservationOverview } from '@/components/admin/reservations/reservation-overview';
 import { ReservationTimeline } from '@/components/admin/reservations/reservation-timeline';
+import { requireOperator } from '@/lib/admin/auth';
 
 export const metadata: Metadata = { title: 'Reservations' };
 
@@ -18,6 +19,8 @@ export const metadata: Metadata = { title: 'Reservations' };
  * five figures, and saves exactly that view as a PDF.
  */
 export default async function ReservationsPage({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('view', '/admin/reservations');
   const filter = parseReservationFilter(searchParams);
   const [view, freshness] = await Promise.all([loadReservationExplorer(filter), loadBookingFreshness()]);
   const { result } = view;

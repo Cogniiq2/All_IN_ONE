@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { loadFinanceSettings } from '@/lib/finance/queries';
 import { formatRate } from '@/lib/finance/money';
@@ -10,6 +10,8 @@ import { SettingsForms } from '@/components/admin/finance/settings-forms';
 export const metadata: Metadata = { title: 'Finance settings' };
 
 export default async function FinanceSettingsPage() {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance/settings');
   const [result, operator] = await Promise.all([loadFinanceSettings(), currentOperator()]);
   if (!result.ok) return <><PageHeader eyebrow="Money · Setup" title="Settings" /><ErrorNotice title="Settings could not be loaded.">{result.error}</ErrorNotice></>;
   const s = result.data;

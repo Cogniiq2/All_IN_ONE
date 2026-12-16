@@ -12,6 +12,7 @@ import { Agenda } from '@/components/admin/calendar/agenda';
 import { CalendarBoard, type StayRef } from '@/components/admin/calendar/stay-sheet';
 import { Segmented } from '@/components/admin/bookings/filter-bar';
 import type { CalendarDto } from '@/lib/admin/dto';
+import { requireOperator } from '@/lib/admin/auth';
 
 export const metadata: Metadata = { title: 'Calendar' };
 
@@ -58,6 +59,8 @@ function windowStats(data: CalendarDto, start: string, end: string, unitFilter: 
  * design: dates and prices change in Beds24, and arrive here in seconds.
  */
 export default async function CalendarPage({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('view', '/admin/calendar');
   const today = propertyTodayIso();
   const first = (k: string) => (Array.isArray(searchParams[k]) ? searchParams[k]?.[0] : (searchParams[k] as string | undefined));
   const densityRaw = Number.parseInt(first('days') ?? '31', 10);

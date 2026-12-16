@@ -8,10 +8,13 @@ import { RefreshControl } from '@/components/admin/shell/refresh-control';
 import { FilterBar } from '@/components/admin/bookings/filter-bar';
 import { BookingCards, BookingTable } from '@/components/admin/bookings/booking-rows';
 import { Pagination } from '@/components/admin/bookings/pagination';
+import { requireOperator } from '@/lib/admin/auth';
 
 export const metadata: Metadata = { title: 'Bookings' };
 
 export default async function BookingsPage({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('view', '/admin/bookings');
   const filter = parseBookingFilter(searchParams);
   // Direct bookings only. Channel reservations have one home: /admin/reservations.
   const [result, units] = await Promise.all([listBookings(filter), cachedUnits()]);

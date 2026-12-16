@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { loadFinanceSettings } from '@/lib/finance/queries';
 import { PageHeader, ErrorNotice, Notice, BackLink } from '@/components/admin/primitives';
@@ -8,6 +8,8 @@ import { ExpenseForm } from '@/components/admin/finance/expense-form';
 export const metadata: Metadata = { title: 'Post an expense' };
 
 export default async function NewExpensePage() {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance/expenses/new');
   const [settings, operator] = await Promise.all([loadFinanceSettings(), currentOperator()]);
   const may = can(operator?.role, 'finance.edit') && !operator?.preview;
   return (

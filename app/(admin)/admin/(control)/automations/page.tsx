@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { loadAutomationsBoard, loadIntegrationSignals, loadRecentOutbox } from '@/lib/admin/queries';
 import { PageHeader, Section, ErrorNotice, Metric, Notice, JobBadge, When } from '@/components/admin/primitives';
@@ -18,6 +18,8 @@ export const metadata: Metadata = { title: 'Automations' };
  * sends; the two operator controls put a failed row back in the pump's path.
  */
 export default async function AutomationsPage() {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('view', '/admin/automations');
   const [board, outbox, signals, operator] = await Promise.all([loadAutomationsBoard(), loadRecentOutbox(40), loadIntegrationSignals(), currentOperator()]);
   const mayRequeue = can(operator?.role, 'requeue_automation') && !operator?.preview;
 

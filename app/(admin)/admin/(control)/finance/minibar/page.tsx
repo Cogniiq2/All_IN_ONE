@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { currentOperator } from '@/lib/admin/auth';
+import { currentOperator, requireOperator } from '@/lib/admin/auth';
 import { can } from '@/lib/admin/permissions';
 import { loadMinibar, unitNamer } from '@/lib/finance/queries';
 import { presetsFor, rangeOf, type Params } from '@/lib/finance/params';
@@ -12,6 +12,8 @@ import { MinibarForms } from '@/components/admin/finance/minibar-forms';
 export const metadata: Metadata = { title: 'Minibar' };
 
 export default async function MinibarPage({ searchParams }: { searchParams: Params }) {
+  // C-02: every page authorises itself; the layout is not a guarantee (it renders in parallel).
+  await requireOperator('finance.view', '/admin/finance/minibar');
   const range = rangeOf(searchParams, 'mtd');
   const [result, operator] = await Promise.all([loadMinibar(range), currentOperator()]);
   if (!result.ok) return <><PageHeader eyebrow="Money · Income" title="Minibar" /><ErrorNotice title="Minibar could not be loaded.">{result.error}</ErrorNotice></>;
