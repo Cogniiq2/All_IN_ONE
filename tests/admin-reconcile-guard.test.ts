@@ -33,6 +33,12 @@ describe('reconciliationReasonFor', () => {
     }
   });
 
+  it('re-finalises a finalizer that died mid-way instead of treating it as a stale hold (R-07)', () => {
+    // Previously `finalizing` fell through to BOOKING_HOLD_STALE (severity 3),
+    // whose handler escalates: paid money sat unconfirmed at Beds24.
+    expect(reconciliationReasonFor('finalizing', 'paid')).toEqual({ code: 'PAID_BOOKING_UNFINALIZED', severity: 1 });
+  });
+
   it('maps release and lock problems to their own handlers', () => {
     expect(reconciliationReasonFor('release_failed', 'cancelled')).toEqual({ code: 'BEDS24_RELEASE_FAILED', severity: 2 });
     expect(reconciliationReasonFor('releasing', 'cancelled')).toEqual({ code: 'BEDS24_RELEASE_FAILED', severity: 2 });

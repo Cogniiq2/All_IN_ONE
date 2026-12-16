@@ -39,14 +39,17 @@
  * until the resync corrects them — the safe direction.
  *
  * ── What it never does ───────────────────────────────────────────────────
- * Return an internal error to the caller. Beds24 sees 200 (accepted) or 401
- * (not you), and nothing else — a webhook endpoint that answers with a
- * database message is a free reconnaissance tool. Processing failures are
- * recorded against the stored event and are visible in the logs, not in the
- * response.
+ * Return an internal error to the caller. Beds24 sees 200 (accepted), 401
+ * (not you) or an empty 503 (not stored — send it again), and nothing else —
+ * a webhook endpoint that answers with a database message is a free
+ * reconnaissance tool. Processing failures are recorded against the stored
+ * event and are visible in the logs, not in the response.
  *
- * Errors after step 2 also still answer 200: the payload is safely persisted,
- * and a 500 would make Beds24 retry a delivery we have already accepted.
+ * Errors after step 2 still answer 200: the payload is safely persisted, and
+ * a 500 would make Beds24 retry a delivery we have already accepted. Errors
+ * BEFORE the delivery is stored answer 503 (R-15): a 200 there would tell
+ * Beds24 a delivery we never kept was delivered, and it would be lost until
+ * the hourly import.
  *
  * ── How the secret travels ───────────────────────────────────────────────
  * `x-bolagio-signature: <BEDS24_WEBHOOK_SECRET>` is the preferred transport
@@ -168,7 +171,13 @@ export async function POST(request: NextRequest) {
     logger.info('webhook.beds24', { eventType: action, externalId, outcome: refreshFailed ? 'refresh_failed' : 'processed' });
   } catch (cause) {
     logger.error('webhook.beds24', cause);
-    if (eventId) await markIntegrationEvent(eventId, 'failed', 'processing_error').catch(() => {});
+    if (!eventId) {
+      // Not stored (database or backend unavailable): ask Beds24 to redeliver.
+      // No body, no detail — the status is the whole answer.
+      logger.warn('webhook.beds24', { outcome: 'not_stored_retry_requested' });
+      return notStored();
+    }
+    await markIntegrationEvent(eventId, 'failed', 'processing_error').catch(() => {});
   }
 
   return accepted();
@@ -292,6 +301,10 @@ function providerBookingId(value: unknown): string | undefined {
 }
 
 /** The only success response. Carries nothing. */
+function notStored(): Response {
+  return new Response(null, { status: 503, headers: { 'cache-control': 'no-store', 'retry-after': '60' } });
+}
+
 function accepted(): Response {
   return new Response(JSON.stringify({ received: true }), {
     status: 200,

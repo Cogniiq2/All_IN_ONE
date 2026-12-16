@@ -22,7 +22,7 @@ export default async function AtelierEditionPage({ params }: { params: { slug: s
   if (!edition) notFound();
   return (
     <>
-      <JsonLd data={eventJsonLd(edition)} />
+      <JsonLd data={eventJsonLd(edition, { salesOpen: data.salesOpen })} />
       <JsonLd
         data={{
           '@context': 'https://schema.org',

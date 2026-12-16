@@ -273,9 +273,13 @@ function sweepReason(
 ): { code: Parameters<typeof queueReconciliation>[1]; severity: number } | null {
   switch (status) {
     case 'paid':
+    case 'finalizing':
     case 'paid_unfinalized':
     case 'finalization_failed':
       // Money taken, channel manager not updated. Nothing outranks this.
+      // `finalizing` left stale is a finalizer that died mid-way (R-07): the
+      // same handler re-finalises it — the Beds24 booking already exists, so
+      // finalizing is an update of it, never a second create.
       return { code: 'PAID_BOOKING_UNFINALIZED', severity: 1 };
     case 'releasing':
     case 'release_failed':
@@ -364,6 +368,9 @@ async function handle(job: ReconciliationJobRow, logger: BookingLogger): Promise
     case 'PAYMENT_REFUND_FAILED':
     case 'PAYMENT_REFUND_DUPLICATE':
     case 'BEDS24_HOLD_MISMATCH':
+    // Queued by the database itself (bolagio_record_refund_outcome, #17):
+    // refund evidence of an amount other than the decided refund.
+    case 'REFUND_AMOUNT_MISMATCH':
       return 'escalated';
 
     default:

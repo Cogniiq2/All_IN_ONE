@@ -103,12 +103,27 @@ describe('Stripe events → our vocabulary', () => {
     expect(failed!.state).toBe('unknown');
   });
 
-  it('disputes: created escalates, funds withdrawn is a reversal, the rest are informational', () => {
-    const d = { id: 'dp_1', amount: 42500, currency: 'eur', charge: 'ch_1', payment_intent: 'pi_1' };
-    expect(mapStripeEvent({ id: 'e1', type: 'charge.dispute.created', data: { object: d } })).toMatchObject({ state: 'disputed', captureId: 'ch_1', orderId: 'pi_1' });
-    expect(mapStripeEvent({ id: 'e2', type: 'charge.dispute.funds_withdrawn', data: { object: d } })).toMatchObject({ state: 'refunded', captureId: 'ch_1' });
-    expect(mapStripeEvent({ id: 'e3', type: 'charge.dispute.funds_reinstated', data: { object: d } })!.state).toBe('unknown');
-    expect(mapStripeEvent({ id: 'e4', type: 'charge.dispute.closed', data: { object: d } })!.state).toBe('unknown');
+  /*
+   * Updated for R-01/R-14 (docs/platform-audit/03-findings.md). This test used
+   * to pin funds_withdrawn → 'refunded' (with the CHARGE id as the "refund
+   * id") and funds_reinstated / closed → 'unknown'. The first let a dispute
+   * complete a refund an operator had decided; the second dropped the end of
+   * a dispute on the floor. Every dispute step is now `disputed`, never
+   * refund evidence, with the step named.
+   */
+  it('disputes: every step is a dispute with its phase, never a refund', () => {
+    const d = { id: 'dp_1', amount: 42500, currency: 'eur', charge: 'ch_1', payment_intent: 'pi_1', status: 'needs_response' };
+    expect(mapStripeEvent({ id: 'e1', type: 'charge.dispute.created', data: { object: d } }))
+      .toMatchObject({ state: 'disputed', captureId: 'ch_1', orderId: 'pi_1', amountCents: 42500, dispute: { phase: 'created', status: 'needs_response' } });
+    const withdrawn = mapStripeEvent({ id: 'e2', type: 'charge.dispute.funds_withdrawn', data: { object: d } })!;
+    expect(withdrawn).toMatchObject({ state: 'disputed', captureId: 'ch_1', dispute: { phase: 'funds_withdrawn' } });
+    expect(withdrawn.state).not.toBe('refunded');
+    expect(mapStripeEvent({ id: 'e3', type: 'charge.dispute.funds_reinstated', data: { object: d } }))
+      .toMatchObject({ state: 'disputed', dispute: { phase: 'funds_reinstated' } });
+    expect(mapStripeEvent({ id: 'e4', type: 'charge.dispute.closed', data: { object: { ...d, status: 'won' } } }))
+      .toMatchObject({ state: 'disputed', dispute: { phase: 'closed', status: 'won' } });
+    // A dispute event type Stripe adds later is stored and ignored, not guessed.
+    expect(mapStripeEvent({ id: 'e5', type: 'charge.dispute.updated', data: { object: d } })).toMatchObject({ state: 'unknown' });
   });
 
   it('no id or no type is not an event', () => {

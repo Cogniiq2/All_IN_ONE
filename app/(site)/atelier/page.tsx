@@ -13,7 +13,7 @@ export default async function AtelierPage() {
   const data = await loadAtelierPublic();
   return (
     <>
-      {data.editions.slice(0, 6).map((e) => <JsonLd key={e.id} data={eventJsonLd(e)} />)}
+      {data.editions.slice(0, 6).map((e) => <JsonLd key={e.id} data={eventJsonLd(e, { salesOpen: data.salesOpen })} />)}
       <AtelierLanding data={data} />
     </>
   );

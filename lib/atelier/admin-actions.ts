@@ -22,7 +22,8 @@ import { berlinLocalToIso, editionFromForm } from './admin-input';
 import { atelierConfig } from './config';
 import { atelierDb } from './db';
 import { deliverPendingEmails } from './email/outbox';
-import { createRefund } from './stripe';
+import { notifyWaitlistBatch, recordAtelierOpsEvent } from './repository';
+import { createRefund, expireCheckoutSession } from './stripe';
 
 /** Same shape as Control's other command results, declared here so the Atelier imports nothing from finance. */
 export type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; reason: 'unauthenticated' | 'forbidden' | 'preview' | 'fixture' | 'invalid' | 'failed' | 'refused'; detail?: string };
@@ -42,6 +43,8 @@ const DB_REFUSALS: Record<string, string> = {
   refund_bound: 'Stripe has accepted this refund; it can no longer be withdrawn',
   refund_not_found: 'Refund not found',
   operator_required: 'No operator identity',
+  not_on_sale: 'No seats are free on a published, upcoming evening — nobody to notify',
+  invalid_quantity: 'Invalid number of people per free seat',
 };
 
 async function gate(capability: Capability): Promise<{ ok: true; actor: string } | { ok: false; reason: 'unauthenticated' | 'forbidden' | 'preview' | 'fixture'; detail?: string }> {
@@ -154,7 +157,7 @@ export async function setEditionStatusAction(id: string, status: 'published' | '
   }
 }
 
-export async function cancelEditionAction(id: string, typedSlug: string, reason: string): Promise<ActionResult<{ releasedHolds: number; guestsNotified: number }>> {
+export async function cancelEditionAction(id: string, typedSlug: string, reason: string): Promise<ActionResult<{ releasedHolds: number; guestsNotified: number; sessionsExpired: number; sessionsFailed: number }>> {
   const g = await gate('atelier.publish');
   if (!g.ok) return g;
   if (!UUID.test(id)) return { ok: false, reason: 'invalid' };
@@ -171,11 +174,63 @@ export async function cancelEditionAction(id: string, typedSlug: string, reason:
     if (ids.length > 0) {
       await db.from('email_outbox').update({ note: reason.trim().slice(0, 600) }).eq('kind', 'event_cancelled').eq('status', 'pending').is('note', null).in('order_id', ids);
     }
+    const sessions = await expireOpenSessions(id, g.actor);
     refresh(id);
-    return { ok: true, releasedHolds: data?.released_holds ?? 0, guestsNotified: data?.guests_notified ?? 0 };
+    return { ok: true, releasedHolds: data?.released_holds ?? 0, guestsNotified: data?.guests_notified ?? 0, ...sessions };
   } catch (cause) {
     return fail(cause);
   }
+}
+
+/**
+ * A-01. Cancelling an evening releases its holds in the database, but a
+ * guest who already has the Stripe page open could still pay. Every
+ * unpaid order of the evening that has a Checkout Session gets that session
+ * expired. The cancellation itself has already happened and is not undone
+ * by a Stripe failure: a session that could not be expired is recorded in
+ * the audit log and the ops ledger for the operator, and a payment that
+ * still arrives is refused tickets by confirm_order_paid
+ * (edition_not_published → requires review).
+ */
+async function expireOpenSessions(editionId: string, actor: string): Promise<{ sessionsExpired: number; sessionsFailed: number }> {
+  const db = atelierDb();
+  const { data, error } = await db
+    .from('orders')
+    .select('id, order_number, stripe_session_id')
+    .eq('edition_id', editionId)
+    .in('status', ['pending', 'cancelled', 'expired'])
+    .is('paid_at', null)
+    .not('stripe_session_id', 'is', null);
+  if (error) throw error;
+  let sessionsExpired = 0;
+  let sessionsFailed = 0;
+  for (const o of (data ?? []) as Array<{ id: string; order_number: string; stripe_session_id: string }>) {
+    try {
+      const outcome = await expireCheckoutSession(o.stripe_session_id);
+      if (outcome === 'expired') sessionsExpired += 1;
+    } catch (cause) {
+      sessionsFailed += 1;
+      const message = cause instanceof Error ? cause.message : String(cause);
+      await auditRow(actor, 'edition.session_expiry_failed', 'order', o.id, { edition_id: editionId, order_number: o.order_number }).catch(() => undefined);
+      await recordAtelierOpsEvent({
+        eventType: 'checkout.session_expiry_failed',
+        status: 'failed',
+        subjectType: 'order',
+        subjectRef: o.order_number,
+        origin: 'operator',
+        component: 'atelier.cancel_edition',
+        errorCode: 'SESSION_EXPIRY_FAILED',
+        // The Stripe message, no guest data (the order is referenced by number).
+        errorDetail: message.slice(0, 200),
+        // The operator is named in the audit row above; the ops ledger
+        // (which may leave this database for alerting) carries no email.
+      }).catch(() => undefined);
+    }
+  }
+  if (sessionsExpired + sessionsFailed > 0) {
+    await auditRow(actor, 'edition.sessions_expired', 'edition', editionId, { expired: sessionsExpired, failed: sessionsFailed }).catch(() => undefined);
+  }
+  return { sessionsExpired, sessionsFailed };
 }
 
 export async function duplicateEditionAction(fd: FormData): Promise<ActionResult<{ id: string }>> {
@@ -402,25 +457,16 @@ export async function notifyWaitlistAction(editionId: string): Promise<ActionRes
   const g = await gate('atelier.edit');
   if (!g.ok) return g;
   if (!UUID.test(editionId)) return { ok: false, reason: 'invalid' };
-  const db = atelierDb();
   try {
-    const { data: ed } = await db.rpc('public_editions', { p_limit: 200 });
-    const e = ((ed ?? []) as Array<{ id: string; remaining: number; status?: string }>).find((x) => x.id === editionId);
-    if (!e || e.remaining <= 0) return { ok: false, reason: 'refused', detail: 'No seats are free on a published, upcoming evening — nobody to notify.' };
-    const { data: waiting } = await db.from('waitlist').select('id').eq('edition_id', editionId).is('notified_at', null).order('created_at').limit(200);
-    let notified = 0;
-    for (const w of waiting ?? []) {
-      const { error } = await db.from('email_outbox').upsert(
-        { dedupe_key: `waitlist_opening:${w.id}:${editionId}`, kind: 'waitlist_opening', ref_id: w.id, note: String(e.remaining) },
-        { onConflict: 'dedupe_key', ignoreDuplicates: true },
-      );
-      if (error) continue;
-      await db.from('waitlist').update({ notified_at: new Date().toISOString() }).eq('id', w.id);
-      notified += 1;
-    }
-    await auditRow(g.actor, 'waitlist.notified', 'edition', editionId, { notified, remaining: e.remaining });
+    // One statement (A-12): the evening is locked, the free seats counted,
+    // up to three people per free seat marked and their emails queued —
+    // oldest first, each person once, a refusal when nothing is on sale.
+    const batch = await notifyWaitlistBatch(editionId, 3);
+    if (batch.length === 0) return { ok: false, reason: 'refused', detail: 'Nobody on this evening’s waitlist is still waiting to be told.' };
+    const remaining = batch[0].remaining;
+    await auditRow(g.actor, 'waitlist.notified', 'edition', editionId, { notified: batch.length, remaining });
     refresh(editionId);
-    return { ok: true, notified, remaining: e.remaining };
+    return { ok: true, notified: batch.length, remaining };
   } catch (cause) {
     return fail(cause);
   }

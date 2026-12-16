@@ -32,10 +32,17 @@ export function atelierPlace() {
   };
 }
 
-/** schema.org Event from REAL edition data. Images only when real (never placeholders). */
-export function eventJsonLd(e: PublicEdition) {
+/**
+ * schema.org Event from REAL edition data. Images only when real (never
+ * placeholders). `salesOpen` is the deployment's sales gate
+ * (lib/atelier/public.ts): while it is closed the Event is published
+ * without an Offer and without a remaining-seat count (A-30) — no search
+ * engine is told a ticket is "InStock" that nobody can buy.
+ */
+export function eventJsonLd(e: PublicEdition, opts: { salesOpen: boolean }) {
   const url = `${SITE_URL}/atelier/events/${e.slug}`;
-  const a = deriveAvailability(e);
+  const a = deriveAvailability(e, new Date(), undefined, { salesPermitted: opts.salesOpen });
+  const availability = schemaAvailability(a);
   return {
     '@context': 'https://schema.org',
     '@type': 'Event',
@@ -52,14 +59,18 @@ export function eventJsonLd(e: PublicEdition) {
     ...(e.hero && !e.hero.isPlaceholder ? { image: [e.hero.url.startsWith('/') ? `${SITE_URL}${e.hero.url}` : e.hero.url] } : {}),
     ...(e.people.length ? { performer: e.people.map((p) => ({ '@type': 'Person', name: p.name })) } : {}),
     maximumAttendeeCapacity: e.capacity,
-    remainingAttendeeCapacity: a.remaining,
-    offers: {
-      '@type': 'Offer',
-      url,
-      price: (e.priceCents / 100).toFixed(2),
-      priceCurrency: 'EUR',
-      availability: schemaAvailability(a),
-      ...(e.salesOpenAt ? { validFrom: e.salesOpenAt } : {}),
-    },
+    ...(availability
+      ? {
+          remainingAttendeeCapacity: a.remaining,
+          offers: {
+            '@type': 'Offer',
+            url,
+            price: (e.priceCents / 100).toFixed(2),
+            priceCurrency: 'EUR',
+            availability,
+            ...(e.salesOpenAt ? { validFrom: e.salesOpenAt } : {}),
+          },
+        }
+      : {}),
   };
 }

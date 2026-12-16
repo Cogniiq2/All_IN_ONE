@@ -955,6 +955,17 @@ export async function processPaymentEvent(
        * no cancellation was authorised, which is what makes anything else
        * somebody's dashboard refund: see below.
        */
+      /*
+       * A dispute is never refund evidence (R-01): the provider took the money
+       * back on the card holder's behalf, it did not execute OUR refund. The
+       * mapper no longer reports one as `refunded`; this guard keeps a stored
+       * event read by an older mapper from settling a decided refund either.
+       */
+      if (event.eventType.startsWith('charge.dispute.')) {
+        await queueReconciliation(intent.id, 'PAYMENT_DISPUTED', 1, { eventId: event.providerEventId });
+        return 'escalated';
+      }
+      let amountMismatch = false;
       if ((intent.refundState === 'pending' || intent.refundState === 'unknown' || intent.refundState === 'completed' || intent.refundState === 'required') && event.captureId && event.amountCents) {
         // The event's capture id IS the refund id: PayPal's PAYMENT.CAPTURE.REFUNDED
         // resource is the refund, and the Stripe mapper puts the Refund's id there.
@@ -967,6 +978,13 @@ export async function processPaymentEvent(
         // DIFFERENT refund on one capture was queued for a person by the command.
         if (settled.ok) return 'applied';
         if (settled.code === 'PAYMENT_REFUND_DUPLICATE') return 'escalated';
+        /*
+         * Evidence of a DIFFERENT amount than the refund that was decided (a
+         * dashboard refund of another sum). The command refused to complete
+         * the decided refund and queued REFUND_AMOUNT_MISMATCH for a person;
+         * the money that did move is still recorded below, as a fact.
+         */
+        amountMismatch = settled.code === 'REFUND_AMOUNT_MISMATCH';
       }
       /*
        * A refund does not cancel a reservation. Whether the guest still has
@@ -994,11 +1012,16 @@ export async function processPaymentEvent(
         logger
       );
       await queueReconciliation(intent.id, 'PAYMENT_REFUNDED', 3, { eventId: event.providerEventId });
-      return 'applied';
+      return amountMismatch ? 'escalated' : 'applied';
     }
 
     case 'disputed':
-      await queueReconciliation(intent.id, 'PAYMENT_DISPUTED', 1, { eventId: event.providerEventId });
+      // Every step of a dispute (opened, funds withdrawn or reinstated,
+      // closed) goes to a person, with the step named. Nothing is automated.
+      await queueReconciliation(intent.id, 'PAYMENT_DISPUTED', 1, {
+        eventId: event.providerEventId,
+        ...(event.dispute ? { disputePhase: event.dispute.phase, disputeStatus: event.dispute.status } : {}),
+      });
       return 'escalated';
 
     default:

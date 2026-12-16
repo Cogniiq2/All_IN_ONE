@@ -27,8 +27,13 @@ import 'server-only';
  *   refund.created / refund.updated          → refunded only when status = succeeded;
  *                                              capture id = the REFUND id (as PayPal's
  *                                              refund events, and as the #16 finance view reads it)
- *   charge.dispute.created                   → disputed  (capture id = the Charge)
- *   charge.dispute.funds_withdrawn           → refunded  (a reversal; the finance view books it)
+ *   charge.dispute.created / funds_withdrawn / funds_reinstated / closed
+ *                                            → disputed, with `dispute.phase` naming the step
+ *                                              (capture id = the Charge). NEVER `refunded`: a
+ *                                              dispute is not refund evidence and must not settle
+ *                                              a refund an operator decided (R-01). Withdrawn
+ *                                              funds are a reversal the finance view books from
+ *                                              the stored event type.
  *   anything else, and refund statuses other than succeeded → unknown (stored, never acted on)
  *
  * ── What is persisted ────────────────────────────────────────────────────
@@ -196,6 +201,13 @@ const INTENT_EVENT_STATE: Record<string, PaymentState> = {
   'payment_intent.canceled': 'cancelled',
 };
 
+const DISPUTE_PHASE: Record<string, NonNullable<VerifiedPaymentEvent['dispute']>['phase']> = {
+  'charge.dispute.created': 'created',
+  'charge.dispute.funds_withdrawn': 'funds_withdrawn',
+  'charge.dispute.funds_reinstated': 'funds_reinstated',
+  'charge.dispute.closed': 'closed',
+};
+
 /** A verified (or previously verified and stored) Stripe event, reduced. Null when not an event. */
 export function mapStripeEvent(event: StripeEventLike): VerifiedPaymentEvent | null {
   const providerEventId = typeof event.id === 'string' ? event.id : '';
@@ -242,17 +254,16 @@ export function mapStripeEvent(event: StripeEventLike): VerifiedPaymentEvent | n
   if (eventType.startsWith('charge.dispute.')) {
     const dispute = object as StripeDisputeLike;
     const m = money(dispute.amount, dispute.currency);
-    const state: PaymentState =
-      eventType === 'charge.dispute.created' ? 'disputed'
-        : eventType === 'charge.dispute.funds_withdrawn' ? 'refunded'
-          : 'unknown';
+    const phase = DISPUTE_PHASE[eventType];
     return {
       ...base,
       orderId: idOf(dispute.payment_intent),
       captureId: idOf(dispute.charge),
       amountCents: m?.amountCents,
       currency: m?.currency,
-      state,
+      // Every step of a dispute is a dispute — a person's matter, never a refund.
+      state: phase ? 'disputed' : 'unknown',
+      dispute: phase ? { phase, status: typeof dispute.status === 'string' ? dispute.status : undefined } : undefined,
     };
   }
 

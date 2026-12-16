@@ -71,6 +71,8 @@ const h = vi.hoisted(() => ({
   failInventory: false,
   /** Makes the provider read fail, as an outage would. */
   failRead: false,
+  /** Makes storing the delivery fail, as a database outage would. */
+  failStore: false,
 }));
 
 vi.mock('@/lib/integrations/beds24/client', () => ({
@@ -89,6 +91,7 @@ vi.mock('@/lib/integrations/beds24/client', () => ({
 
 vi.mock('@/lib/booking/repository', () => ({
   recordIntegrationEvent: async (input: { eventType: string; externalId?: string; payloadHash: string }) => {
+    if (h.failStore) throw new Error('database down: could not store');
     if (h.seen.has(input.payloadHash)) return { id: '', duplicate: true };
     h.seen.add(input.payloadHash);
     h.events.push({ eventType: input.eventType, externalId: input.externalId });
@@ -188,6 +191,7 @@ beforeEach(() => {
   h.logs.length = 0;
   h.seen.clear();
   h.failInventory = false;
+  h.failStore = false;
   h.booking = { ...TRUTH };
   vi.stubEnv('BEDS24_WEBHOOK_SECRET', SECRET);
   vi.stubEnv('SUPABASE_URL', 'https://x.supabase.co');
@@ -404,6 +408,24 @@ describe('the response and the logs', () => {
     expect(h.marks).toEqual([{ status: 'failed' }]);
     // And nothing of the database error reaches the caller.
     expect(h.logs.join(' ')).toContain('database down');
+  });
+
+  it('answers an empty 503 when the delivery could not be stored, so Beds24 sends it again (R-15)', async () => {
+    // A 200 here would acknowledge a delivery nobody kept: lost until the
+    // hourly import. Nothing was processed, and nothing of the error leaks.
+    h.failStore = true;
+    const response = await POST(delivery(signalFor('created')));
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe('');
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(h.calls).toHaveLength(0);
+    expect(h.marks).toHaveLength(0);
+    expect(h.logs.join(' ')).toContain('not_stored_retry_requested');
+    // Once storage works again, the redelivery is accepted and processed.
+    h.failStore = false;
+    const retry = await POST(delivery(signalFor('created')));
+    expect(retry.status).toBe(200);
+    expect(h.marks).toEqual([{ status: 'processed' }]);
   });
 
   it('answers 200 on a body that is not JSON', async () => {

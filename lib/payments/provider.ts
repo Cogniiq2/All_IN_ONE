@@ -129,6 +129,12 @@ export interface VerifiedPaymentEvent {
   currency?: string;
   /** What this event says the payment state now is, in OUR vocabulary. */
   state: PaymentState;
+  /**
+   * For a card dispute (state `disputed`), which step of it this event is.
+   * A dispute is never refund evidence: withdrawn funds are a reversal the
+   * finance view books, not the refund an operator decided (R-01/R-14).
+   */
+  dispute?: { phase: 'created' | 'funds_withdrawn' | 'funds_reinstated' | 'closed'; status?: string };
   /** Sanitized. Safe to persist. See the sanitiser in the PayPal adapter. */
   payload: Record<string, unknown>;
 }

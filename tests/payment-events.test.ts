@@ -12,7 +12,9 @@
  *     which routes it to manual review;
  *   • an authorisation that arrives after the hold is withdrawn, not applied;
  *   • a refund smaller than the payment is recorded as partial, whatever
- *     the provider called it.
+ *     the provider called it;
+ *   • R-01: a dispute never settles a decided refund, and refund evidence of
+ *     a different amount is escalated instead of completing it.
  * ══════════════════════════════════════════════════════════════════════════
  */
 
@@ -27,6 +29,9 @@ const h = vi.hoisted(() => ({
   captures: [] as Array<Record<string, unknown>>,
   cancels: [] as string[],
   closed: [] as string[],
+  reconciliations: [] as Array<{ reason: string; severity: number; detail?: Record<string, unknown> }>,
+  refundOutcomes: [] as Array<Record<string, unknown>>,
+  refundResult: { ok: false, code: 'REFUND_NOT_AUTHORIZED' } as { ok: boolean; code?: string },
 }));
 
 vi.mock('@/lib/supabase/server', () => ({ supabaseAdmin: () => { throw new Error('no db'); }, isSupabaseConfigured: () => true }));
@@ -40,9 +45,12 @@ vi.mock('@/lib/booking/commands', () => ({
     h.transitions.push({ to: o.to, reason: o.reason, patch: o.patch });
     return { ...(h.intent as object), status: o.to };
   },
-  queueReconciliation: async () => 'job',
+  queueReconciliation: async (_id: string, reason: string, severity: number, detail?: Record<string, unknown>) => {
+    h.reconciliations.push({ reason, severity, detail });
+    return 'job';
+  },
   recordCapture: async (input: Record<string, unknown>) => { h.captures.push(input); return { outcome: 'mismatch', code: 'PAYMENT_ORDER_MISMATCH' }; },
-  recordRefundOutcome: async () => ({ ok: false, code: 'REFUND_NOT_AUTHORIZED' }),
+  recordRefundOutcome: async (_id: string, input: Record<string, unknown>) => { h.refundOutcomes.push(input); return h.refundResult; },
 }));
 vi.mock('@/lib/booking/finalization', () => ({ finalizeBooking: async () => ({ outcome: 'confirmed' }) }));
 vi.mock('@/lib/ops/external-operations', async () => {
@@ -109,6 +117,9 @@ beforeEach(() => {
   h.captures.length = 0;
   h.cancels.length = 0;
   h.closed.length = 0;
+  h.reconciliations.length = 0;
+  h.refundOutcomes.length = 0;
+  h.refundResult = { ok: false, code: 'REFUND_NOT_AUTHORIZED' };
   h.intent = intent();
 });
 
@@ -164,5 +175,70 @@ describe('processPaymentEvent', () => {
     await processPaymentEvent(event({ eventType: 'refund.updated', state: 'refunded', captureId: 're_1', amountCents: 10000, currency: 'EUR' }), logger);
     const recorded = h.transitions.find((t) => t.reason === 'refund_recorded');
     expect(recorded?.patch?.paymentStatus).toBe('partially_refunded');
+  });
+
+  /* ── R-01 / R-14: refund evidence must be a refund, of the decided amount ── */
+
+  const decided = () =>
+    intent({
+      status: 'confirmed', paymentStatus: 'paid', paidAmountCents: 42500, paymentCaptureId: 'ch_1',
+      refundState: 'required', refundRequiredCents: 30000, refundedAmountCents: 0,
+    });
+
+  it('a dispute withdrawal never completes a decided refund (R-01)', async () => {
+    h.intent = decided();
+    // Even if a stored event were still read as `refunded` by an older mapper.
+    const outcome = await processPaymentEvent(
+      event({ eventType: 'charge.dispute.funds_withdrawn', state: 'refunded', captureId: 'ch_1', amountCents: 42500, currency: 'EUR' }),
+      logger
+    );
+    expect(outcome).toBe('escalated');
+    expect(h.refundOutcomes).toHaveLength(0);
+    expect(h.transitions.find((t) => t.reason === 'refund_recorded')).toBeUndefined();
+    expect(h.reconciliations).toEqual([{ reason: 'PAYMENT_DISPUTED', severity: 1, detail: { eventId: 'evt_1' } }]);
+  });
+
+  it('every dispute step goes to a person with the step named (R-14)', async () => {
+    h.intent = decided();
+    for (const phase of ['created', 'funds_withdrawn', 'funds_reinstated', 'closed'] as const) {
+      const outcome = await processPaymentEvent(
+        event({ eventType: `charge.dispute.${phase}`, state: 'disputed', captureId: 'ch_1', dispute: { phase, status: phase === 'closed' ? 'won' : undefined } }),
+        logger
+      );
+      expect(outcome).toBe('escalated');
+    }
+    expect(h.refundOutcomes).toHaveLength(0);
+    expect(h.reconciliations.map((r) => [r.reason, r.detail?.disputePhase])).toEqual([
+      ['PAYMENT_DISPUTED', 'created'], ['PAYMENT_DISPUTED', 'funds_withdrawn'],
+      ['PAYMENT_DISPUTED', 'funds_reinstated'], ['PAYMENT_DISPUTED', 'closed'],
+    ]);
+    expect(h.reconciliations[3].detail?.disputeStatus).toBe('won');
+  });
+
+  it('refund evidence of a different amount is escalated, not adopted as the decided refund (R-01)', async () => {
+    h.intent = decided();
+    h.refundResult = { ok: false, code: 'REFUND_AMOUNT_MISMATCH' };
+    const outcome = await processPaymentEvent(
+      event({ eventType: 'refund.updated', state: 'refunded', captureId: 're_dash', amountCents: 42500, currency: 'EUR' }),
+      logger
+    );
+    // The command was asked (it holds the rule) and refused…
+    expect(h.refundOutcomes).toEqual([{ outcome: 'completed', refundId: 're_dash', amountCents: 42500, source: 'webhook' }]);
+    // …so the money that moved is recorded as a fact and a person decides.
+    expect(outcome).toBe('escalated');
+    expect(h.transitions.find((t) => t.reason === 'refund_recorded')?.patch?.paymentStatus).toBe('refunded');
+    expect(h.reconciliations.map((r) => r.reason)).toContain('PAYMENT_REFUNDED');
+  });
+
+  it('refund evidence of exactly the decided amount settles it', async () => {
+    h.intent = decided();
+    h.refundResult = { ok: true };
+    const outcome = await processPaymentEvent(
+      event({ eventType: 'refund.updated', state: 'refunded', captureId: 're_ok', amountCents: 30000, currency: 'EUR' }),
+      logger
+    );
+    expect(outcome).toBe('applied');
+    expect(h.transitions.find((t) => t.reason === 'refund_recorded')).toBeUndefined();
+    expect(h.reconciliations).toHaveLength(0);
   });
 });

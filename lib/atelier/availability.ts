@@ -7,9 +7,15 @@ import type { PublicEdition } from './types';
  * when it is true (remaining ≤ `few`, default 5). No "selling fast", no
  * invented demand, no countdown. `coming_soon` and `closed` follow the
  * edition's own sales window.
+ *
+ * `announced` (A-30): the evening is real and upcoming, but ticket sales are
+ * closed on this deployment (ATELIER_SALES_ENABLED / published ticket
+ * conditions — `salesOpen` in lib/atelier/public.ts). Nothing may then say
+ * "bookable" or "InStock": the seat count is withheld and no Offer is
+ * published in the structured data.
  */
 export type AvailabilityState =
-  | 'available' | 'few' | 'sold_out' | 'coming_soon' | 'closed' | 'past' | 'cancelled' | 'not_on_sale';
+  | 'available' | 'few' | 'sold_out' | 'coming_soon' | 'closed' | 'past' | 'cancelled' | 'not_on_sale' | 'announced';
 
 export interface Availability {
   state: AvailabilityState;
@@ -22,11 +28,19 @@ export function deriveAvailability(
   edition: Pick<PublicEdition, 'remaining' | 'capacity' | 'startsAt' | 'salesOpenAt' | 'salesCloseAt' | 'cancelled' | 'vatConfigured' | 'priceCents'>,
   now: Date = new Date(),
   thresholds: { few: number } = { few: 5 },
+  /**
+   * The deployment's sales gate. Callers that render to guests or to search
+   * engines pass `{ salesPermitted: data.salesOpen }`; when it is false no
+   * edition is bookable. (Omitted: the edition's own data alone decides, as
+   * before — the checkout enforces the gate itself.)
+   */
+  gate?: { salesPermitted: boolean },
 ): Availability {
   const remaining = Math.max(0, Math.min(edition.remaining, edition.capacity));
   const t = now.getTime();
   if (edition.cancelled) return { state: 'cancelled', remaining, bookable: false };
   if (Date.parse(edition.startsAt) <= t) return { state: 'past', remaining, bookable: false };
+  if (gate && !gate.salesPermitted) return { state: 'announced', remaining, bookable: false };
   if (edition.salesOpenAt && Date.parse(edition.salesOpenAt) > t) return { state: 'coming_soon', remaining, bookable: false };
   if (edition.salesCloseAt && Date.parse(edition.salesCloseAt) <= t) return { state: 'closed', remaining, bookable: false };
   if (!edition.vatConfigured || edition.priceCents <= 0) return { state: 'not_on_sale', remaining, bookable: false };
@@ -35,9 +49,14 @@ export function deriveAvailability(
   return { state: 'available', remaining, bookable: true };
 }
 
-/** schema.org ItemAvailability for an Offer. */
-export function schemaAvailability(a: Availability): string {
+/**
+ * schema.org ItemAvailability for an Offer; `null` when no Offer may be
+ * published at all (sales closed on this deployment — A-30).
+ */
+export function schemaAvailability(a: Availability): string | null {
   switch (a.state) {
+    case 'announced':
+      return null;
     case 'available':
       return 'https://schema.org/InStock';
     case 'few':

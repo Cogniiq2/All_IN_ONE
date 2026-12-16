@@ -1,7 +1,7 @@
 /** POST /api/atelier/enquiry — private / corporate Atelier enquiry. Not a booking. */
 import { atelierErrorResponse, atelierJson, atelierRateLimit, readJsonBody } from '@/lib/atelier/http';
 import { enquiryInput } from '@/lib/atelier/forms';
-import { createPrivateEnquiry, enqueueEmail } from '@/lib/atelier/repository';
+import { recordPrivateEnquiry } from '@/lib/atelier/repository';
 import { isAtelierDbConfigured } from '@/lib/atelier/db';
 import { deliverPendingEmails } from '@/lib/atelier/email/outbox';
 import { AtelierError } from '@/lib/atelier/types';
@@ -16,7 +16,10 @@ export async function POST(request: Request) {
     const parsed = enquiryInput.safeParse(await readJsonBody(request, 12_000));
     if (!parsed.success) throw new AtelierError('invalid_input');
     const d = parsed.data;
-    const id = await createPrivateEnquiry({
+    // The enquiry and both emails are ONE transaction, idempotent per
+    // submission (A-16): a retried POST neither duplicates the enquiry nor
+    // queues its emails twice.
+    await recordPrivateEnquiry({
       kind: d.kind,
       groupSize: d.groupSize,
       preferredDate: d.preferredDate || null,
@@ -27,8 +30,6 @@ export async function POST(request: Request) {
       message: d.message ?? '',
       locale: d.locale,
     });
-    await enqueueEmail(`enquiry_receipt:${id}`, 'enquiry_receipt', { refId: id });
-    await enqueueEmail(`enquiry_notification:${id}`, 'enquiry_notification', { refId: id });
     await deliverPendingEmails({ limit: 4 }).catch(() => undefined);
     return atelierJson({ ok: true });
   } catch (cause) {

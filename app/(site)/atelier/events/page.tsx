@@ -15,7 +15,7 @@ export default async function AtelierEventsPage() {
   const data = await loadAtelierPublic();
   return (
     <>
-      {data.editions.map((e) => <JsonLd key={e.id} data={eventJsonLd(e)} />)}
+      {data.editions.map((e) => <JsonLd key={e.id} data={eventJsonLd(e, { salesOpen: data.salesOpen })} />)}
       <EventsView data={data} />
     </>
   );

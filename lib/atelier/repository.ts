@@ -1,4 +1,15 @@
 import 'server-only';
+import { createHash, randomUUID } from 'node:crypto';
+import { appEnvironment } from '@/lib/config/environment';
+import type {
+  EditionCostCategory,
+  EditionCostKind,
+  EditionCostRow,
+  OpsEventRow,
+  PrivateEnquiryRecordInput,
+  PrivateEnquiryRecordResult,
+  WaitlistBatchRow,
+} from '@/lib/platform/schema';
 import { atelierConfig } from './config';
 import { atelierDb, isAtelierDbConfigured } from './db';
 import { PREVIEW_FORMATS, previewEditions } from './preview';
@@ -288,7 +299,7 @@ export async function joinWaitlist(input: {
   return { created: true, id: data?.id };
 }
 
-export async function createPrivateEnquiry(input: {
+export interface PrivateEnquiryInput {
   kind: 'private_atelier' | 'corporate_atelier' | 'private_after_dark' | 'other';
   groupSize: number;
   preferredDate: string | null;
@@ -298,24 +309,149 @@ export async function createPrivateEnquiry(input: {
   company: string | null;
   message: string;
   locale: 'de' | 'en';
-}): Promise<string> {
+}
+
+/**
+ * The dedupe key of a private enquiry (A-16): the same submission — same
+ * kind, address, date, group and message — on the same UTC day is ONE
+ * enquiry, however often the form is retried. A hash, so the key itself
+ * carries no personal data.
+ */
+export function privateEnquiryDedupeKey(input: PrivateEnquiryInput, now: Date = new Date()): string {
+  const day = now.toISOString().slice(0, 10);
+  const material = [
+    'atelier-private-enquiry:v1', day, input.kind, input.email.trim().toLowerCase(), input.preferredDate ?? '',
+    String(input.groupSize), input.message.trim(),
+  ].join('\u0000');
+  return `sha256:${createHash('sha256').update(material).digest('hex')}`;
+}
+
+/**
+ * A private enquiry and its two emails (receipt to the guest, notification
+ * to the team) in ONE database transaction, idempotent per dedupe key
+ * (atelier.record_private_enquiry). A retry returns the first enquiry and
+ * queues nothing new.
+ */
+export async function recordPrivateEnquiry(input: PrivateEnquiryInput, now: Date = new Date()): Promise<{ id: string; created: boolean }> {
+  const p: PrivateEnquiryRecordInput = {
+    kind: input.kind,
+    group_size: input.groupSize,
+    preferred_date: input.preferredDate,
+    name: input.name,
+    email: input.email.toLowerCase(),
+    phone: input.phone,
+    company: input.company,
+    message: input.message,
+    locale: input.locale,
+    dedupe_key: privateEnquiryDedupeKey(input, now),
+  };
+  const { data, error } = await atelierDb().rpc('record_private_enquiry', { p });
+  if (error) raise(error);
+  const row = (Array.isArray(data) ? data[0] : data) as PrivateEnquiryRecordResult | undefined;
+  if (!row?.enquiry_id) throw new Error('atelier db: record_private_enquiry returned no row');
+  return { id: row.enquiry_id, created: row.created === true };
+}
+
+/**
+ * Tell the waitlist of a published, on-sale evening that seats are free:
+ * `perSeat` people per free seat, oldest first, each once. The database
+ * marks them and queues their emails in one statement (A-12); the rows
+ * returned are the people notified by THIS call.
+ */
+export async function notifyWaitlistBatch(editionId: string, perSeat = 3): Promise<WaitlistBatchRow[]> {
+  const { data, error } = await atelierDb().rpc('notify_waitlist_batch', { p_edition_id: editionId, p_per_seat: perSeat });
+  if (error) raise(error);
+  return (data ?? []) as WaitlistBatchRow[];
+}
+
+/* ── Edition costs (04 §4.8) ──────────────────────────────────────────── */
+
+export async function listEditionCosts(editionId: string): Promise<EditionCostRow[]> {
   const { data, error } = await atelierDb()
-    .from('private_enquiries')
+    .from('edition_costs')
+    .select('*')
+    .eq('edition_id', editionId)
+    .order('entered_at', { ascending: true });
+  if (error) raise(error);
+  return (data ?? []) as EditionCostRow[];
+}
+
+export async function addEditionCost(input: {
+  editionId: string;
+  category: EditionCostCategory;
+  kind: EditionCostKind;
+  amountCents: number;
+  vatRateBp: number | null;
+  supplier: string | null;
+  documentRef: string | null;
+  note: string | null;
+  enteredBy: string;
+}): Promise<EditionCostRow> {
+  if (!Number.isInteger(input.amountCents) || input.amountCents < 0) throw new AtelierError('invalid_input');
+  const { data, error } = await atelierDb()
+    .from('edition_costs')
     .insert({
+      edition_id: input.editionId,
+      category: input.category,
       kind: input.kind,
-      group_size: input.groupSize,
-      preferred_date: input.preferredDate,
-      name: input.name,
-      email: input.email.toLowerCase(),
-      phone: input.phone,
-      company: input.company,
-      message: input.message,
-      locale: input.locale,
+      amount_cents: input.amountCents,
+      vat_rate_bp: input.vatRateBp,
+      supplier: input.supplier,
+      document_ref: input.documentRef,
+      note: input.note,
+      entered_by: input.enteredBy,
     })
-    .select('id')
+    .select('*')
     .single();
   if (error) raise(error);
-  return data.id as string;
+  return data as EditionCostRow;
+}
+
+/* ── Ops events (the Atelier's own ledger, same shape as core) ────────── */
+
+function opsEnvironment(): OpsEventRow['environment'] {
+  try {
+    return appEnvironment();
+  } catch {
+    return 'unknown';
+  }
+}
+
+/**
+ * Append one operational event to atelier.ops_events. References a ledger
+ * row (ATL-…, an edition id), never personal data; the detail is cut to the
+ * database's 500-character cap.
+ */
+export async function recordAtelierOpsEvent(e: {
+  eventType: string;
+  status: OpsEventRow['status'];
+  subjectType: OpsEventRow['subject_type'];
+  subjectRef?: string | null;
+  origin: OpsEventRow['origin'];
+  component: string;
+  errorCode?: string | null;
+  errorDetail?: string | null;
+  providerRef?: string | null;
+  actor?: string | null;
+  correlationId?: string;
+}): Promise<void> {
+  const { error } = await atelierDb().from('ops_events').insert({
+    event_type: e.eventType,
+    division: 'atelier',
+    environment: opsEnvironment(),
+    occurred_at: new Date().toISOString(),
+    correlation_id: e.correlationId ?? randomUUID(),
+    subject_type: e.subjectType,
+    subject_ref: e.subjectRef ?? null,
+    origin: e.origin,
+    component: e.component,
+    status: e.status,
+    error_code: e.errorCode ?? null,
+    error_detail: e.errorDetail ? e.errorDetail.slice(0, 500) : null,
+    provider_ref: e.providerRef ?? null,
+    actor: e.actor ?? null,
+  });
+  if (error) raise(error);
 }
 
 export async function enqueueEmail(dedupeKey: string, kind: string, refs: { orderId?: string; refId?: string; note?: string }): Promise<void> {

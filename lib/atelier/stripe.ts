@@ -122,3 +122,23 @@ export async function createRefund(paymentIntent: string, amountCents: number, r
   );
   return { id: refund.id, status: refund.status ?? 'pending' };
 }
+
+export type ExpireSessionOutcome = 'expired' | 'complete' | 'already_closed';
+
+/**
+ * Close an open Checkout Session so nobody can still pay for an evening that
+ * was cancelled (A-01). Only an `open` session is expired; a `complete` one
+ * is reported so the caller can treat the payment through the normal
+ * webhook (which now refuses to issue tickets for an unpublished evening);
+ * an `expired` one needs nothing. Errors propagate — the caller records them.
+ */
+export async function expireCheckoutSession(sessionId: string): Promise<ExpireSessionOutcome> {
+  const stripe = atelierStripe();
+  const session = await stripe.checkout.sessions.retrieve(sessionId);
+  if (session.status === 'complete') return 'complete';
+  if (session.status !== 'open') return 'already_closed';
+  const expired = await stripe.checkout.sessions.expire(sessionId);
+  // A payment can complete between retrieve and expire; Stripe then refuses
+  // the expiry with an error (propagated) or reports the final status.
+  return expired.status === 'complete' ? 'complete' : 'expired';
+}
