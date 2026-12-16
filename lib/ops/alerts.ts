@@ -270,16 +270,23 @@ export function deriveAlerts(input: AlertInput): AlertReport {
 
   /* ── MEDIUM ───────────────────────────────────────────────────────────── */
 
+  // O-01: a unit whose cache has never been written is not "fresh" — it is the
+  // stalest case there is, so it counts here instead of being dropped.
+  const neverSynced = input.inventory.filter((u) => !u.oldestSync);
   const staleUnits = input.inventory.filter((u) => u.oldestSync && age(u.oldestSync, now) > INVENTORY_STALE_MS);
   if (input.inventory.length === 0) {
     notInstrumented.push('inventory cache freshness');
-  } else if (staleUnits.length > 0) {
+  } else if (staleUnits.length + neverSynced.length > 0) {
+    const n = staleUnits.length + neverSynced.length;
     alerts.push({
       level: 'MEDIUM',
       code: 'CACHE_STALE',
       title: 'Availability cache stale',
-      detail: `The cached calendar for ${staleUnits.length} unit${staleUnits.length === 1 ? '' : 's'} is older than six hours. Quotes still ask the channel manager live; browsing may show stale nights.`,
-      count: staleUnits.length,
+      detail:
+        `The cached calendar for ${n} unit${n === 1 ? '' : 's'} is older than six hours` +
+        (neverSynced.length > 0 ? ` (${neverSynced.length} never synced)` : '') +
+        '. Quotes still ask the channel manager live; browsing may show stale nights.',
+      count: n,
     });
   }
 

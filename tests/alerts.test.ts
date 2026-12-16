@@ -160,6 +160,12 @@ describe('MEDIUM and the unknown', () => {
     expect(report.alerts[0]).toMatchObject({ level: 'MEDIUM', code: 'CACHE_STALE' });
   });
 
+  it('a never-synced unit counts as stale instead of being dropped (O-01)', () => {
+    const report = deriveAlerts(quiet({ inventory: [{ unitSlug: 'schulstrasse-i', oldestSync: null }] }));
+    expect(report.alerts[0]).toMatchObject({ level: 'MEDIUM', code: 'CACHE_STALE', count: 1 });
+    expect(report.alerts[0].detail).toContain('never synced');
+  });
+
   it('an overdue scheduler is HIGH for money jobs and MEDIUM for operations', () => {
     const report = deriveAlerts(
       quiet({
