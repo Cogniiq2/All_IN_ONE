@@ -111,6 +111,7 @@ npm run cf:build    # opennextjs-cloudflare build
 npm run cf:preview  # build + local worker preview
 npm run cf:deploy   # build + deploy to Cloudflare (the PREVIEW worker; production is --env production)
 npm test            # vitest
+npm run og:image    # re-render app/opengraph-image.png from scripts/og-image/design.tsx
 ./scripts/db-test.sh      # real Postgres: constraints, triggers, SKIP LOCKED, the race
 ./scripts/db-ops-check.sh # preflight → migrate → verify → rollback → re-apply
 ./scripts/atelier-db-test.sh  # Atelier DB: verify, security, race, admin, lossless rollbacks
@@ -275,6 +276,10 @@ Avoid unnecessary: JavaScript · dependencies · animation libraries · heavy 3D
 render-blocking resources.
 
 Optimize: images · fonts · lazy loading · bundle size · layout stability · animation performance.
+
+The Worker bundle must stay under Cloudflare's size limit (3 MiB gzip on the Workers Free plan; measure
+with `npx wrangler deploy --dry-run --env staging`). The share image is therefore a static PNG
+(`npm run og:image`), not a `next/og` route: the renderer's wasm alone is ~1.4 MB.
 
 Fonts are self-hosted via `next/font` in `app/layout.tsx` — do **not** reintroduce an external
 font `@import` (it leaks visitor IPs pre-consent and blocks first paint).

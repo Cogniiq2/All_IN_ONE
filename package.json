@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "og:image": "node scripts/og-image/render.mjs",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",

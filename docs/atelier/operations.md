@@ -254,10 +254,12 @@ real Supabase project, Stripe account or mail domain was involved.
 | Check | Result |
 |---|---|
 | `./scripts/atelier-db-test.sh` | All passed. The run covers: verify ok; core A1–G; concurrency race (6 orders, 34 refused, no oversell); admin H1–H6; admin rollback lossless; rollback refusal with 16 orders kept; full rollback; re-apply; verify ok |
-| `npx vitest run` (all unit tests) | 1631/1631 passed (102 files), 64 of them Atelier |
+| `npx vitest run` (all unit tests) | 1635/1635 passed (102 files), 68 of them Atelier |
 | `npm run test:integration` | 159/159 passed, including "the accommodation webhook drops Atelier events" (run before the last Atelier-only change: the terms link, which no integration test touches) |
 | Playwright, full suite on a fresh build | 54/54 passed: the 45 existing guest and admin tests, plus 9 Atelier tests (journey 4, admin 3, layout 2) |
 | `npm run cf:build` | OpenNext build complete |
+| Worker size (`wrangler deploy --dry-run --env staging`) | 2,558.58 KiB gzip (Free-plan limit 3,072 KiB). Before the static share image: 3,288 KiB with the Atelier, 3,040 KiB without |
+| `./scripts/atelier-staging-check.sh` against a local production build | 33/33 checks passed |
 | `npm run typecheck`, `npm run lint` | clean |
 | Desktop 1280 and phone 390, all Atelier public pages and the Control screens | no horizontal overflow (`e2e/atelier/screens.spec.ts`) |
 | Anonymous probe against a real Atelier project | **not run: no project exists** |
