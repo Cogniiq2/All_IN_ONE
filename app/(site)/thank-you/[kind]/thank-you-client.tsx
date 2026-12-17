@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
 import { contact } from '@/lib/content/brand';
 import { getRentalUnit } from '@/lib/content/apartments';
-import { greetingFor, resolveScene, SUCCESS_SCENES, type ThankYouKind } from '@/lib/content/success';
+import { greetingFor, PREVIEW_SUBMISSION_NOTE, resolveScene, SUCCESS_SCENES, type ThankYouKind } from '@/lib/content/success';
+import { wasPreviewSubmission } from '@/lib/enquiry/submit';
 import { readReceipt, type Receipt } from '@/lib/success/receipt';
 import { SuccessExperience, SuccessStage, type TicketRow } from '@/components/success/success-experience';
 import { referenceRow, rentalRows, stayRows, waitlistRows } from '@/components/success/ticket-rows';
@@ -19,9 +20,11 @@ export default function ThankYouClient({ kind }: { kind: ThankYouKind }) {
   const { locale } = useI18n();
   const de = locale === 'de';
   const [receipt, setReceipt] = useState<Receipt | null | undefined>(undefined);
+  const [preview, setPreview] = useState(false);
 
   useEffect(() => {
     setReceipt(readReceipt(kind));
+    setPreview(wasPreviewSubmission());
     window.scrollTo(0, 0);
   }, [kind]);
 
@@ -45,15 +48,38 @@ export default function ThankYouClient({ kind }: { kind: ThankYouKind }) {
   }
 
   return (
-    <SuccessExperience
-      scene={scene}
-      locale={locale}
-      greeting={greetingFor(r.firstName, 'thanks', locale)}
-      unit={unit}
-      ticket={ticket}
-      ticketHeading={ticketHeading}
-      actions={<Actions kind={kind} />}
-    />
+    <>
+      <SuccessExperience
+        scene={scene}
+        locale={locale}
+        greeting={greetingFor(r.firstName, 'thanks', locale)}
+        unit={unit}
+        ticket={ticket}
+        ticketHeading={ticketHeading}
+        actions={<Actions kind={kind} />}
+      />
+      {preview ? <PreviewSubmissionNote de={de} /> : null}
+    </>
+  );
+}
+
+/** Preview Worker only: says plainly that nothing was sent (same treatment as the Atelier preview bar). */
+function PreviewSubmissionNote({ de }: { de: boolean }) {
+  const l = de ? 'de' : 'en';
+  return (
+    <div
+      role="note"
+      data-preview-submission="true"
+      className="sticky bottom-0 z-40 border-t px-4 py-2.5"
+      style={{ background: 'hsl(var(--ink))', borderColor: 'hsl(var(--on-dark-muted) / 0.25)' }}
+    >
+      <p className="container-luxury flex items-baseline justify-center gap-x-3 text-center text-[12px] leading-snug sm:text-[13px]" style={{ color: 'hsl(var(--on-dark-muted))' }}>
+        <span className="shrink-0 rounded-[var(--radius-xs)] border px-1.5 py-0.5 text-[11px] uppercase tracking-[0.12em]" style={{ borderColor: 'hsl(var(--on-dark-muted) / 0.5)' }}>
+          {PREVIEW_SUBMISSION_NOTE.badge[l]}
+        </span>
+        <span>{PREVIEW_SUBMISSION_NOTE.text[l]}</span>
+      </p>
+    </div>
   );
 }
 

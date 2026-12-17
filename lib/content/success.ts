@@ -640,3 +640,15 @@ export function resolveScene(id: SuccessSceneId, variant?: string): SuccessScene
 export function greetingFor(name: string | undefined, kind: keyof typeof GREETING, locale: 'de' | 'en'): string | undefined {
   return name ? GREETING[kind][locale].replace('{name}', name) : undefined;
 }
+
+/**
+ * Shown on a thank-you page reached from a form on the preview Worker
+ * (APP_ENV=preview), where nothing is sent: the server answered `preview`.
+ */
+export const PREVIEW_SUBMISSION_NOTE: { badge: Localized; text: Localized } = {
+  badge: { de: 'Vorschau', en: 'Preview' },
+  text: {
+    de: 'Review-Umgebung: Diese Anfrage wurde nicht gesendet und nicht gespeichert. Die Nummer ist ein Beispiel.',
+    en: 'Review environment: this enquiry was not sent and not stored. The reference is an example.',
+  },
+};

@@ -25,7 +25,35 @@ export function guestReference(reference: string | undefined): string | undefine
   return reference && ENQUIRY_REFERENCE.test(reference) ? reference : undefined;
 }
 
-export async function submitEnquiry(kind: EnquiryKind, body: Record<string, unknown>): Promise<{ status: 'delivered' | 'duplicate'; reference: string }> {
+/** sessionStorage key set when the preview Worker answered `preview` (nothing was sent). */
+export const PREVIEW_SUBMISSION_KEY = 'bolagio:preview-submission';
+const PREVIEW_SUBMISSION_TTL_MS = 30 * 60_000;
+
+function markPreviewSubmission(preview: boolean): void {
+  try {
+    if (preview) window.sessionStorage.setItem(PREVIEW_SUBMISSION_KEY, String(Date.now()));
+    else window.sessionStorage.removeItem(PREVIEW_SUBMISSION_KEY);
+  } catch {
+    /* storage refused: the thank-you page simply shows no preview note */
+  }
+}
+
+/** True on a thank-you page reached from a preview submission in this tab within 30 minutes. */
+export function wasPreviewSubmission(now: number = Date.now()): boolean {
+  try {
+    const at = Number(window.sessionStorage.getItem(PREVIEW_SUBMISSION_KEY));
+    return Number.isFinite(at) && at > 0 && now >= at && now - at <= PREVIEW_SUBMISSION_TTL_MS;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * `preview` comes only from the preview Worker (APP_ENV=preview): the form was valid, nothing
+ * was sent or stored. Forms treat it like an accepted submission so the journey can be
+ * reviewed; the thank-you page then says it was a preview (wasPreviewSubmission).
+ */
+export async function submitEnquiry(kind: EnquiryKind, body: Record<string, unknown>): Promise<{ status: 'delivered' | 'duplicate' | 'preview'; reference: string }> {
   const response = await fetch(WEBSITE_ENQUIRY_ENDPOINT, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -38,7 +66,8 @@ export async function submitEnquiry(kind: EnquiryKind, body: Record<string, unkn
     throw new EnquiryNotSent(`unreadable_${response.status}`);
   }
   const a = answer as { status?: unknown; reference?: unknown } | null;
-  if (response.ok && a && (a.status === 'delivered' || a.status === 'duplicate') && typeof a.reference === 'string' && a.reference) {
+  if (response.ok && a && (a.status === 'delivered' || a.status === 'duplicate' || a.status === 'preview') && typeof a.reference === 'string' && a.reference) {
+    markPreviewSubmission(a.status === 'preview');
     return { status: a.status, reference: a.reference };
   }
   throw new EnquiryNotSent(typeof a?.status === 'string' ? a.status : `http_${response.status}`);

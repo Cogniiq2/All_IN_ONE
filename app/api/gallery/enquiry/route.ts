@@ -6,6 +6,7 @@ import { artworkUrl, findArtist, findPublicArtwork } from '@/lib/gallery/catalog
 import { findDemoArtwork, DEMO_ARTIST } from '@/lib/gallery/demo';
 import { errorCategory, handleEnquiry, readAcknowledgement, type DeliveryResult, type EnquiryPayload, type ResolvedArtwork } from '@/lib/gallery/enquiry';
 import type { Artwork } from '@/lib/gallery/schema';
+import { previewDeliver } from '@/lib/enquiry/preview';
 import { enquiryLedger } from '@/lib/enquiry/ledger';
 import { isSupabaseConfigured, supabaseAdmin } from '@/lib/supabase/server';
 import { TURNSTILE_ACTIONS, turnstileGate } from '@/lib/security/turnstile';
@@ -110,6 +111,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ status: 'challenge_failed' }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
   }
 
+  // The preview Worker never delivers or records a Galerie enquiry, whatever the body says
+  // (a real artwork id included): it answers as the demonstration does ('test').
+  const onPreviewWorker = appEnvironment() === 'preview';
   const config = deliveryConfig();
   const outcome = await handleEnquiry(body, {
     resolve: (id, preview) => {
@@ -120,13 +124,17 @@ export async function POST(request: Request) {
       const a = findPublicArtwork(id);
       return a ? resolved(a, findArtist(a.artistId)?.name ?? null, artworkUrl(a.id)) : null;
     },
-    deliver: 'missing' in config ? null : deliver,
+    deliver: onPreviewWorker ? previewDeliver : 'missing' in config ? null : deliver,
     environment: appEnvironment(),
     now: () => new Date(),
     newId: () => crypto.randomUUID(),
-    seen,
-    record: enquiryLedger(isSupabaseConfigured() ? supabaseAdmin() : null),
+    seen: onPreviewWorker ? new Map() : seen,
+    record: onPreviewWorker ? null : enquiryLedger(isSupabaseConfigured() ? supabaseAdmin() : null),
   });
+  if (onPreviewWorker && (outcome.status === 'delivered' || outcome.status === 'duplicate')) {
+    console.info(JSON.stringify({ scope: 'gallery', event: 'enquiry', outcome: 'preview_not_sent', durationMs: Date.now() - started }));
+    return NextResponse.json({ status: 'test' }, { status: 200, headers: { 'Cache-Control': 'no-store' } });
+  }
 
   // One line per enquiry, no personal data: outcome, work, why a delivery failed, how long it took.
   console.info(

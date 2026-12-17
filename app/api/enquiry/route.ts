@@ -5,6 +5,7 @@ import { getRentalUnit } from '@/lib/content/apartments';
 import { errorCategory, readAcknowledgement, type DeliveryResult } from '@/lib/gallery/enquiry';
 import { handleWebsiteEnquiry, type ResolvedResidence, type WebsiteEnquiryPayload } from '@/lib/enquiry/website';
 import { enquiryLedger } from '@/lib/enquiry/ledger';
+import { PREVIEW_ENQUIRY_REFERENCE, previewDeliver } from '@/lib/enquiry/preview';
 import { isSupabaseConfigured, supabaseAdmin } from '@/lib/supabase/server';
 import { TURNSTILE_ACTIONS, turnstileGate } from '@/lib/security/turnstile';
 
@@ -117,6 +118,26 @@ export async function POST(request: Request) {
   if (!challenge.ok) {
     console.info(JSON.stringify({ scope: 'website-enquiry', outcome: 'challenge_failed', reason: challenge.reason, durationMs: Date.now() - started }));
     return NextResponse.json({ status: 'challenge_failed' }, { status: 403, headers: NO_STORE });
+  }
+
+  // The preview Worker validates the form like the real one but never delivers or records
+  // anything (no n8n, no ledger, no email); the guest is told it was a preview. The network
+  // itself is closed on that Worker too (lib/platform/preview-sandbox.ts).
+  if (appEnvironment() === 'preview') {
+    const trial = await handleWebsiteEnquiry(body, {
+      resolveResidence: residence,
+      deliver: previewDeliver,
+      environment: 'preview',
+      now: () => new Date(),
+      newId: () => crypto.randomUUID(),
+      seen: new Map(),
+      record: null,
+    });
+    console.info(JSON.stringify({ scope: 'website-enquiry', outcome: trial.status === 'delivered' ? 'preview_not_sent' : trial.status, durationMs: Date.now() - started }));
+    if (trial.status === 'delivered' || trial.status === 'duplicate') {
+      return NextResponse.json({ status: 'preview', reference: PREVIEW_ENQUIRY_REFERENCE }, { status: 200, headers: NO_STORE });
+    }
+    return NextResponse.json(trial.status === 'invalid' ? { status: trial.status, fields: trial.fields } : { status: trial.status }, { status: trial.httpStatus, headers: NO_STORE });
   }
 
   const config = deliveryConfig();
