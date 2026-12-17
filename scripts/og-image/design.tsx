@@ -2,7 +2,7 @@ import { OG_MONOGRAM, OG_WORDMARK } from '@/lib/content/brand-art.generated';
 
 /**
  * Share image, built from the brand system. NOT a route: rendered once by
- * `npm run og:image` (scripts/og-image/render.mjs) into app/opengraph-image.png,
+ * `npm run og:image` (scripts/og-image/render.mjs) into public/opengraph-image.png,
  * which Next serves as a static file. Keeping the renderer (next/og, ~1.4 MB
  * of wasm) out of the Worker keeps the bundle inside the Workers size limit.
  *
@@ -10,7 +10,7 @@ import { OG_MONOGRAM, OG_WORDMARK } from '@/lib/content/brand-art.generated';
  * referral channel — showed a Pexels stock photograph of someone else's flat,
  * because the Open Graph image pointed at a pexels.com URL.
  */
-// Mirrored in app/opengraph-image.alt.txt.
+// Mirrored in scripts/og-image/alt.txt and SHARE_IMAGE.alt (lib/content/media.ts).
 export const alt = 'BoLaGio — Familiengeführte Apartments in Bayreuth';
 export const size = { width: 1200, height: 630 };
 

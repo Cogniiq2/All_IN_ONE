@@ -3,6 +3,7 @@ import { SITE_URL } from '@/lib/content/brand';
 import { faqsByCategory } from '@/lib/faq';
 import { JsonLd, getBreadcrumbSchema, getFaqSchema } from '@/components/shared/json-ld';
 import BayreuthClient from './bayreuth-2026-client';
+import { SHARE_IMAGE } from '@/lib/content/media';
 
 /**
  * The Bayreuth location page.
@@ -22,6 +23,7 @@ export const metadata: Metadata = {
     description:
       'Orientierung in einer Festspielstadt und familiengeführte Apartments in der Bayreuther Innenstadt.',
     url: `${SITE_URL}/bayreuth-2026`,
+    images: [SHARE_IMAGE],
   },
 };
 

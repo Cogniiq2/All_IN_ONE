@@ -20,7 +20,13 @@ const nextConfig = {
     // with the `workerd` export condition — Stripe's Worker build (fetch +
     // Web Crypto). Bundled by webpack instead, the Node build is chosen and
     // pulls in node:http / child_process, which a Worker does not have.
-    serverComponentsExternalPackages: ['stripe'],
+    //
+    // `@supabase/supabase-js` is external for size: bundled by webpack it is
+    // compiled once per server layer (React Server Components and SSR/route
+    // handlers), i.e. twice — about 110 KiB gzip of duplicate code in a
+    // Worker that must stay under the 3 MiB free-plan limit. External, the
+    // OpenNext bundler includes it once.
+    serverComponentsExternalPackages: ['stripe', '@supabase/supabase-js'],
     // File tracing follows the Node resolution and would copy only Stripe's
     // Node build; the Worker build must be present for the bundler to pick.
     outputFileTracingIncludes: {

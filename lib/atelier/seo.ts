@@ -4,6 +4,7 @@ import { ATELIER_SITE } from './content';
 import { deriveAvailability, schemaAvailability } from './availability';
 import { ATELIER_VENUE } from './venue';
 import type { PublicEdition } from './types';
+import { SHARE_IMAGE } from '@/lib/content/media';
 
 /** Metadata for an Atelier page: canonical, OG, and noindex until announced. */
 export function atelierMetadata(path: string, title: string, description: string, opts: { index?: boolean } = {}): Metadata {
@@ -14,7 +15,7 @@ export function atelierMetadata(path: string, title: string, description: string
     description,
     alternates: { canonical: url },
     robots: index ? { index: true, follow: true } : { index: false, follow: true },
-    openGraph: { title, description, url, siteName: 'BoLaGio', locale: 'de_DE', type: 'website' },
+    openGraph: { title, description, url, siteName: 'BoLaGio', locale: 'de_DE', type: 'website', images: [SHARE_IMAGE] },
   };
 }
 

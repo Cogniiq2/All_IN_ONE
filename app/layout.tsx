@@ -2,6 +2,7 @@ import './globals.css';
 import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import { SITE_URL, brand } from '@/lib/content/brand';
+import { SHARE_IMAGE, SITE_ICONS } from '@/lib/content/media';
 
 /**
  * Fonts are committed to the repository (app/fonts, SIL OFL 1.1) and served from
@@ -63,12 +64,15 @@ export const metadata: Metadata = {
     description:
       'Familiengeführte Apartments in der Bayreuther Innenstadt. Direkt anfragen, persönlich betreut.',
     url: SITE_URL,
+    images: [SHARE_IMAGE],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'BoLaGio — Familiengeführte Apartments in Bayreuth',
     description: 'Familiengeführte Apartments in der Bayreuther Innenstadt.',
+    images: [SHARE_IMAGE],
   },
+  icons: SITE_ICONS,
   robots: {
     index: true,
     follow: true,

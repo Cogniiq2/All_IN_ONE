@@ -44,7 +44,7 @@ app/                      App Router routes. Each route: page.tsx (server, metad
     (control)/atelier/    Atelier operations: evenings, door check-in, refunds, enquiries
   (site)/atelier/         BoLaGio Atelier (Drink & Paint with Galerie 26) — docs/atelier/
   globals.css             Design tokens (HSL custom properties) + base layer
-  sitemap.ts, robots.ts, icon.png, apple-icon.png, opengraph-image.tsx, not-found.tsx
+  sitemap.ts, robots.ts, not-found.tsx (share image + icons are static files in public/, see SHARE_IMAGE / SITE_ICONS in lib/content/media.ts)
   _archive/               Private folder — NOT routed, not compiled into the site
 middleware.ts             Session gate + noindex/no-store headers for /admin only
 components/
@@ -114,7 +114,8 @@ npm run cf:build    # opennextjs-cloudflare build
 npm run cf:preview  # build + local worker preview
 npm run cf:deploy   # build + deploy to Cloudflare (the PREVIEW worker; production is --env production)
 npm test            # vitest
-npm run og:image    # re-render app/opengraph-image.png from scripts/og-image/design.tsx
+npm run og:image    # re-render public/opengraph-image.png from scripts/og-image/design.tsx
+./scripts/deploy-preview.sh [--check]  # free review Worker: sealed preflight, size budget, deploy, smoke test
 ./scripts/db-test.sh      # real Postgres: constraints, triggers, SKIP LOCKED, the race
 ./scripts/db-ops-check.sh # preflight → migrate → verify → rollback → re-apply
 ./scripts/atelier-db-test.sh  # Atelier DB: verify, security, race, admin, lossless rollbacks
@@ -282,7 +283,10 @@ Optimize: images · fonts · lazy loading · bundle size · layout stability · 
 
 The Worker bundle must stay under Cloudflare's size limit (3 MiB gzip on the Workers Free plan; measure
 with `npx wrangler deploy --dry-run --env staging`). The share image is therefore a static PNG
-(`npm run og:image`), not a `next/og` route: the renderer's wasm alone is ~1.4 MB.
+(`npm run og:image`), not a `next/og` route: the renderer's wasm alone is ~1.4 MB. It and the icons live in
+`public/`, not as `app/opengraph-image.png` / `app/icon.png` metadata routes (those embed the PNG in the bundle);
+every page metadata that sets `openGraph` must list `SHARE_IMAGE` (tests/share-image.test.ts).
+`@supabase/supabase-js` is a `serverComponentsExternalPackages` entry so it is bundled once, not per server layer.
 
 Fonts are self-hosted via `next/font` in `app/layout.tsx` — do **not** reintroduce an external
 font `@import` (it leaks visitor IPs pre-consent and blocks first paint).

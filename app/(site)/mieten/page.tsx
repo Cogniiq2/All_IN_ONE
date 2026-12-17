@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { SITE_URL } from '@/lib/content/brand';
 import { JsonLd, getBreadcrumbSchema } from '@/components/shared/json-ld';
 import { MietenClient } from './mieten-client';
+import { SHARE_IMAGE } from '@/lib/content/media';
 
 /**
  * Route naming.
@@ -30,6 +31,7 @@ export const metadata: Metadata = {
     description:
       'Gewerbefläche zur Miete in der Bayreuther Innenstadt, Wohnraum im Einzelfall auf Anfrage. Persönliche Beratung, Besichtigung auf Anfrage.',
     url: `${SITE_URL}/mieten`,
+    images: [SHARE_IMAGE],
   },
 };
 

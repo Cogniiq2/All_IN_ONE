@@ -4,6 +4,7 @@ import { articles, getArticleBySlug } from '@/lib/articles';
 import { SITE_URL } from '@/lib/content/brand';
 import { JsonLd, getArticleSchema, getBreadcrumbSchema } from '@/components/shared/json-ld';
 import { ArticleClient } from './article-client';
+import { SHARE_IMAGE } from '@/lib/content/media';
 
 export function generateStaticParams() {
   return articles.map((article) => ({ slug: article.slug }));
@@ -23,6 +24,7 @@ export function generateMetadata({ params }: { params: { slug: string } }): Meta
       description: article.excerpt.de,
       url: `${SITE_URL}/journal/${article.slug}`,
       publishedTime: article.publishedDate,
+      images: [SHARE_IMAGE],
     },
   };
 }

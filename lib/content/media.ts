@@ -117,3 +117,26 @@ export const brandArt = {
   /** The stacked B / L / G monogram. */
   monogram: { src: '/images/brand/bolagio-monogram.png', width: 299, height: 356 },
 } as const satisfies Record<string, BrandArt>;
+
+/**
+ * The site-wide share image (1200×630), served as a static asset — not as a
+ * Next.js `opengraph-image` route, which would embed ~60 KiB of PNG in the
+ * Worker bundle. Re-render with `npm run og:image` (scripts/og-image/).
+ *
+ * Next.js REPLACES a parent's `openGraph` when a page sets its own, so every
+ * page metadata that sets `openGraph` must list an image — this one, unless it
+ * has a better page-specific image. tests/share-image.test.ts enforces it.
+ */
+export const SHARE_IMAGE = {
+  url: '/opengraph-image.png',
+  width: 1200,
+  height: 630,
+  type: 'image/png',
+  alt: 'BoLaGio — Familiengeführte Apartments in Bayreuth',
+} as const;
+
+/** Favicons, served as static assets (public/). */
+export const SITE_ICONS = {
+  icon: [{ url: '/icon.png', type: 'image/png', sizes: '64x64' }],
+  apple: [{ url: '/apple-icon.png', type: 'image/png', sizes: '180x180' }],
+};

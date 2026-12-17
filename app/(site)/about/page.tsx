@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { SITE_URL, brand } from '@/lib/content/brand';
 import { JsonLd, getBreadcrumbSchema } from '@/components/shared/json-ld';
 import AboutClient from './about-client';
+import { SHARE_IMAGE } from '@/lib/content/media';
 
 export const metadata: Metadata = {
   title: 'Über uns — die Familie hinter BoLaGio',
@@ -13,6 +14,7 @@ export const metadata: Metadata = {
     description:
       'Ein Familienunternehmen in Bayreuth, das seine eigenen Apartments vermietet und persönlich betreut.',
     url: `${SITE_URL}/about`,
+    images: [SHARE_IMAGE],
   },
 };
 

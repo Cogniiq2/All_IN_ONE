@@ -3,6 +3,7 @@ import { articles } from '@/lib/articles';
 import { SITE_URL, brand } from '@/lib/content/brand';
 import { JsonLd, getBreadcrumbSchema } from '@/components/shared/json-ld';
 import { JournalClient } from './journal-client';
+import { SHARE_IMAGE } from '@/lib/content/media';
 
 export const metadata: Metadata = {
   title: 'Journal — Notizen aus Bayreuth',
@@ -14,6 +15,7 @@ export const metadata: Metadata = {
     description:
       'Über die Stadt, die Festspiele und das Wohnen auf Zeit, geschrieben von der Familie hinter BoLaGio.',
     url: `${SITE_URL}/journal`,
+    images: [SHARE_IMAGE],
   },
 };
 

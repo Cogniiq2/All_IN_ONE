@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Renders the share image (scripts/og-image/design.tsx) to
- * app/opengraph-image.png with the same renderer Next uses (next/og), and
+ * public/opengraph-image.png with the same renderer Next uses (next/og), and
  * checks the alt text file matches. Run after changing the design:
  *
  *   npm run og:image
@@ -33,12 +33,13 @@ try {
   const og = await import(pathToFileURL(path.join(root, 'node_modules/next/dist/compiled/@vercel/og/index.node.js')).href);
   const response = design.render(og.ImageResponse);
   const png = Buffer.from(await response.arrayBuffer());
-  writeFileSync(path.join(root, 'app/opengraph-image.png'), png);
-  // Exact match, no trailing newline: Next copies the file verbatim into og:image:alt.
+  writeFileSync(path.join(root, 'public/opengraph-image.png'), png);
+  // Exact match, no trailing newline: SHARE_IMAGE.alt in lib/content/media.ts must equal it too
+  // (tests/share-image.test.ts).
   // (Next does not track this file as a build input: after editing it, delete .next/cache.)
-  const altFile = readFileSync(path.join(root, 'app/opengraph-image.alt.txt'), 'utf8');
-  if (altFile !== design.alt) throw new Error(`app/opengraph-image.alt.txt (${JSON.stringify(altFile)}) must equal design.alt (${JSON.stringify(design.alt)})`);
-  console.log(`app/opengraph-image.png: ${design.size.width}x${design.size.height}, ${png.length} bytes`);
+  const altFile = readFileSync(path.join(root, 'scripts/og-image/alt.txt'), 'utf8');
+  if (altFile !== design.alt) throw new Error(`scripts/og-image/alt.txt (${JSON.stringify(altFile)}) must equal design.alt (${JSON.stringify(design.alt)})`);
+  console.log(`public/opengraph-image.png: ${design.size.width}x${design.size.height}, ${png.length} bytes`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

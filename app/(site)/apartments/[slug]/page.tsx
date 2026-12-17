@@ -4,6 +4,7 @@ import { apartments, getApartment } from '@/lib/content/apartments';
 import { SITE_URL, brand } from '@/lib/content/brand';
 import { JsonLd, getApartmentSchema, getBreadcrumbSchema } from '@/components/shared/json-ld';
 import { ApartmentDetailClient } from './apartment-detail-client';
+import { SHARE_IMAGE } from '@/lib/content/media';
 
 export function generateStaticParams() {
   return apartments.map((apartment) => ({ slug: apartment.slug }));
@@ -21,6 +22,7 @@ export function generateMetadata({ params }: { params: { slug: string } }): Meta
       title: `${apartment.name.de} — ${brand.name}`,
       description: apartment.intro.de,
       url: `${SITE_URL}/apartments/${apartment.slug}`,
+      images: [SHARE_IMAGE],
     },
     // Units still in renovation are not indexed: there is nothing to book yet.
     robots: apartment.status === 'in-preparation' ? { index: false, follow: true } : undefined,
