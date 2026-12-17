@@ -112,7 +112,7 @@ psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/ops/verify.sql 2>&1 | grep -E "FA
 # throwaway database deletes the kept tables by hand — the separately authorised step
 # the rollback header describes, never part of a rollback.
 psql "$TEST" -1 -v ON_ERROR_STOP=1 -q -f supabase/ops/rollback_20261217.sql
-psql "$TEST" -v ON_ERROR_STOP=1 -q -c "drop table bolagio_mail_events, bolagio_enquiry_notes, bolagio_enquiries, bolagio_ops_events, bolagio_incidents, bolagio_heartbeats;" -c "delete from bolagio_message_deliveries where kind in ('enquiry_ack', 'enquiry_notify');"
+psql "$TEST" -v ON_ERROR_STOP=1 -q -c "drop table bolagio_mail_events, bolagio_enquiry_notes, bolagio_enquiries, bolagio_ops_events, bolagio_incidents, bolagio_heartbeats, bolagio_payment_fee_requests, bolagio_payment_fees;" -c "delete from bolagio_message_deliveries where kind in ('enquiry_ack', 'enquiry_notify');"
 # 20261014 references bolagio_reservations and bolagio_turnovers: roll it back before the older sections.
 psql "$TEST" -1 -v ON_ERROR_STOP=1 -q -f supabase/ops/rollback_20261014.sql
 # 20261012 adds a column to the intents table: roll it back before the older sections.

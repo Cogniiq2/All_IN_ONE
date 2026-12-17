@@ -14,6 +14,9 @@
 --         a Supabase-style "grant all"
 --   the enquiry ledger: atomic, idempotent, two deliveries, notes append-only
 --   incidents: one open per key, priority only rises, resolved is final
+--   WP-G  the enquiry sender's lease (n8n/app routing, SKIP LOCKED, backoff,
+--         dead, requeue → queued); provider fees append-only and idempotent,
+--         from verified Stripe payments only, bounded retry; incident pages
 --   grants: anon/authenticated reach none of the new tables or functions
 -- ════════════════════════════════════════════════════════════════════════════
 
@@ -323,18 +326,197 @@ begin
   delete from bolagio_outbox_events where reference = 'AUD-TEST';
 end $$;
 
+-- ── WP-G: the application enquiry sender's lease ─────────────────────────
+do $$
+declare r1 record; r2 record; r3 record; v_ids uuid[]; v_ids2 uuid[]; v_row record; d uuid; v_failed boolean;
+begin
+  -- notify_via = 'n8n': both deliveries are recorded `skipped` at once (n8n mails the team).
+  select * into r1 from bolagio_enquiry_record(jsonb_build_object('division','residences','kind','short-stay','name','N8','email','n8@example.invalid',
+    'dedupe_key','sha256:wpg-n8n','details', jsonb_build_object('notify_via','n8n')));
+  perform t_assert((select count(*) from bolagio_message_deliveries where reference = r1.reference and status = 'skipped' and delivery_state is null) = 2,
+    'WP-G an n8n-routed enquiry records both deliveries as skipped');
+  -- notify_via = 'app': queued.
+  select * into r2 from bolagio_enquiry_record(jsonb_build_object('division','residences','kind','short-stay','name','App','email','app@example.invalid','locale','de',
+    'dedupe_key','sha256:wpg-app-1','details', jsonb_build_object('notify_via','app','message','Hallo, wir kommen zu zweit.','test',true)));
+  select * into r3 from bolagio_enquiry_record(jsonb_build_object('division','galerie','kind','artwork','name','Gal','email','gal@example.invalid',
+    'artwork_slug','blue-hour','dedupe_key','sha256:wpg-app-2','details', jsonb_build_object('notify_via','app')));
+  -- notify_via absent (sha256:ops-enquiry-0002, recorded above before the setting): pending until the sender settles it.
+  perform t_assert((select d.status from bolagio_message_deliveries d join bolagio_enquiries e on e.reference = d.reference
+                    where e.dedupe_key = 'sha256:ops-enquiry-0002' and d.kind = 'enquiry_notify') = 'pending',
+    'WP-G fixture: an enquiry without notify_via starts pending');
+
+  -- Two workers, disjoint sets (SKIP LOCKED is the mechanism; a second call sees the live leases).
+  select array_agg(delivery_id) into v_ids from bolagio_claim_enquiry_deliveries('wpg-a', 2, 120);
+  select array_agg(delivery_id) into v_ids2 from bolagio_claim_enquiry_deliveries('wpg-b', 10, 120);
+  perform t_assert(cardinality(v_ids) = 2 and cardinality(v_ids2) = 2 and not (v_ids && v_ids2),
+    'WP-G two senders lease disjoint sets: ' || coalesce(v_ids::text,'none') || ' / ' || coalesce(v_ids2::text,'none'));
+  perform t_assert(not exists (select 1 from bolagio_claim_enquiry_deliveries('wpg-c', 10, 120)), 'WP-G a live lease is not handed out again');
+  perform t_assert((select count(*) from bolagio_message_deliveries where reference in (r2.reference, r3.reference)
+                     and status = 'sending' and delivery_state = 'processing' and attempts = 1 and claim_expires_at > now()) = 4,
+    'WP-G leased rows are sending/processing with one attempt and a lease');
+  perform t_assert(not exists (select 1 from bolagio_message_deliveries d join bolagio_enquiries e on e.reference = d.reference
+                               where d.kind in ('enquiry_ack','enquiry_notify') and d.status = 'pending'
+                                 and coalesce(e.details->>'notify_via','') <> 'app'),
+    'WP-G pending deliveries of enquiries not routed to the application are settled');
+  perform t_assert((select d.status from bolagio_message_deliveries d join bolagio_enquiries e on e.reference = d.reference
+                    where e.dedupe_key = 'sha256:ops-enquiry-0002' and d.kind = 'enquiry_notify') = 'skipped',
+    'WP-G an enquiry without notify_via is never sent by the application');
+
+  -- What the sender gets: enough to render, never the free-text message.
+  update bolagio_message_deliveries set status = 'failed', retryable = true, next_attempt_at = now() - interval '1 second', claim_expires_at = null
+  where reference = r2.reference and kind = 'enquiry_ack';
+  select * into v_row from bolagio_claim_enquiry_deliveries('wpg-a', 10, 120, array['enquiry_ack']);
+  perform t_assert(v_row.reference = r2.reference and v_row.kind = 'enquiry_ack' and v_row.attempt = 2 and v_row.locale = 'de',
+    'WP-G a retryable failure past its backoff is leased again, attempt 2');
+  perform t_assert(v_row.enquiry->>'email' = 'app@example.invalid' and (v_row.enquiry->>'has_message')::boolean
+                   and not (v_row.enquiry->'details' ? 'message') and (v_row.enquiry->'details'->>'test')::boolean,
+    'WP-G the claim returns the address and details, and only whether a message exists');
+  -- Kinds filter: only acknowledgements when the team address is not configured.
+  update bolagio_message_deliveries set status = 'failed', retryable = true, next_attempt_at = now() + interval '1 hour', claim_expires_at = null
+  where reference = r3.reference;
+  perform t_assert(not exists (select 1 from bolagio_claim_enquiry_deliveries('wpg-a', 10, 120)), 'WP-G a retry inside its backoff is not leased');
+  perform t_assert(not exists (select 1 from bolagio_claim_enquiry_deliveries('wpg-a', 10, 120, '{}')), 'WP-G an empty kind list leases nothing');
+  perform t_assert(not exists (select 1 from bolagio_claim_enquiry_deliveries('wpg-a', 10, 120, array['booking_confirmation'])), 'WP-G other kinds are never leased');
+
+  -- Completion: backoff, then dead after the last attempt.
+  select id into d from bolagio_message_deliveries where reference = r2.reference and kind = 'enquiry_notify';
+  update bolagio_message_deliveries set status = 'sending', claim_expires_at = now() + interval '1 minute', attempts = 1 where id = d;
+  perform bolagio_complete_message_delivery(d, 'failed', 'resend', null, 'http_503', true);
+  select * into v_row from bolagio_message_deliveries where id = d;
+  perform t_assert(v_row.status = 'failed' and v_row.retryable and v_row.delivery_state = 'failed_retryable' and v_row.next_attempt_at > now(),
+    'WP-G a retryable failure backs off as failed_retryable');
+  update bolagio_message_deliveries set attempts = max_attempts, status = 'sending', claim_expires_at = now() + interval '1 minute' where id = d;
+  perform bolagio_complete_message_delivery(d, 'failed', 'resend', null, 'http_503', true);
+  perform t_assert((select delivery_state from bolagio_message_deliveries where id = d) = 'dead', 'WP-G the last attempt ends dead');
+  perform t_assert(not exists (select 1 from bolagio_claim_enquiry_deliveries('wpg-a', 10, 120) where delivery_id = d), 'WP-G a dead delivery is not leased');
+  -- Requeue puts it back to queued and the sender takes it.
+  perform t_assert(bolagio_requeue_message_delivery(d, 'op@example.invalid'), 'WP-G a dead delivery can be requeued');
+  perform t_assert((select status || '/' || delivery_state from bolagio_message_deliveries where id = d) = 'pending/queued', 'WP-G requeue → pending/queued');
+  perform t_assert(exists (select 1 from bolagio_claim_enquiry_deliveries('wpg-a', 10, 120) where delivery_id = d), 'WP-G a requeued delivery is leased again');
+
+  -- A lease that lapsed on the last attempt is dead (outcome unknown), not retried.
+  update bolagio_message_deliveries set attempts = max_attempts, claim_expires_at = now() - interval '1 second' where id = d;
+  perform bolagio_claim_enquiry_deliveries('wpg-a', 0, 120);
+  perform t_assert((select status || '/' || delivery_state || '/' || retryable::text from bolagio_message_deliveries where id = d) = 'failed/dead/false',
+    'WP-G a lapsed last attempt is dead');
+  -- Skipped via the sender (recipient outside the allow-list): no delivery state.
+  select id into d from bolagio_message_deliveries where reference = r2.reference and kind = 'enquiry_ack';
+  perform bolagio_complete_message_delivery(d, 'skipped', 'resend', null, 'recipient_not_allowed', false);
+  perform t_assert((select status from bolagio_message_deliveries where id = d) = 'skipped' and (select delivery_state from bolagio_message_deliveries where id = d) is null,
+    'WP-G a skipped delivery carries no delivery state');
+end $$;
+
+-- ── WP-G: provider fees, append-only, from verified payments only ────────
+do $$
+declare r record; v_n integer; v_failed boolean; v_state text; v_fee uuid;
+begin
+  insert into bolagio_payment_events (provider, provider_event_id, event_type, verification, payload, order_id, capture_id, reference, amount_cents, currency) values
+    ('stripe', array_to_string(array['evt','wpg','1'],'_'), 'payment_intent.succeeded', 'verified',   '{}'::jsonb, array_to_string(array['pi','wpg','one'],'_'),   'ch_wpg_one', 'BLG-WPG001', 42500, 'EUR'),
+    ('stripe', array_to_string(array['evt','wpg','2'],'_'), 'payment_intent.succeeded', 'unverified', '{}'::jsonb, array_to_string(array['pi','wpg','two'],'_'),   null, 'BLG-WPG002', 100, 'EUR'),
+    ('stripe', array_to_string(array['evt','wpg','3'],'_'), 'charge.refunded',          'verified',   '{}'::jsonb, array_to_string(array['pi','wpg','three'],'_'), null, 'BLG-WPG003', 100, 'EUR');
+  v_n := bolagio_enqueue_payment_fee_requests();
+  perform t_assert(v_n = 1 and exists (select 1 from bolagio_payment_fee_requests where payment_ref = 'pi_wpg_one' and booking_reference = 'BLG-WPG001' and state = 'pending'),
+    'WP-G only a verified payment_intent.succeeded gets a fee request (' || v_n || ')');
+  perform t_assert(bolagio_enqueue_payment_fee_requests() = 0, 'WP-G enqueueing twice adds nothing');
+
+  select * into r from bolagio_claim_payment_fee_requests('wpg-a', 10, 120);
+  perform t_assert(r.payment_ref = 'pi_wpg_one' and r.state = 'fetching' and r.attempts = 1, 'WP-G a fee request is leased');
+  perform t_assert(not exists (select 1 from bolagio_claim_payment_fee_requests('wpg-b', 10, 120)), 'WP-G a leased fee request is not handed out twice');
+  v_state := bolagio_defer_payment_fee_request('pi_wpg_one', 'BALANCE_TRANSACTION_PENDING');
+  perform t_assert(v_state = 'pending' and (select next_attempt_at > now() + interval '9 minutes' from bolagio_payment_fee_requests where payment_ref = 'pi_wpg_one'),
+    'WP-G a fee not yet available backs off');
+  update bolagio_payment_fee_requests set next_attempt_at = now() - interval '1 second' where payment_ref = 'pi_wpg_one';
+  perform bolagio_claim_payment_fee_requests('wpg-a', 10, 120);
+
+  select * into r from bolagio_record_payment_fee(jsonb_build_object('provider','stripe_residences','source_ref','txn_wpg_one','provider_ref','pi_wpg_one',
+    'charge_ref','ch_wpg_one','booking_reference','BLG-WPG001','fee_cents',890,'gross_cents',42500,'net_cents',41610,'currency','eur','origin','payment_verified'));
+  perform t_assert(r.recorded and r.fee_id is not null, 'WP-G a verified fee is stored');
+  v_fee := r.fee_id;
+  select * into r from bolagio_record_payment_fee(jsonb_build_object('provider','stripe_residences','source_ref','txn_wpg_one','provider_ref','pi_wpg_one',
+    'fee_cents',999,'currency','EUR','origin','payment_verified'));
+  perform t_assert(not r.recorded and r.fee_id = v_fee and (select fee_cents from bolagio_payment_fees where id = v_fee) = 890,
+    'WP-G recording the same balance transaction again changes nothing');
+  perform t_assert((select state from bolagio_payment_fee_requests where payment_ref = 'pi_wpg_one') = 'verified'
+                   and (select fee_id from bolagio_payment_fee_requests where payment_ref = 'pi_wpg_one') = v_fee,
+    'WP-G the request is settled as verified with its fee');
+  perform t_assert((select idempotency_key || '/' || currency || '/' || basis from bolagio_payment_fees where id = v_fee) = 'fee:stripe_residences:txn_wpg_one/EUR/verified',
+    'WP-G the key is fee:<provider>:<balance transaction>, currency upper-case, basis verified');
+  perform t_assert(bolagio_defer_payment_fee_request('pi_wpg_one', 'X') = 'verified', 'WP-G a verified request is never deferred');
+
+  -- PayPal (from the reconciliation fetch) has no request; it is stored the same way.
+  select * into r from bolagio_record_payment_fee(jsonb_build_object('provider','paypal','source_ref','CAPWPG1','provider_ref','CAPWPG1',
+    'fee_cents',150,'currency','EUR','origin','reconciliation'));
+  perform t_assert(r.recorded, 'WP-G a PayPal capture fee is stored');
+
+  -- Append-only and integer cents.
+  v_failed := false;
+  begin update bolagio_payment_fees set fee_cents = 1 where id = v_fee; exception when sqlstate 'BLG10' then v_failed := true; end;
+  perform t_assert(v_failed, 'WP-G a stored fee cannot be edited');
+  v_failed := false;
+  begin delete from bolagio_payment_fees where id = v_fee; exception when sqlstate 'BLG10' then v_failed := true; end;
+  perform t_assert(v_failed, 'WP-G a stored fee cannot be deleted');
+  v_failed := false;
+  begin
+    perform bolagio_record_payment_fee(jsonb_build_object('provider','paypal','source_ref','CAPWPG2','provider_ref','CAPWPG2','fee_cents',1.5,'currency','EUR','origin','reconciliation'));
+  exception when invalid_parameter_value then v_failed := true; end;
+  perform t_assert(v_failed, 'WP-G a fractional fee is refused');
+  v_failed := false;
+  begin
+    perform bolagio_record_payment_fee(jsonb_build_object('provider','paypal','source_ref','CAPWPG3','provider_ref','CAPWPG3','fee_cents',-1,'currency','EUR','origin','reconciliation'));
+  exception when check_violation then v_failed := true; end;
+  perform t_assert(v_failed, 'WP-G a negative fee is refused');
+  v_failed := false;
+  begin
+    perform bolagio_record_payment_fee(jsonb_build_object('provider','estimate','source_ref','CAPWPG4','provider_ref','CAPWPG4','fee_cents',1,'currency','EUR','origin','reconciliation'));
+  exception when check_violation then v_failed := true; end;
+  perform t_assert(v_failed, 'WP-G an unknown provider is refused');
+
+  -- Bounded retry: a non-retryable error, or the last attempt, gives up.
+  insert into bolagio_payment_fee_requests (payment_ref, max_attempts) values ('pi_wpg_four', 2);
+  perform bolagio_claim_payment_fee_requests('wpg-a', 10, 120);
+  perform t_assert(bolagio_defer_payment_fee_request('pi_wpg_four', 'NETWORK') = 'pending', 'WP-G attempt 1 of 2 backs off');
+  update bolagio_payment_fee_requests set next_attempt_at = now() - interval '1 second' where payment_ref = 'pi_wpg_four';
+  perform bolagio_claim_payment_fee_requests('wpg-a', 10, 120);
+  perform t_assert(bolagio_defer_payment_fee_request('pi_wpg_four', 'NETWORK') = 'gave_up', 'WP-G the last attempt gives up');
+  perform t_assert(not exists (select 1 from bolagio_claim_payment_fee_requests('wpg-a', 10, 120)), 'WP-G a given-up request is not retried');
+  insert into bolagio_payment_fee_requests (payment_ref) values ('pi_wpg_five');
+  perform bolagio_claim_payment_fee_requests('wpg-a', 10, 120);
+  v_state := bolagio_defer_payment_fee_request('pi_wpg_five', 'not a code', false);
+  perform t_assert(v_state = 'gave_up'
+                   and (select last_error_code from bolagio_payment_fee_requests where payment_ref = 'pi_wpg_five') = 'FEE_READ_FAILED',
+    'WP-G a non-retryable error gives up at once, with a sanitised code');
+
+  -- Nothing about the payment changed.
+  perform t_assert((select count(*) from bolagio_payment_events where provider_event_id like 'evt_wpg_%' and status = 'pending') = 3,
+    'WP-G the fee path never touches the payment-event inbox');
+end $$;
+
+-- ── WP-G: incident pages are recorded, never acknowledged ─────────────────
+do $$
+declare r record;
+begin
+  select * into r from bolagio_observe_incident('ops.test.page', 'P1', 'Page test', 'platform', null);
+  update bolagio_incidents set last_paged_at = now(), pages_delivered = pages_delivered + 1 where id = r.incident_id and resolved_at is null;
+  perform t_assert((select pages_delivered = 1 and last_paged_at is not null and acknowledged_at is null and resolved_at is null
+                    from bolagio_incidents where id = r.incident_id), 'WP-G a delivered page is recorded and acknowledges nothing');
+end $$;
+
 -- ── Grants: nothing new is reachable by a browser role ───────────────────
 do $$
 declare t text; fn text; ro text;
 begin
   foreach ro in array array['anon','authenticated'] loop
-    foreach t in array array['bolagio_enquiries','bolagio_enquiry_notes','bolagio_mail_events','bolagio_ops_events','bolagio_incidents','bolagio_heartbeats'] loop
+    foreach t in array array['bolagio_enquiries','bolagio_enquiry_notes','bolagio_mail_events','bolagio_ops_events','bolagio_incidents','bolagio_heartbeats',
+                             'bolagio_payment_fees','bolagio_payment_fee_requests'] loop
       perform t_assert(not has_table_privilege(ro, 'public.' || t, 'SELECT') and not has_table_privilege(ro, 'public.' || t, 'INSERT')
                        and not has_table_privilege(ro, 'public.' || t, 'UPDATE') and not has_table_privilege(ro, 'public.' || t, 'DELETE'),
         format('%s reaches nothing in %s', ro, t));
       perform t_assert((select relrowsecurity from pg_class where oid = ('public.' || t)::regclass), format('RLS on %s', t));
     end loop;
-    foreach fn in array array['bolagio_enquiry_record(jsonb)', 'bolagio_observe_incident(text,text,text,text,text)', 'bolagio_crockford_code(integer)', 'bolagio_claim_outbox_events_for(text,integer,integer,text[],text[])'] loop
+    foreach fn in array array['bolagio_enquiry_record(jsonb)', 'bolagio_observe_incident(text,text,text,text,text)', 'bolagio_crockford_code(integer)', 'bolagio_claim_outbox_events_for(text,integer,integer,text[],text[])',
+                              'bolagio_claim_enquiry_deliveries(text,integer,integer,text[])', 'bolagio_requeue_message_delivery(uuid,text)',
+                              'bolagio_enqueue_payment_fee_requests(integer)', 'bolagio_claim_payment_fee_requests(text,integer,integer)',
+                              'bolagio_record_payment_fee(jsonb)', 'bolagio_defer_payment_fee_request(text,text,boolean)'] loop
       perform t_assert(not has_function_privilege(ro, fn, 'execute') and has_function_privilege('service_role', fn, 'execute'),
         format('%s cannot execute %s; service_role can', ro, fn));
     end loop;

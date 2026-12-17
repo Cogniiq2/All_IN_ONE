@@ -27,6 +27,11 @@
 --     every existing row stays valid unchanged)
 --   bolagio_mail_events, bolagio_ops_events, bolagio_incidents (+
 --     bolagio_observe_incident), bolagio_heartbeats
+--   WP-G: bolagio_claim_enquiry_deliveries (the application mail sender's
+--     lease), bolagio_requeue_message_delivery resets the delivery state,
+--     bolagio_payment_fees (append-only, verified provider fees) +
+--     bolagio_payment_fee_requests (the bounded fee-fetch queue) and their
+--     four functions, incident page-delivery columns (never acknowledgement)
 --
 -- Security posture of everything new: RLS on with no policy, nothing for
 -- anon/authenticated, functions SECURITY INVOKER with a pinned search_path
@@ -548,7 +553,8 @@ begin
   elsif p_outcome in ('skipped','suppressed') then
     update bolagio_message_deliveries set
       status = p_outcome, provider = left(p_provider, 60), claim_expires_at = null, last_error = left(p_error, 400),
-      delivery_state = case when p_outcome = 'suppressed' then 'suppressed' else delivery_state end
+      -- `skipped` was never handed to a provider: no delivery state (not "processing").
+      delivery_state = case when p_outcome = 'suppressed' then 'suppressed' else null end
     where id = p_id;
   elsif p_outcome = 'failed' then
     v_retry := p_retryable and v_row.attempts < v_row.max_attempts;
@@ -593,6 +599,7 @@ declare
   v_locale text := case when p->>'locale' = 'en' then 'en' else 'de' end;
   v_details jsonb := coalesce(p->'details', '{}'::jsonb);
   v_masked text;
+  v_n8n boolean;
   attempt integer := 0;
 begin
   if p is null or jsonb_typeof(p) <> 'object' then
@@ -642,13 +649,22 @@ begin
   end if;
 
   v_masked := left(v_row.email, 1) || '***@' || split_part(v_row.email, '@', 2);
+  -- WP-G: `details.notify_via = 'n8n'` (BOLAGIO_ENQUIRY_NOTIFY_VIA, the default)
+  -- means n8n notifies the team and nobody writes to the guest: both rows are
+  -- recorded as `skipped` with the reason, so the application sender never
+  -- sends a second staff email. `app` (or no value) queues them for the sender.
+  v_n8n := v_details->>'notify_via' = 'n8n';
   insert into bolagio_message_deliveries (intent_id, reference, kind, sequence, dedupe_key, channel, locale,
-                                          destination_masked, division, subject_type, delivery_state)
+                                          destination_masked, division, subject_type, delivery_state, status, last_error)
   values (null, v_row.reference, 'enquiry_ack', 1, v_row.reference || ':enquiry_ack:1', 'email', v_row.locale,
-          v_masked, v_row.division, 'enquiry', 'queued'),
+          v_masked, v_row.division, 'enquiry',
+          case when v_n8n then null else 'queued' end, case when v_n8n then 'skipped' else 'pending' end,
+          case when v_n8n then 'notify_via_n8n: no guest acknowledgement on the n8n path' end),
          -- Internal: addressed by configuration, not by this row; German.
          (null, v_row.reference, 'enquiry_notify', 1, v_row.reference || ':enquiry_notify:1', 'email', 'de',
-          null, v_row.division, 'enquiry', 'queued')
+          null, v_row.division, 'enquiry',
+          case when v_n8n then null else 'queued' end, case when v_n8n then 'skipped' else 'pending' end,
+          case when v_n8n then 'notify_via_n8n: the team notification is sent by n8n' end)
   on conflict (dedupe_key) do nothing;
 
   return query select v_row.id, v_row.reference, true;
@@ -845,6 +861,297 @@ begin
   returning o.*;
 end $$;
 
+-- ── 13c. The application mail sender's lease (WP-G) ──────────────────────
+--
+-- The enquiry acknowledgement and team notification queued by
+-- bolagio_enquiry_record are drained by the application (lib/email/enquiry-
+-- sender.ts, scheduler job `mail.outbox`), never by n8n. One call:
+--
+--   1. settles rows whose enquiry is NOT routed to the application
+--      (`details.notify_via` other than 'app' — recorded before the setting
+--      existed): `skipped`, so a later switch to 'app' never sends a late
+--      acknowledgement or a second staff email for an old enquiry;
+--   2. marks `dead` a row whose lease lapsed on its LAST allowed attempt (the
+--      provider may have accepted it: an operator decides, Control requeues);
+--   3. leases up to p_limit app-routed rows of the requested kinds — queued,
+--      retryable after their backoff, or with a lapsed lease — under
+--      FOR UPDATE SKIP LOCKED, so two senders get disjoint sets. A retry of a
+--      lapsed lease is safe: the provider idempotency key is the row id.
+--
+-- Returns what rendering needs and nothing else; the enquiry's free-text
+-- message stays out (the templates never echo it).
+create or replace function bolagio_claim_enquiry_deliveries(
+  p_worker        text,
+  p_limit         integer default 20,
+  p_lease_seconds integer default 120,
+  p_kinds         text[] default array['enquiry_ack','enquiry_notify']
+) returns table (delivery_id uuid, kind text, attempt integer, max_attempts integer, reference text, locale text, enquiry jsonb)
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare v_kinds text[];
+begin
+  update bolagio_message_deliveries d set
+    status = 'skipped', claim_expires_at = null, delivery_state = null,
+    last_error = 'notify_via_n8n: not routed to the application sender'
+  from bolagio_enquiries e
+  where e.reference = d.reference and d.kind in ('enquiry_ack','enquiry_notify') and d.status = 'pending'
+    and coalesce(e.details->>'notify_via', '') <> 'app';
+
+  update bolagio_message_deliveries d set
+    status = 'failed', retryable = false, delivery_state = 'dead', claim_expires_at = null, failed_at = now(),
+    last_error = 'lease lapsed on the last attempt; the outcome is unknown (requeue after checking the provider)'
+  where d.kind in ('enquiry_ack','enquiry_notify') and d.status = 'sending'
+    and d.claim_expires_at is not null and d.claim_expires_at < now() and d.attempts >= d.max_attempts;
+
+  v_kinds := array(select k from unnest(coalesce(p_kinds, '{}'::text[])) k where k in ('enquiry_ack','enquiry_notify'));
+  if cardinality(v_kinds) = 0 or coalesce(p_limit, 0) <= 0 then
+    return;
+  end if;
+
+  return query
+  with claimable as (
+    select d.id from bolagio_message_deliveries d
+    join bolagio_enquiries e on e.reference = d.reference
+    where d.kind = any(v_kinds)
+      and e.details->>'notify_via' = 'app'
+      and d.attempts < d.max_attempts
+      and (d.status = 'pending'
+           or (d.status = 'failed' and d.retryable and (d.next_attempt_at is null or d.next_attempt_at <= now()))
+           or (d.status = 'sending' and d.claim_expires_at is not null and d.claim_expires_at < now()))
+    order by d.created_at
+    limit least(100, p_limit)
+    for update of d skip locked
+  ), claimed as (
+    update bolagio_message_deliveries d set
+      status = 'sending', delivery_state = 'processing', attempts = d.attempts + 1,
+      claim_expires_at = now() + make_interval(secs => greatest(30, least(3600, coalesce(p_lease_seconds, 120))))
+    from claimable c where d.id = c.id
+    returning d.id as c_id, d.kind as c_kind, d.attempts as c_attempts, d.max_attempts as c_max, d.reference as c_ref, d.locale as c_locale
+  )
+  select c.c_id, c.c_kind, c.c_attempts::integer, c.c_max::integer, c.c_ref, c.c_locale,
+         jsonb_build_object('reference', e.reference, 'division', e.division, 'kind', e.kind, 'locale', e.locale,
+                            'name', e.name, 'email', e.email, 'received_at', e.received_at,
+                            'details', e.details - 'message', 'has_message', coalesce(e.details->>'message', '') <> '',
+                            'artwork_slug', e.artwork_slug, 'correlation_id', e.correlation_id)
+  from claimed c join bolagio_enquiries e on e.reference = c.c_ref;
+end $$;
+
+-- An operator's explicit retry of a delivery that failed for good (#6), now
+-- also putting the delivery state back to `queued` so Control does not keep
+-- showing `dead` for a row the sender will pick up again.
+create or replace function bolagio_requeue_message_delivery(p_id uuid, p_actor text) returns boolean
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare v_row bolagio_message_deliveries;
+begin
+  select * into v_row from bolagio_message_deliveries where id = p_id for update;
+  if not found or v_row.status <> 'failed' then return false; end if;
+  update bolagio_message_deliveries set
+    status = 'pending', retryable = true, next_attempt_at = null, claim_expires_at = null,
+    max_attempts = greatest(max_attempts, attempts + 3),
+    requeued_at = now(), requeued_by = left(p_actor, 200),
+    delivery_state = case when v_row.delivery_state is null then null else 'queued' end
+  where id = p_id;
+  return true;
+end $$;
+
+-- ── 13d. Provider fees, from the provider's own figures (WP-G, 04 §4.7) ──
+--
+-- A fee is stored only as the provider reported it: a Stripe balance
+-- transaction's `fee` (read-only GET after the payment was verified) or a
+-- PayPal capture's `seller_receivable_breakdown.paypal_fee` (from the
+-- reconciliation fetch). Never estimated. Append-only, one row per provider
+-- figure (`fee:<provider>:<source ref>`, the key lib/reconciliation/fees.ts
+-- derives), so a re-run or a second worker adds nothing.
+--
+-- Nothing here touches a booking, a payment state or the payment-event inbox:
+-- fee fetching can fail for ever without changing what a guest paid.
+create table if not exists bolagio_payment_fees (
+  id                 uuid primary key default gen_random_uuid(),
+  provider           text not null check (provider in ('stripe_residences','paypal')),
+  idempotency_key    text not null unique check (idempotency_key ~ '^fee:(stripe_residences|paypal):[A-Za-z0-9_-]{3,200}$'),
+  source_ref         text not null check (source_ref ~ '^[A-Za-z0-9_-]{3,200}$'),
+  provider_ref       text not null check (provider_ref ~ '^[A-Za-z0-9_-]{3,200}$'),
+  charge_ref         text check (charge_ref is null or charge_ref ~ '^[A-Za-z0-9_-]{3,200}$'),
+  booking_reference  text check (booking_reference is null or booking_reference ~ '^[A-Z]{3}-[0-9A-Z-]{4,32}$'),
+  fee_cents          integer not null check (fee_cents >= 0),
+  gross_cents        integer,
+  net_cents          integer,
+  currency           char(3) not null check (currency ~ '^[A-Z]{3}$'),
+  basis              text not null default 'verified' check (basis = 'verified'),
+  origin             text not null check (origin in ('payment_verified','reconciliation')),
+  occurred_at        timestamptz,
+  recorded_at        timestamptz not null default now(),
+  constraint bolagio_payment_fees_key_shape check (idempotency_key = 'fee:' || provider || ':' || source_ref)
+);
+create index if not exists bolagio_payment_fees_provider_ref_idx on bolagio_payment_fees (provider, provider_ref);
+create index if not exists bolagio_payment_fees_booking_idx on bolagio_payment_fees (booking_reference) where booking_reference is not null;
+comment on table bolagio_payment_fees is
+  'Provider-reported payment fees (basis verified). Append-only; one row per provider figure. No personal data.';
+
+drop trigger if exists bolagio_payment_fees_append_only on bolagio_payment_fees;
+create trigger bolagio_payment_fees_append_only
+  before update or delete on bolagio_payment_fees
+  for each row execute function bolagio_append_only_guard();
+
+-- The bounded retry path: one row per verified Stripe (Residences) payment
+-- whose fee has not been read yet. A balance transaction can lag the charge;
+-- the request is retried with backoff and gives up after max_attempts (the
+-- payment then shows "fee not verified" — never an estimate).
+create table if not exists bolagio_payment_fee_requests (
+  payment_ref       text primary key check (payment_ref ~ '^pi_[A-Za-z0-9_]{3,200}$'),
+  provider          text not null default 'stripe_residences' check (provider = 'stripe_residences'),
+  booking_reference text check (booking_reference is null or booking_reference ~ '^[A-Z]{3}-[0-9A-Z-]{4,32}$'),
+  state             text not null default 'pending' check (state in ('pending','fetching','verified','gave_up')),
+  attempts          smallint not null default 0 check (attempts >= 0),
+  max_attempts      smallint not null default 8 check (max_attempts between 1 and 50),
+  next_attempt_at   timestamptz not null default now(),
+  claim_expires_at  timestamptz,
+  last_error_code   text check (last_error_code is null or last_error_code ~ '^[A-Z][A-Z0-9_]{1,60}$'),
+  fee_id            uuid references bolagio_payment_fees(id) on delete restrict,
+  first_seen_at     timestamptz not null default now(),
+  updated_at        timestamptz not null default now(),
+  constraint bolagio_payment_fee_requests_verified_shape check ((state = 'verified') = (fee_id is not null))
+);
+create index if not exists bolagio_payment_fee_requests_due_idx on bolagio_payment_fee_requests (next_attempt_at) where state in ('pending','fetching');
+comment on table bolagio_payment_fee_requests is
+  'Verified Stripe (Residences) payments whose fee is still to be read from the balance transaction. Ops queue; no personal data.';
+
+do $$ begin
+  create trigger bolagio_payment_fee_requests_touch before update on bolagio_payment_fee_requests
+    for each row execute function bolagio_touch_updated_at();
+exception when duplicate_object then null; end $$;
+
+-- Every verified Stripe `payment_intent.succeeded` in the inbox gets a fee
+-- request, once. Reads the inbox; never writes to it. `provider::text`: the
+-- enum value 'stripe' arrives with #16, and this must stand without it.
+create or replace function bolagio_enqueue_payment_fee_requests(p_limit integer default 200)
+returns integer
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare v_count integer;
+begin
+  insert into bolagio_payment_fee_requests (payment_ref, booking_reference)
+  select x.order_id, x.reference from (
+    select distinct on (e.order_id) e.order_id,
+           case when e.reference ~ '^[A-Z]{3}-[0-9A-Z-]{4,32}$' then e.reference end as reference
+    from bolagio_payment_events e
+    where e.provider::text = 'stripe' and e.verification = 'verified' and e.event_type = 'payment_intent.succeeded'
+      and e.order_id ~ '^pi_[A-Za-z0-9_]{3,200}$'
+      and not exists (select 1 from bolagio_payment_fee_requests r where r.payment_ref = e.order_id)
+    order by e.order_id, e.received_at
+    limit greatest(1, least(1000, coalesce(p_limit, 200)))
+  ) x
+  on conflict (payment_ref) do nothing;
+  get diagnostics v_count = row_count;
+  return v_count;
+end $$;
+
+create or replace function bolagio_claim_payment_fee_requests(
+  p_worker text, p_limit integer default 20, p_lease_seconds integer default 120
+) returns setof bolagio_payment_fee_requests
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  -- A lease that lapsed on the last attempt gives up (no infinite retry).
+  update bolagio_payment_fee_requests set state = 'gave_up', claim_expires_at = null,
+    last_error_code = coalesce(last_error_code, 'LEASE_LAPSED')
+  where state = 'fetching' and claim_expires_at < now() and attempts >= max_attempts;
+
+  return query
+  with claimable as (
+    select r.payment_ref from bolagio_payment_fee_requests r
+    where r.attempts < r.max_attempts
+      and ((r.state = 'pending' and r.next_attempt_at <= now())
+           or (r.state = 'fetching' and r.claim_expires_at < now()))
+    order by r.next_attempt_at
+    limit greatest(1, least(100, coalesce(p_limit, 20)))
+    for update skip locked
+  )
+  update bolagio_payment_fee_requests r set
+    state = 'fetching', attempts = r.attempts + 1,
+    claim_expires_at = now() + make_interval(secs => greatest(30, least(3600, coalesce(p_lease_seconds, 120))))
+  from claimable c where r.payment_ref = c.payment_ref
+  returning r.*;
+end $$;
+
+-- Store one provider-reported fee (idempotent) and, for a Stripe payment,
+-- settle its request. p (jsonb): provider, source_ref, provider_ref, fee_cents,
+-- currency, origin; optional charge_ref, booking_reference, gross_cents,
+-- net_cents, occurred_at.
+create or replace function bolagio_record_payment_fee(p jsonb)
+returns table (fee_id uuid, recorded boolean)
+language plpgsql
+set search_path = public, pg_temp
+as $$
+#variable_conflict use_column
+declare v_id uuid; v_key text; v_new boolean := false;
+begin
+  if p is null or jsonb_typeof(p) <> 'object' then
+    raise exception 'bolagio_record_payment_fee: payload must be an object' using errcode = '22023';
+  end if;
+  if jsonb_typeof(p->'fee_cents') <> 'number' or (p->>'fee_cents')::numeric <> trunc((p->>'fee_cents')::numeric) then
+    raise exception 'bolagio_record_payment_fee: fee_cents must be an integer' using errcode = '22023';
+  end if;
+  v_key := 'fee:' || coalesce(p->>'provider', '') || ':' || coalesce(p->>'source_ref', '');
+
+  insert into bolagio_payment_fees (provider, idempotency_key, source_ref, provider_ref, charge_ref, booking_reference,
+                                    fee_cents, gross_cents, net_cents, currency, origin, occurred_at)
+  values (p->>'provider', v_key, p->>'source_ref', p->>'provider_ref', nullif(p->>'charge_ref', ''),
+          nullif(p->>'booking_reference', ''), (p->>'fee_cents')::integer,
+          (p->>'gross_cents')::integer, (p->>'net_cents')::integer, upper(p->>'currency'),
+          coalesce(p->>'origin', 'payment_verified'), (p->>'occurred_at')::timestamptz)
+  on conflict (idempotency_key) do nothing
+  returning id into v_id;
+  v_new := v_id is not null;
+  if v_id is null then
+    select f.id into v_id from bolagio_payment_fees f where f.idempotency_key = v_key;
+  end if;
+
+  if p->>'provider' = 'stripe_residences' then
+    update bolagio_payment_fee_requests r set state = 'verified', fee_id = v_id, claim_expires_at = null, last_error_code = null
+    where r.payment_ref = p->>'provider_ref' and r.state <> 'verified';
+  end if;
+  return query select v_id, v_new;
+end $$;
+
+-- A fee could not be read (yet): back off, or give up after max_attempts or
+-- when the error is not worth retrying. Returns the request's new state.
+create or replace function bolagio_defer_payment_fee_request(p_payment_ref text, p_error_code text, p_retryable boolean default true)
+returns text
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare v_row bolagio_payment_fee_requests; v_code text;
+begin
+  select * into v_row from bolagio_payment_fee_requests where payment_ref = p_payment_ref for update;
+  if not found or v_row.state = 'verified' then return coalesce(v_row.state, 'not_found'); end if;
+  v_code := case when p_error_code ~ '^[A-Z][A-Z0-9_]{1,60}$' then p_error_code else 'FEE_READ_FAILED' end;
+  if not coalesce(p_retryable, true) or v_row.attempts >= v_row.max_attempts then
+    update bolagio_payment_fee_requests set state = 'gave_up', claim_expires_at = null, last_error_code = v_code where payment_ref = p_payment_ref;
+    return 'gave_up';
+  end if;
+  update bolagio_payment_fee_requests set state = 'pending', claim_expires_at = null, last_error_code = v_code,
+    next_attempt_at = now() + make_interval(secs => least(6 * 3600, power(2, least(v_row.attempts, 10))::integer * 300))
+  where payment_ref = p_payment_ref;
+  return 'pending';
+end $$;
+
+-- ── 13e. Incident pages: delivered is recorded, never acknowledgement ────
+-- n8n W3 reports through POST /api/internal/ops/ack that a page reached a
+-- channel. That moves these two facts only; acknowledging and resolving stay
+-- signed-in Control commands (acknowledged_*/resolved_* are never written by it).
+alter table bolagio_incidents
+  add column if not exists last_paged_at   timestamptz,
+  add column if not exists pages_delivered integer not null default 0;
+do $$ begin
+  alter table bolagio_incidents add constraint bolagio_incidents_pages_delivered_check check (pages_delivered >= 0);
+exception when duplicate_object then null; end $$;
+
 -- ── 14. Privileges ────────────────────────────────────────────────────────
 alter table bolagio_enquiries      enable row level security;
 alter table bolagio_enquiry_notes  enable row level security;
@@ -852,15 +1159,19 @@ alter table bolagio_mail_events    enable row level security;
 alter table bolagio_ops_events     enable row level security;
 alter table bolagio_incidents      enable row level security;
 alter table bolagio_heartbeats     enable row level security;
+alter table bolagio_payment_fees   enable row level security;
+alter table bolagio_payment_fee_requests enable row level security;
 
 revoke all on bolagio_enquiries, bolagio_enquiry_notes, bolagio_mail_events,
-              bolagio_ops_events, bolagio_incidents, bolagio_heartbeats
+              bolagio_ops_events, bolagio_incidents, bolagio_heartbeats,
+              bolagio_payment_fees, bolagio_payment_fee_requests
   from anon, authenticated;
-grant select, insert, update, delete on bolagio_enquiries, bolagio_mail_events, bolagio_incidents, bolagio_heartbeats
+grant select, insert, update, delete on bolagio_enquiries, bolagio_mail_events, bolagio_incidents, bolagio_heartbeats,
+  bolagio_payment_fee_requests
   to service_role;
-grant select, insert on bolagio_enquiry_notes, bolagio_ops_events to service_role;
+grant select, insert on bolagio_enquiry_notes, bolagio_ops_events, bolagio_payment_fees to service_role;
 -- Append-only, even for the service role (as bolagio_admin_audit_log above).
-revoke update, delete, truncate on bolagio_enquiry_notes, bolagio_ops_events from service_role;
+revoke update, delete, truncate on bolagio_enquiry_notes, bolagio_ops_events, bolagio_payment_fees from service_role;
 
 do $$
 declare fn text;
@@ -877,7 +1188,13 @@ begin
     'bolagio_claim_payment_events(text,integer)',
     'bolagio_record_payment_event(bolagio_external_provider,text,text,text,jsonb,timestamp with time zone,timestamp with time zone,text,text,text,text,integer,character)',
     'bolagio_begin_message_delivery(text,text,text,text,text,text,text,text,uuid,integer,integer)',
-    'bolagio_complete_message_delivery(uuid,text,text,text,text,boolean)'
+    'bolagio_complete_message_delivery(uuid,text,text,text,text,boolean)',
+    'bolagio_claim_enquiry_deliveries(text,integer,integer,text[])',
+    'bolagio_requeue_message_delivery(uuid,text)',
+    'bolagio_enqueue_payment_fee_requests(integer)',
+    'bolagio_claim_payment_fee_requests(text,integer,integer)',
+    'bolagio_record_payment_fee(jsonb)',
+    'bolagio_defer_payment_fee_request(text,text,boolean)'
   ] loop
     execute format('revoke all on function %s from public, anon, authenticated', fn);
     execute format('grant execute on function %s to service_role', fn);

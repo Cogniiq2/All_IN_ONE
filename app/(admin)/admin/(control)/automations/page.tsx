@@ -25,13 +25,19 @@ export default async function AutomationsPage() {
   await requireOperator('view', '/admin/automations');
   const [board, outbox, signals, operator, center] = await Promise.all([loadAutomationsBoard(), loadRecentOutbox(40), loadIntegrationSignals(), currentOperator(), loadAutomationCenter()]);
   const mayRequeue = can(operator?.role, 'requeue_automation') && !operator?.preview;
+  const demo = coreSource() === 'demo';
+  // Shown to a role that may act; disabled with the reason in the preview and on demonstration data.
+  // The server actions refuse both on their own (lib/admin/automation-actions.ts).
+  const readOnly = operator?.preview || demo ? 'Preview — read-only' : null;
+  const runNow = can(operator?.role, 'automation.run') ? readOnly : undefined;
+  const requeue = can(operator?.role, 'requeue_automation') ? readOnly : undefined;
 
   return (
     <>
       <SystemTabs />
       <PageHeader eyebrow="Behind the scenes" title="Automations" description="Scheduled jobs, n8n workflows, the outbox, guest messages and what the platform last said. Delivered means a provider confirmed it; nothing else counts." actions={<RefreshControl loadedAt={board.loadedAt} every={60} />} />
 
-      <AutomationCenterSections center={center} demo={coreSource() === 'demo'} />
+      <AutomationCenterSections center={center} demo={demo} runNow={runNow} requeue={requeue} />
 
       <h2 className="bc-h2 mt-10 mb-2">Guest messages</h2>
 

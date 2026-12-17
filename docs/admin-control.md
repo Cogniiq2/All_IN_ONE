@@ -124,6 +124,7 @@ interface has no browser-side Supabase client.
 | Read enquiries (`enquiries.view`; also allowed for the preview viewer) | ✓ | ✓ | ✓ |
 | Set enquiry status, owner, follow-up; add notes (`enquiries.edit`) | | ✓ | ✓ |
 | Acknowledge / resolve incidents (`ops.resolve`) | | ✓ | ✓ |
+| Run a safe scheduled job now (`automation.run`; `booking.reconcile` also needs `run_reconciliation_pass`) | | ✓ | ✓ |
 | Read finance (`finance.view`) | ✓ | ✓ | ✓ |
 | Post expenses, upload documents, record minibar, stage/commit imports (`finance.edit`) | | ✓ | ✓ |
 | Reclassify, reverse, confirm matches, hand a period to review (`finance.review`) | | ✓ | ✓ |
@@ -368,7 +369,65 @@ in review, partly refunded orders with a remainder, outbox dead letters) is all-
 was measured and is zero (O-01); the "Needs you" nav count shows "Not fully measured" instead of a number
 when a source could not be read.
 
-Known gaps: no Stripe fee storage, so live payment fees read "not verified"; no edition-cost entry UI
+Known gaps: no edition-cost entry UI
 (costs are read from `atelier.edition_costs`); Atelier private enquiries stay in the Atelier tab, not in
 the enquiries inbox; the follow-up update is last-write-wins; `SCHEDULER_TRIGGER_ENABLED` in
 `lib/admin/automation-center.ts` is pinned to `wrangler.jsonc` by a test and must change with it.
+
+## Automation acknowledgement and recovery (WP-G, Dec 2026)
+
+**Automation Center → Mail, fees and pages.** Three cards, each with its own load state (demo data in
+`fixture` / `preview`, unknown when unconfigured, awaiting infrastructure when the #17 objects are
+missing — never green when unknown):
+
+| Card | Shows | Source |
+|---|---|---|
+| Enquiry mail (application sender) | who mails the team (`BOLAGIO_ENQUIRY_NOTIFY_VIA`), whether the core sender can send (reason by variable name), queued / retrying / dead, accepted in 24 h | `bolagio_message_deliveries` (`enquiry_ack`, `enquiry_notify`), `lib/email/enquiry-sender.ts` |
+| Stripe fees (Residences) | verified (stored), pending, gave up, last stored | `bolagio_payment_fees`, `bolagio_payment_fee_requests` (`lib/reconciliation/fee-store.ts`) |
+| Incident pages (n8n W3) | last page delivered; open P0/P1 and how many had a page delivered | `bolagio_incidents.last_paged_at` (`POST /api/internal/ops/ack`) |
+
+The Health page's **Email** card now reads the core sender: not configured → unknown; nothing sent in
+24 h → unknown; otherwise the failure rate.
+
+**Run now** (`lib/admin/run-now.ts`, `lib/admin/automation-actions.ts`): `mail.outbox`, `recon.recent`,
+`ops.incidents`, `beds24.inventory`, `booking.reconcile` (also needs `run_reconciliation_pass`) and
+`payments.fees`. Each is exactly the scheduler's job (`runScheduledJob`, inside `beat()`, so the
+heartbeat records the run; a job whose prerequisites are missing is skipped and writes no heartbeat).
+Refused in the preview demo and on demonstration data ("Preview — read-only"); at most once a minute per
+job (per isolate and, across isolates, by the heartbeat's `last_started_at`); audited as
+`automation.run_now`, plus an ops event `cron.job.run_now`. Starting a job by hand never makes the
+scheduler "enabled": while the cron trigger is off, no job is reported late and no stale-heartbeat
+incident is raised (`heartbeatConditions` in `lib/ops/incidents.ts` only runs with the trigger on).
+
+**Dead letters.** One delivery: *Requeue delivery* (existing). Every dead enquiry delivery of one kind
+(at most 50 per click): *Requeue dead acknowledgements / team notifications* — the same
+`bolagio_requeue_message_delivery` per row (now also resetting `delivery_state` to `queued`), one audit
+entry `delivery.requeue_bulk` with the counts. Guest booking messages are requeued one by one. Atelier
+email-outbox dead letters are counted but **cannot be requeued from Control yet** (open item).
+
+**Incident pages.** n8n W3 reports a page delivered through `POST /api/internal/ops/ack` (HMAC v2;
+`docs/n8n-booking-contract.md` §4b). It records delivery only; acknowledging and resolving stay here.
+The watchdog heartbeat `n8n.watchdog` is recorded by the signed health poll (`/api/internal/health`).
+
+**MFA enrolment QR.** The enrolment step shows the `otpauth://` link as an inline SVG QR code, computed
+on the server from the existing `qrcode` dependency (`lib/qr/svg.ts`; no new library, no image request,
+no `innerHTML`), next to the typed key and the device link. Nothing about verification changed.
+
+### Cloudflare rate-limiting rule for `/admin/login` (owner, dashboard only)
+
+The in-isolate sign-in limit (8/min) is not global. Add one rate-limiting rule on the zone that serves
+Control (Security → WAF → Rate limiting rules → *Create rule*), available on the Free plan (one rule,
+10-second period):
+
+| Field | Value |
+|---|---|
+| Rule name | `control-login` |
+| If incoming requests match | `(http.request.uri.path eq "/admin/login" and http.request.method eq "POST")` |
+| Characteristics | IP (the Free plan's only option) |
+| Requests / period | 5 requests per 10 seconds |
+| Action | Block, duration 10 seconds (Free plan maximum) |
+
+Server actions post to the page's own path, so the rule covers the password step and the MFA step.
+On a paid plan, prefer a longer period (e.g. 20 requests per 10 minutes, block 10 minutes) and add
+the same rule for `/admin/login` on the `bolagio-preview` / staging hostname. This is a dashboard
+change, not code; nothing in the repository enables it.

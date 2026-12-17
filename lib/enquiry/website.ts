@@ -35,6 +35,7 @@
 import type { DeliveryFailure, DeliveryResult, ErrorCategory } from '@/lib/gallery/enquiry';
 import type { EnquiryRecordInput } from '@/lib/platform/schema';
 import { plain, summaryLine, type LedgerOutcome, type LedgerRecorder } from '@/lib/enquiry/ledger';
+import type { EnquiryNotifyVia } from '@/lib/enquiry/notify-via';
 
 export const WEBSITE_ENQUIRY_SCHEMA = 'bolagio.website-enquiry.v1';
 
@@ -110,6 +111,11 @@ export interface WebsiteEnquiryDeps {
    * Success is still reported only when n8n accepted — the ledger adds durability, not a promise.
    */
   record?: LedgerRecorder | null;
+  /**
+   * BOLAGIO_ENQUIRY_NOTIFY_VIA (lib/enquiry/notify-via.ts). Default 'n8n'. With 'app' and a recorded
+   * ledger row, n8n is not called: the application sender mails the guest and the team.
+   */
+  notifyVia?: EnquiryNotifyVia;
 }
 
 /* ── Sanitising ─────────────────────────────────────────────────────────── */
@@ -268,7 +274,7 @@ export function dedupeKey(v: Extract<Normalised, { ok: true }>['value'], now: Da
 type Value = Extract<Normalised, { ok: true }>['value'];
 
 /** Normalised fields only — no HTML, no rendered text; the column holds data, not a message. */
-export function ledgerInput(v: Value, key: string, environment: string, correlationId: string): EnquiryRecordInput {
+export function ledgerInput(v: Value, key: string, environment: string, correlationId: string, notifyVia: EnquiryNotifyVia = 'n8n'): EnquiryRecordInput {
   const stay = v.stay;
   const t = v.tenancy;
   return {
@@ -287,6 +293,8 @@ export function ledgerInput(v: Value, key: string, environment: string, correlat
       payment: v.payment,
       source: v.source,
       message: plain(v.contact.message),
+      // Read by bolagio_enquiry_record: 'n8n' records both deliveries skipped (n8n mails the team).
+      notify_via: notifyVia,
     },
     summary: summaryLine([
       v.kind,
@@ -320,12 +328,19 @@ export async function handleWebsiteEnquiry(body: Record<string, unknown>, deps: 
   let ledger: LedgerOutcome | null = null;
   if (deps.record) {
     try {
-      ledger = await deps.record(ledgerInput(n.value, key, deps.environment, deps.newId()));
+      ledger = await deps.record(ledgerInput(n.value, key, deps.environment, deps.newId(), deps.notifyVia ?? 'n8n'));
     } catch {
       ledger = { state: 'failed', code: 'other' };
     }
   }
   const recorded = ledger?.state === 'recorded' ? ledger : null;
+
+  // notify via the application: the ledger holds the lead and its two queued deliveries, so
+  // n8n is not called (no second staff email). Without a ledger row n8n remains the fallback.
+  if (recorded && deps.notifyVia === 'app') {
+    deps.seen.set(key, { reference: recorded.reference, until: t + DUPLICATE_WINDOW_MS, accepted: true });
+    return { status: recorded.created ? 'delivered' : 'duplicate', reference: recorded.reference, httpStatus: 200 };
+  }
 
   if (!deps.deliver) return { status: 'not_configured', httpStatus: 503 };
 

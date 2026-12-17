@@ -31,6 +31,8 @@ import { collectHealth, type HealthCard, type HealthInput, type ProbeResult } fr
 import { JOBS } from './scheduler';
 import { jobPrerequisite } from './jobs';
 import { deployedVersion } from './version';
+import { coreEmailConfig } from '@/lib/email/config';
+import { enquirySenderState } from '@/lib/email/enquiry-sender';
 
 const PROBE_TIMEOUT_MS = 2_000;
 
@@ -88,6 +90,25 @@ async function failedVerifications(since: string): Promise<number | null> {
   });
 }
 
+/**
+ * The core email sender (lib/email/enquiry-sender.ts): configured only when the
+ * transport can send; counts from the delivery ledger, last 24 h. A ledger that
+ * cannot be read is null → `unknown`, never green.
+ */
+async function emailHealth(since: string): Promise<{ configured: boolean; sent24h: number; failed24h: number; lastDeliveryEventAt: string | null } | null> {
+  if (enquirySenderState(coreEmailConfig()).state !== 'ready') return { configured: false, sent24h: 0, failed24h: 0, lastDeliveryEventAt: null };
+  return safe(async () => {
+    const t = () => supabaseAdmin().from('bolagio_message_deliveries');
+    const [sent, failed, last] = await Promise.all([
+      t().select('id', { count: 'exact', head: true }).eq('status', 'sent').gte('sent_at', since),
+      t().select('id', { count: 'exact', head: true }).eq('status', 'failed').gte('failed_at', since),
+      t().select('last_event_at').not('last_event_at', 'is', null).order('last_event_at', { ascending: false }).limit(1).maybeSingle(),
+    ]);
+    if (sent.error || failed.error || last.error) throw sent.error ?? failed.error ?? last.error;
+    return { configured: true, sent24h: sent.count ?? 0, failed24h: failed.count ?? 0, lastDeliveryEventAt: (last.data as { last_event_at?: string } | null)?.last_event_at ?? null };
+  });
+}
+
 async function reconciliationIncidents(): Promise<{ openP0: number; openP1: number } | null> {
   return safe(async () => {
     const { data, error } = await supabaseAdmin().from('bolagio_incidents').select('priority').like('dedupe_key', 'recon:%').is('resolved_at', null).limit(500);
@@ -114,7 +135,7 @@ export async function gatherHealthInput(now: Date = new Date()): Promise<HealthI
   const coreHeartbeatsP: Promise<Map<string, HeartbeatRow> | null> = coreConfigured ? safe(() => loadHeartbeats(coreTarget(supabaseAdmin() as unknown as OpsDb))) : Promise.resolve(null);
   const atelierHeartbeatsP: Promise<Map<string, HeartbeatRow> | null> = atelier.database.configured ? safe(() => loadHeartbeats(atelierTarget(atelierDb() as unknown as OpsDb))) : Promise.resolve(null);
 
-  const [coreProbe, atelierProbe, coreHeartbeats, atelierHeartbeats, queues, signals, stripeLast, paypalLast, failedVerif, recon] = await Promise.all([
+  const [coreProbe, atelierProbe, coreHeartbeats, atelierHeartbeats, queues, signals, stripeLast, paypalLast, failedVerif, recon, email] = await Promise.all([
     coreConfigured ? probe(() => supabaseAdmin().from('bolagio_units').select('id', { head: true, count: 'exact' }).limit(1)) : Promise.resolve(null),
     atelier.database.configured ? probe(() => atelierDb().from('editions').select('id', { head: true, count: 'exact' }).limit(1)) : Promise.resolve(null),
     coreHeartbeatsP,
@@ -125,6 +146,7 @@ export async function gatherHealthInput(now: Date = new Date()): Promise<HealthI
     coreConfigured ? lastVerifiedPayment('paypal') : Promise.resolve(null),
     coreConfigured ? failedVerifications(since24h) : Promise.resolve(null),
     coreConfigured ? reconciliationIncidents() : Promise.resolve(null),
+    coreConfigured ? emailHealth(since24h) : Promise.resolve(null),
   ]);
 
   const queueRows = queues && queues.ok ? queues.data : null;
@@ -147,8 +169,8 @@ export async function gatherHealthInput(now: Date = new Date()): Promise<HealthI
     stripeAtelier: { configured: atelier.stripe.configured, lastVerifiedAt: null },
     paypal: { configured: Boolean(paypal.clientId && paypal.clientSecret), lastVerifiedAt: paypalLast ?? paypalSignal },
     beds24: { configured: beds24Mode() === 'live' && Boolean(beds24.refreshToken), importHeartbeat: heartbeat('beds24.import', 'core'), lastTokenRefreshAt: null },
-    // The shared sender and its delivery webhook are not connected yet (awaiting infrastructure).
-    email: null,
+    // The core sender (enquiry mail). Not configured → unknown; nothing sent in 24 h → unknown.
+    email,
     n8nHeartbeat: coreConfigured ? (coreHeartbeats ? coreHeartbeats.get('n8n.watchdog') ?? null : undefined) : null,
     schedulerHeartbeats: heartbeatsReadable ? expectedJobs.map((j) => ({ key: j.heartbeat, expectedEverySeconds: j.expectedEverySeconds, row: heartbeat(j.heartbeat, j.database) })) : null,
     webhooks: queueRows

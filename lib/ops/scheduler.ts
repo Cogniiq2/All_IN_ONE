@@ -40,7 +40,8 @@ export type JobKey =
   | 'recon.recent'
   | 'recon.daily'
   | 'ops.incidents'
-  | 'retention.daily';
+  | 'retention.daily'
+  | 'payments.fees';
 
 export interface BerlinClock {
   /** 0–59 */
@@ -88,7 +89,7 @@ export const JOBS: readonly JobSpec[] = [
     expectedEverySeconds: 5 * 60,
     timeoutMs: 20_000,
     due: every,
-    description: 'Shared transactional mail outbox (all divisions). Skipped until the shared sender is configured.',
+    description: 'Core transactional mail: website enquiry acknowledgements and team notifications (lib/email/enquiry-sender.ts). Skipped until the core mail transport is configured.',
   },
   {
     key: 'atelier.cron',
@@ -161,6 +162,16 @@ export const JOBS: readonly JobSpec[] = [
     timeoutMs: 25_000,
     due: at(3, 30),
     description: 'Retention jobs, daily at 03:30. Skipped until the retention commands exist.',
+  },
+  {
+    key: 'payments.fees',
+    heartbeat: 'payments.fees',
+    database: 'core',
+    expectedEverySeconds: 15 * 60,
+    timeoutMs: 20_000,
+    // Offset from recon.recent (minutes 0–4 of each quarter hour), so the two never share a tick.
+    due: (c) => c.minute % 15 >= TICK_MINUTES && c.minute % 15 < 2 * TICK_MINUTES,
+    description: 'Residences Stripe fees: read the balance transaction of each verified payment (read-only) and store the fee (lib/reconciliation/fee-store.ts).',
   },
 ];
 

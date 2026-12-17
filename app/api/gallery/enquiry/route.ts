@@ -8,6 +8,7 @@ import { errorCategory, handleEnquiry, readAcknowledgement, type DeliveryResult,
 import type { Artwork } from '@/lib/gallery/schema';
 import { previewDeliver } from '@/lib/enquiry/preview';
 import { enquiryLedger } from '@/lib/enquiry/ledger';
+import { enquiryNotifyVia } from '@/lib/enquiry/notify-via';
 import { isSupabaseConfigured, supabaseAdmin } from '@/lib/supabase/server';
 import { TURNSTILE_ACTIONS, turnstileGate } from '@/lib/security/turnstile';
 
@@ -130,6 +131,7 @@ export async function POST(request: Request) {
     newId: () => crypto.randomUUID(),
     seen: onPreviewWorker ? new Map() : seen,
     record: onPreviewWorker ? null : enquiryLedger(isSupabaseConfigured() ? supabaseAdmin() : null),
+    notifyVia: enquiryNotifyVia(),
   });
   if (onPreviewWorker && (outcome.status === 'delivered' || outcome.status === 'duplicate')) {
     console.info(JSON.stringify({ scope: 'gallery', event: 'enquiry', outcome: 'preview_not_sent', durationMs: Date.now() - started }));

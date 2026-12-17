@@ -27,6 +27,8 @@
 
 import { TABLES, type OpsTarget } from './db';
 import type { Alert, AlertLevel } from './alerts';
+import { recordOpsEvent } from './events';
+import { judgeHeartbeat, type HeartbeatRow } from './heartbeat';
 import type { Division } from './events';
 import { sanitiseError } from './sanitise';
 
@@ -88,6 +90,8 @@ export const MONEY_ALERT_CODES: ReadonlySet<string> = new Set([
 
 export function isMoneyIncident(dedupeKey: string): boolean {
   if (dedupeKey.startsWith('recon:')) return true;
+  // A stale scheduled job is re-checkable: its next successful run clears it.
+  if (dedupeKey.startsWith('heartbeat:')) return false;
   if (dedupeKey.startsWith('alert:')) return MONEY_ALERT_CODES.has(dedupeKey.slice('alert:'.length));
   // Unknown families are treated as money: the safe side is "needs a person".
   return true;
@@ -128,6 +132,45 @@ export function alertToCondition(alert: Alert): Condition {
     division,
     subjectRef: alert.references && alert.references.length === 1 ? alert.references[0] : null,
   };
+}
+
+/* ── Stale scheduled jobs (pure) ──────────────────────────────────────── */
+
+export interface ScheduledJobLike {
+  key: string;
+  heartbeat: string;
+  database: 'core' | 'atelier';
+  expectedEverySeconds: number;
+}
+
+/**
+ * Scheduled jobs whose heartbeat says they stopped → `heartbeat:<job>`
+ * conditions (P1 unavailable, P2 degraded). Only when the scheduler trigger
+ * is enabled and the job's prerequisites are met: a job that is not meant to
+ * run is "not enabled", never "late". A job never observed is unknown and
+ * raises nothing (the health card shows it as unknown, not green).
+ */
+export function heartbeatConditions(
+  jobs: readonly ScheduledJobLike[],
+  heartbeats: ReadonlyMap<string, HeartbeatRow> | null,
+  now: Date,
+  options: { triggerEnabled: boolean; prerequisites: Readonly<Record<string, string | null>> },
+): Condition[] {
+  if (!options.triggerEnabled || !heartbeats) return [];
+  const out: Condition[] = [];
+  for (const job of jobs) {
+    if (options.prerequisites[job.key]) continue;
+    const verdict = judgeHeartbeat(heartbeats.get(job.heartbeat), job.heartbeat, job.expectedEverySeconds, now);
+    if (verdict.state !== 'unavailable' && verdict.state !== 'degraded') continue;
+    out.push({
+      dedupeKey: `heartbeat:${job.key}`,
+      priority: verdict.state === 'unavailable' ? 'P1' : 'P2',
+      title: `Scheduled job ${job.key}: ${verdict.reason}`.slice(0, 200),
+      division: job.database === 'atelier' ? 'atelier' : 'platform',
+      subjectRef: job.key,
+    });
+  }
+  return out;
 }
 
 /* ── Planning (pure) ──────────────────────────────────────────────────── */
@@ -367,4 +410,59 @@ export async function resolveIncident(
     .eq('id', command.incidentId)
     .is('resolved_at', null);
   return update.error ? { ok: false, reason: 'failed' } : { ok: true };
+}
+
+/* ── Page delivery (n8n W3 → POST /api/internal/ops/ack) ──────────────── */
+
+export interface PageDelivery {
+  incidentId: string;
+  /** The 15-minute slot the page was for (notificationPayload). */
+  slot: number;
+  outcome: 'delivered' | 'failed';
+  /** `email`, `telegram`, … — a short token, never an address. */
+  channel: string;
+  /** The n8n execution id, when given. */
+  workflowRef?: string | null;
+}
+
+export type PageDeliveryResult = { ok: true; recorded: boolean; incident: 'open' | 'acknowledged' | 'resolved' } | { ok: false; reason: 'not_found' | 'failed' };
+
+/**
+ * Record that a page reached (or failed to reach) its channel. Moves ONLY
+ * `last_paged_at` / `pages_delivered` of an incident that is not resolved,
+ * plus one ops event. Never acknowledges or resolves: those stay signed-in
+ * Control commands. n8n is a messenger here, not an authority.
+ */
+export async function recordPageDelivery(target: OpsTarget, page: PageDelivery, now: Date = new Date()): Promise<PageDeliveryResult> {
+  if (target.database !== 'core') return { ok: false, reason: 'failed' };
+  const table = TABLES.core.incidents;
+  const { data, error } = await target.db.from(table).select('id, division, resolved_at, acknowledged_at, pages_delivered').eq('id', page.incidentId).maybeSingle();
+  if (error) return { ok: false, reason: 'failed' };
+  if (!data) return { ok: false, reason: 'not_found' };
+  const row = data as Pick<IncidentRow, 'id' | 'division' | 'resolved_at' | 'acknowledged_at'> & { pages_delivered?: number | null };
+  const state = incidentStatus(row);
+  let recorded = false;
+  if (page.outcome === 'delivered' && state !== 'resolved') {
+    const update = await target.db
+      .from(table)
+      .update({ last_paged_at: now.toISOString(), pages_delivered: Math.max(0, row.pages_delivered ?? 0) + 1 })
+      .eq('id', page.incidentId)
+      .is('resolved_at', null);
+    if (update.error) return { ok: false, reason: 'failed' };
+    recorded = true;
+  }
+  await recordOpsEvent(target, {
+    eventType: page.outcome === 'delivered' ? 'incident.page.delivered' : 'incident.page.failed',
+    division: row.division,
+    subjectType: 'system',
+    subjectRef: `page-${page.channel}-${page.slot}`,
+    origin: 'n8n',
+    component: 'n8n.w3',
+    status: page.outcome === 'delivered' ? 'ok' : 'failed',
+    attempt: page.slot,
+    incidentId: page.incidentId,
+    workflowRef: page.workflowRef ?? null,
+    ...(page.outcome === 'failed' ? { errorCode: 'PAGE_NOT_DELIVERED' } : {}),
+  }, { now });
+  return { ok: true, recorded, incident: state };
 }

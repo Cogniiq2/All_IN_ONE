@@ -277,6 +277,24 @@ begin
     '20261217 RLS on, and nothing for anon/authenticated, on every new table');
   perform pg_temp.v_assert(has_function_privilege('service_role', 'bolagio_enquiry_record(jsonb)', 'execute') and not has_function_privilege('anon', 'bolagio_enquiry_record(jsonb)', 'execute') and not has_function_privilege('authenticated', 'bolagio_enquiry_record(jsonb)', 'execute'), '20261217 bolagio_enquiry_record: service_role only');
   perform pg_temp.v_assert(has_function_privilege('service_role', 'bolagio_observe_incident(text,text,text,text,text)', 'execute') and not has_function_privilege('anon', 'bolagio_observe_incident(text,text,text,text,text)', 'execute') and not has_function_privilege('authenticated', 'bolagio_observe_incident(text,text,text,text,text)', 'execute'), '20261217 bolagio_observe_incident: service_role only');
+  -- WP-G: the application mail sender, provider fees, incident pages
+  foreach fn in array array['bolagio_claim_enquiry_deliveries(text,integer,integer,text[])', 'bolagio_enqueue_payment_fee_requests(integer)',
+    'bolagio_claim_payment_fee_requests(text,integer,integer)', 'bolagio_record_payment_fee(jsonb)', 'bolagio_defer_payment_fee_request(text,text,boolean)'] loop
+    perform pg_temp.v_assert(to_regprocedure(fn) is not null and has_function_privilege('service_role', fn, 'execute')
+      and not has_function_privilege('anon', fn, 'execute') and not has_function_privilege('authenticated', fn, 'execute'), '20261217 ' || fn || ': service_role only');
+  end loop;
+  perform pg_temp.v_assert(pg_get_functiondef('bolagio_claim_enquiry_deliveries(text,integer,integer,text[])'::regprocedure) like '%skip locked%', '20261217 the mail sender''s lease uses SKIP LOCKED');
+  perform pg_temp.v_assert(pg_get_functiondef('bolagio_requeue_message_delivery(uuid,text)'::regprocedure) like '%''queued''%', '20261217 a requeued delivery is queued again (not shown dead)');
+  perform pg_temp.v_assert(not has_table_privilege('service_role', 'public.bolagio_payment_fees', 'update') and not has_table_privilege('service_role', 'public.bolagio_payment_fees', 'delete')
+    and exists (select 1 from pg_trigger where tgname = 'bolagio_payment_fees_append_only'), '20261217 provider fees are append-only');
+  perform pg_temp.v_assert(exists (select 1 from pg_constraint where conname = 'bolagio_payment_fees_idempotency_key_key'), '20261217 one fee row per provider figure');
+  perform pg_temp.v_assert(not exists (select 1 from bolagio_payment_fees where basis <> 'verified'), '20261217 every stored fee is a verified provider figure');
+  perform pg_temp.v_assert(exists (select 1 from information_schema.columns where table_name = 'bolagio_incidents' and column_name = 'last_paged_at'), '20261217 incidents record the last delivered page');
+  perform pg_temp.v_assert(not exists (
+    select 1 from unnest(array['bolagio_payment_fees','bolagio_payment_fee_requests']) t
+     where not (select relrowsecurity from pg_class where oid = ('public.' || t)::regclass)
+        or has_table_privilege('anon', 'public.' || t, 'select') or has_table_privilege('authenticated', 'public.' || t, 'select')),
+    '20261217 RLS on, and nothing for anon/authenticated, on the fee tables');
 end $$;
 
 \echo ''

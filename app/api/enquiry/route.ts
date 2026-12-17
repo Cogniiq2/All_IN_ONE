@@ -6,6 +6,7 @@ import { errorCategory, readAcknowledgement, type DeliveryResult } from '@/lib/g
 import { handleWebsiteEnquiry, type ResolvedResidence, type WebsiteEnquiryPayload } from '@/lib/enquiry/website';
 import { enquiryLedger } from '@/lib/enquiry/ledger';
 import { PREVIEW_ENQUIRY_REFERENCE, previewDeliver } from '@/lib/enquiry/preview';
+import { enquiryNotifyVia } from '@/lib/enquiry/notify-via';
 import { isSupabaseConfigured, supabaseAdmin } from '@/lib/supabase/server';
 import { TURNSTILE_ACTIONS, turnstileGate } from '@/lib/security/turnstile';
 
@@ -149,6 +150,7 @@ export async function POST(request: Request) {
     newId: () => crypto.randomUUID(),
     seen,
     record: enquiryLedger(isSupabaseConfigured() ? supabaseAdmin() : null),
+    notifyVia: enquiryNotifyVia(),
   });
 
   // One line per enquiry, no personal data.
