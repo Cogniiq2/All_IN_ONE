@@ -41,7 +41,7 @@ to Beds24 or PayPal from a browser.
 | `/admin/system/version` | Deployed version from `lib/ops/version.ts`. |
 | `/admin/atelier/orders` | Atelier orders (`atelier.view`), filter by status incl. "needs a person" (requires_review, partially refunded with remainder, refund pending). |
 | `/admin/atelier/orders/[orderNumber]` | One order `ATL-XXXX-XXXX`: timeline (checkout, webhook-verified payment, tickets, mails, check-ins, refunds — succeeded only on Stripe's confirmation — reviews). No "mark as paid", no "re-run fulfilment", no state override; the existing gated refund action only. |
-| `/admin/atelier/editions/[id]` | Now also **Profitability**: verified payments − Stripe-confirmed refunds − verified fees − actual `edition_costs`, integer cents. Estimated fees and budget lines are shown, never subtracted. |
+| `/admin/atelier/editions/[id]` | Now also **Costs and profitability**: verified payments − Stripe-confirmed refunds − verified fees (`atelier.payment_fees`) − live actual `edition_costs`, integer cents; budget vs actual per category. Costs are added, voided or corrected (void + replacement, reason + operator, audited) — never edited or deleted; `atelier.edit`; refused in preview. Budget lines are shown, never subtracted; fees are never estimated. |
 | `/admin/finance` … | **Finance & Tax** (18 sections: overview, inbox, revenue, expenses, transactions, documents, VAT, taxes, P&L, cash flow, properties, reconciliation, Booking.com, minibar, invoices, imports, accountant, settings). Requires `finance.view`. See `docs/finance/architecture.md`. |
 
 Every `/admin` response carries `X-Robots-Tag: noindex, nofollow, noarchive`,
@@ -368,7 +368,7 @@ in review, partly refunded orders with a remainder, outbox dead letters) is all-
 was measured and is zero (O-01); the "Needs you" nav count shows "Not fully measured" instead of a number
 when a source could not be read.
 
-Known gaps: no Stripe fee storage, so live payment fees read "not verified"; no edition-cost entry UI
-(costs are read from `atelier.edition_costs`); Atelier private enquiries stay in the Atelier tab, not in
+Known gaps: live payment fees read "not verified" until Stripe's balance transaction was stored
+(`atelier.payment_fees`, after the webhook or by the cron retry); Atelier private enquiries stay in the Atelier tab, not in
 the enquiries inbox; the follow-up update is last-write-wins; `SCHEDULER_TRIGGER_ENABLED` in
 `lib/admin/automation-center.ts` is pinned to `wrangler.jsonc` by a test and must change with it.

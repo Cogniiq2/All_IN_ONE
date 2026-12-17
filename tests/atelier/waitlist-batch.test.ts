@@ -53,7 +53,7 @@ describe('notifyWaitlistOnChange', () => {
     ]);
     const { notifyWaitlistOnChange, WAITLIST_PER_SEAT } = await import('@/lib/atelier/waitlist');
     expect(WAITLIST_PER_SEAT).toBe(3);
-    expect(await notifyWaitlistOnChange(EDITION, 'published')).toEqual({ outcome: 'notified', notified: 2, remaining: 2 });
+    expect(await notifyWaitlistOnChange(EDITION, 'published')).toEqual({ outcome: 'notified', notified: 2, general: 0, remaining: 2 });
     expect(repo.notifyWaitlistBatch).toHaveBeenCalledWith(EDITION, 3);
     // The log line carries counts, never names or addresses.
     expect(JSON.stringify((console.info as unknown as { mock: { calls: unknown[] } }).mock.calls)).not.toMatch(/example\.invalid|Demo/);
@@ -135,5 +135,75 @@ describe('the Stripe handler reports freed seats only on the transition', () => 
       const result = await handleAtelierEvent(event('refund.updated', refund), deps({ recordRefund: vi.fn(async () => r) }));
       expect(result, JSON.stringify(r)).not.toHaveProperty('freed');
     }
+  });
+});
+
+describe('the batch size is a setting, held to a sane range', () => {
+  it('reads 1–20 seats-worth per free seat, else the default of three', async () => {
+    const { perSeatFrom } = await import('@/lib/atelier/waitlist');
+    expect(perSeatFrom(5)).toBe(5);
+    expect(perSeatFrom('4')).toBe(4);
+    expect(perSeatFrom(20)).toBe(20);
+    for (const bad of [0, 21, 2.5, -1, '3 people', '', null, undefined, {}, '/atelier/ticketbedingungen']) expect(perSeatFrom(bad), String(bad)).toBe(3);
+  });
+});
+
+describe('expired holds reach the waitlist (WP-F)', () => {
+  const FIRST = EDITION;
+  const SECOND = '00000000-0000-4000-8000-00000000e002';
+
+  it('runs one batch per evening that got seats back, once each, with the same gates', async () => {
+    env(OPEN);
+    repo.notifyWaitlistBatch.mockResolvedValue([]);
+    const { notifyWaitlistAfterExpiry } = await import('@/lib/atelier/waitlist');
+    const out = await notifyWaitlistAfterExpiry([FIRST, SECOND, FIRST]);
+    expect(out).toHaveLength(2);
+    expect(repo.notifyWaitlistBatch.mock.calls.map((c) => c[0])).toEqual([FIRST, SECOND]);
+  });
+
+  it('tells nobody while sales are closed, in the preview, or without a database', async () => {
+    const { notifyWaitlistAfterExpiry } = await import('@/lib/atelier/waitlist');
+    env({ ...OPEN, ATELIER_SALES_ENABLED: '' });
+    expect(await notifyWaitlistAfterExpiry([FIRST])).toEqual([{ outcome: 'sales_closed' }]);
+    env({ APP_ENV: 'staging', ATELIER_PREVIEW: 'true' });
+    expect(await notifyWaitlistAfterExpiry([FIRST])).toEqual([{ outcome: 'no_database' }]);
+    env({ APP_ENV: 'staging' });
+    expect(await notifyWaitlistAfterExpiry([FIRST])).toEqual([{ outcome: 'no_database' }]);
+    expect(repo.notifyWaitlistBatch).not.toHaveBeenCalled();
+  });
+
+  it('is bounded and never throws', async () => {
+    env(OPEN);
+    repo.notifyWaitlistBatch.mockRejectedValue(new Error('db down'));
+    const { notifyWaitlistAfterExpiry } = await import('@/lib/atelier/waitlist');
+    const many = Array.from({ length: 80 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    const out = await notifyWaitlistAfterExpiry(many);
+    expect(out).toHaveLength(50);
+    expect(out.every((o) => o.outcome === 'failed')).toBe(true);
+  });
+});
+
+describe('a verified payment hands its payment intent on for the fee read (WP-F)', () => {
+  const META = { bolagio_area: 'atelier' };
+  const event = (type: string, object: Record<string, unknown>) => ({ id: 'evt_2', type, livemode: false, data: { object } }) as never;
+  const deps = (outcome: string): WebhookDeps => ({
+    livemode: false,
+    confirmOrderPaid: vi.fn(async () => ({ outcome, order_id: 'o-1', reason: 'amount_mismatch' })) as never,
+    cancelPendingOrder: vi.fn(),
+    recordRefund: vi.fn(),
+    orderByPaymentIntent: vi.fn(),
+  });
+  const paidSession = (pi: unknown) => ({ id: 'cs_test_paid', mode: 'payment', payment_status: 'paid', amount_total: 11800, currency: 'eur', livemode: false, payment_intent: pi, metadata: META });
+
+  it('on every recorded payment — issued, repeated or held for review', async () => {
+    for (const outcome of ['issued', 'already_issued', 'requires_review']) {
+      expect(await handleAtelierEvent(event('checkout.session.completed', paidSession('pi_atelier')), deps(outcome)), outcome).toMatchObject({ paid: { paymentIntent: 'pi_atelier' } });
+    }
+    expect(await handleAtelierEvent(event('checkout.session.async_payment_succeeded', paidSession({ id: 'pi_obj' })), deps('issued'))).toMatchObject({ paid: { paymentIntent: 'pi_obj' } });
+  });
+
+  it('not for an unpaid session or one without a payment intent', async () => {
+    expect(await handleAtelierEvent(event('checkout.session.completed', { ...paidSession('pi_atelier'), payment_status: 'unpaid' }), deps('issued'))).not.toHaveProperty('paid');
+    expect(await handleAtelierEvent(event('checkout.session.completed', paidSession(null)), deps('issued'))).not.toHaveProperty('paid');
   });
 });

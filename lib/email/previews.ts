@@ -48,6 +48,7 @@ import {
   scheduleChange,
   thankYou,
   waitlistJoined,
+  waitlistNextEvening,
   waitlistOpening,
   type AtelierMailContext,
   type EmailEdition,
@@ -198,6 +199,14 @@ const ATELIER: EmailPreview[] = [
     name: { de: 'F · Warteliste: Plätze frei', en: 'F · Waitlist: seats available' },
     locales: BOTH,
     render: (l) => waitlistOpening('Clara', l, EDITION, 2, atelierCtx(l, false)),
+  },
+  {
+    id: 'atelier.waitlist_next_evening',
+    division: 'atelier',
+    audience: 'guest',
+    name: { de: 'F′ · Warteliste: nächster Abend', en: 'F′ · Waitlist: the next evening' },
+    locales: BOTH,
+    render: (l) => waitlistNextEvening('Clara', l, EDITION, 4, atelierCtx(l, false)),
   },
   {
     id: 'atelier.schedule_change',

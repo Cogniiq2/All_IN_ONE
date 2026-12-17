@@ -9,7 +9,8 @@ import { formatBpAsPercent, formatCentsAsInput, isoToBerlinLocal } from '@/lib/a
 import { formatEuro } from '@/lib/atelier/money';
 import { BackLink, EmptyState, KeyValue, Metric, Notice, PageHeader, Section } from '@/components/admin/primitives';
 import { EditionForm, EditionLifecycle, HeroButton, MediaForm, NotifyWaitlistButton, PersonForm, PersonRowActions, RefundControls } from '@/components/admin/atelier/controls';
-import { loadEditionProfitability } from '@/lib/admin/ops-data';
+import { atelierSource } from '@/lib/admin/ops-data';
+import { loadEditionEconomics } from '@/lib/atelier/economics';
 import { EditionProfitability } from '@/components/admin/atelier/profitability';
 
 export const metadata: Metadata = { title: 'Atelier evening' };
@@ -27,8 +28,8 @@ export default async function EditionPage({ params }: { params: { id: string } }
   const [data, formats] = await Promise.all([getAdminEdition(params.id), listFormatsAdmin()]);
   if (!data) notFound();
   const { edition: e, figures: f } = data;
-  const profitability = await loadEditionProfitability(e.id, data.orders);
   const live = !operator.preview;
+  const profitability = await loadEditionEconomics(e.id, data.orders, atelierSource());
   const mayEdit = can(operator.role, 'atelier.edit') && live;
   const mayPublish = can(operator.role, 'atelier.publish') && live;
   const mayRefund = can(operator.role, 'atelier.refund') && live;
@@ -67,8 +68,9 @@ export default async function EditionPage({ params }: { params: { id: string } }
         <Metric label="Kept after refunds" value={formatEuro(f.netCents, 'de')} note={`of which VAT ${formatEuro(f.vatContainedCents, 'de')} (at each order’s rate)`} />
       </div>
 
-      <Section title="Profitability" meta={<span>{profitability.state === 'ok' && profitability.demo ? 'Preview · demo figures' : 'integer cents · verified figures only'}</span>} id="profitability">
-        <EditionProfitability view={profitability} />
+      <Section title="Costs and profitability" meta={<span>{profitability.state === 'ok' && profitability.demo ? 'Preview · demo figures' : 'integer cents · verified figures only'}</span>} id="profitability">
+        {/* Costs stay enterable after a cancellation (an artist fee is still owed). In any preview every command is refused ("Preview — read-only"). */}
+        <EditionProfitability view={profitability} editionId={e.id} controls={can(operator.role, 'atelier.edit')} readOnly={!live || config.preview || profitability.state !== 'ok' || profitability.demo} />
       </Section>
 
       <Section title="Status" id="status">

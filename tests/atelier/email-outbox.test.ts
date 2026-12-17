@@ -143,7 +143,7 @@ describe('staleReason (A-28)', () => {
   const at = (iso: string) => new Date(iso);
 
   it('drops a reminder or change notice once the evening has started', () => {
-    for (const kind of ['reminder', 'schedule_change', 'waitlist_opening']) {
+    for (const kind of ['reminder', 'schedule_change', 'waitlist_opening', 'waitlist_next_evening']) {
       expect(staleReason(kind, { createdAt: created, startsAt: '2027-03-01T11:00:00Z' }, at('2027-03-01T11:00:01Z'))).toBe('stale:event_started');
       expect(staleReason(kind, { createdAt: created, startsAt: '2027-03-02T18:00:00Z' }, at('2027-03-01T11:00:00Z'))).toBeNull();
     }
@@ -151,6 +151,7 @@ describe('staleReason (A-28)', () => {
 
   it('drops a waitlist offer older than a day', () => {
     expect(staleReason('waitlist_opening', { createdAt: created, startsAt: '2027-04-01T18:00:00Z' }, at('2027-03-02T10:00:01Z'))).toBe('stale:offer_window_passed');
+    expect(staleReason('waitlist_next_evening', { createdAt: created, startsAt: '2027-04-01T18:00:00Z' }, at('2027-03-02T10:00:01Z'))).toBe('stale:offer_window_passed');
   });
 
   it('drops late acknowledgements and thank-yous', () => {

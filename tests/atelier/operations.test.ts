@@ -208,11 +208,33 @@ describe('A-12 — waitlist notification is atomic', () => {
       ],
       error: null,
     });
-    await expect(notifyWaitlistAction(EDITION)).resolves.toEqual({ ok: true, notified: 2, remaining: 1 });
+    await expect(notifyWaitlistAction(EDITION)).resolves.toEqual({ ok: true, notified: 2, general: 0, remaining: 1 });
     expect(h.rpcs).toEqual([{ name: 'notify_waitlist_batch', args: { p_edition_id: EDITION, p_per_seat: 3 } }]);
-    // No per-row outbox upsert or waitlist update outside the function.
-    expect(h.ops.filter((o) => o.table !== 'audit_log')).toHaveLength(0);
-    expect(inserts('audit_log')).toEqual([expect.objectContaining({ action: 'waitlist.notified', detail: { notified: 2, remaining: 1 } })]);
+    // No per-row outbox upsert or waitlist update outside the function — only
+    // the read of the per-seat setting (D-7) and the audit row.
+    expect(h.ops.filter((o) => o.table !== 'audit_log' && o.table !== 'settings')).toHaveLength(0);
+    expect(h.ops.filter((o) => o.table === 'settings').every((o) => o.calls.every(([m]) => ['select', 'eq', 'maybeSingle'].includes(m)))).toBe(true);
+    expect(inserts('audit_log')).toEqual([expect.objectContaining({ action: 'waitlist.notified', detail: { notified: 2, general: 0, remaining: 1 } })]);
+  });
+
+  it('takes k from the waitlist.per_seat setting and counts the general list (D-7)', async () => {
+    h.tableResult = (op) => (op.table === 'settings' ? { data: { value: 5 }, error: null } : { data: null, error: null });
+    h.rpcResult = () => ({
+      data: [
+        { waitlist_id: 'w-1', name: 'A', email: 'a@example.test', locale: 'de', quantity: 1, remaining: 1, scope: 'edition' },
+        { waitlist_id: 'w-9', name: 'G', email: 'g@example.test', locale: 'de', quantity: 1, remaining: 1, scope: 'general' },
+      ],
+      error: null,
+    });
+    await expect(notifyWaitlistAction(EDITION)).resolves.toEqual({ ok: true, notified: 2, general: 1, remaining: 1 });
+    expect(h.rpcs).toEqual([{ name: 'notify_waitlist_batch', args: { p_edition_id: EDITION, p_per_seat: 5 } }]);
+  });
+
+  it('ignores a per_seat setting outside 1–20 and uses three', async () => {
+    h.tableResult = (op) => (op.table === 'settings' ? { data: { value: 500 }, error: null } : { data: null, error: null });
+    h.rpcResult = () => ({ data: [], error: null });
+    await notifyWaitlistAction(EDITION);
+    expect(h.rpcs).toEqual([{ name: 'notify_waitlist_batch', args: { p_edition_id: EDITION, p_per_seat: 3 } }]);
   });
 
   it('refuses an evening that is not on sale with a clear reason', async () => {

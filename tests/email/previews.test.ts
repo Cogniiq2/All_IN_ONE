@@ -52,6 +52,7 @@ describe('EMAIL_PREVIEWS coverage', () => {
       'atelier.enquiry_receipt',
       'atelier.waitlist_joined',
       'atelier.waitlist_opening',
+      'atelier.waitlist_next_evening',
       'atelier.schedule_change',
       'atelier.event_cancelled',
       'atelier.cancellation_accepted.refund',

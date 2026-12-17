@@ -37,7 +37,12 @@ export interface WebhookDeps {
 export type FreedSeats = { sessionId: string } | { paymentIntent: string };
 
 export type HandleResult =
-  | { status: 'processed'; detail: string; orderId?: string; freed?: FreedSeats }
+  /**
+   * `paid`: a payment Stripe verified and the order now records (issued, or
+   * held for review with the money received) — the route then reads Stripe's
+   * fee for it, after everything else, best effort (lib/atelier/fees.ts).
+   */
+  | { status: 'processed'; detail: string; orderId?: string; freed?: FreedSeats; paid?: { paymentIntent: string } }
   | { status: 'ignored'; detail: string };
 
 export class UnboundPaymentError extends Error {
@@ -68,11 +73,12 @@ export async function handleAtelierEvent(event: Stripe.Event, deps: WebhookDeps)
       case 'checkout.session.completed':
       case 'checkout.session.async_payment_succeeded': {
         if (session.payment_status !== 'paid') return { status: 'ignored', detail: `payment_status_${session.payment_status}` };
+        const paymentIntent = idOf(session.payment_intent as string | Stripe.PaymentIntent | null);
         const r = await deps.confirmOrderPaid({
           sessionId: session.id,
           amountTotal: session.amount_total,
           currency: session.currency,
-          paymentIntent: idOf(session.payment_intent as string | Stripe.PaymentIntent | null),
+          paymentIntent,
           livemode: session.livemode,
         });
         if (r.outcome === 'unknown_order') {
@@ -81,7 +87,8 @@ export async function handleAtelierEvent(event: Stripe.Event, deps: WebhookDeps)
           // the event stays visible as failed until an operator resolves it.
           throw new UnboundPaymentError(session.id);
         }
-        return { status: 'processed', detail: r.outcome === 'requires_review' ? `requires_review:${r.reason}` : r.outcome, orderId: r.order_id };
+        const paid = paymentIntent && /^pi_/.test(paymentIntent) ? { paid: { paymentIntent } } : {};
+        return { status: 'processed', detail: r.outcome === 'requires_review' ? `requires_review:${r.reason}` : r.outcome, orderId: r.order_id, ...paid };
       }
       case 'checkout.session.expired':
       case 'checkout.session.async_payment_failed': {

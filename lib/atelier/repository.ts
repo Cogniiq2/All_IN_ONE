@@ -2,6 +2,9 @@ import 'server-only';
 import { createHash, randomUUID } from 'node:crypto';
 import { appEnvironment } from '@/lib/config/environment';
 import type {
+  AtelierOrderAwaitingFee,
+  AtelierPaymentFeeResult,
+  AtelierPaymentFeeRow,
   EditionCostCategory,
   EditionCostKind,
   EditionCostRow,
@@ -314,13 +317,34 @@ export async function joinWaitlist(input: {
   email: string;
   quantity: number;
   locale: 'de' | 'en';
-}): Promise<{ created: boolean; id?: string }> {
-  const { data, error } = await atelierDb()
+}): Promise<{ created: boolean; id?: string; rearmedAt?: string }> {
+  const db = atelierDb();
+  const email = input.email.toLowerCase();
+  const { data, error } = await db
     .from('waitlist')
-    .insert({ edition_id: input.editionId, name: input.name, email: input.email.toLowerCase(), quantity: input.quantity, locale: input.locale })
+    .insert({ edition_id: input.editionId, name: input.name, email, quantity: input.quantity, locale: input.locale })
     .select('id')
     .maybeSingle();
-  if (error?.code === '23505') return { created: false };
+  if (error?.code === '23505') {
+    // D-7: a GENERAL entry is told once. Joining again after that re-arms it —
+    // at the back of the queue, as a new joining. An entry still waiting, or an
+    // evening's entry, stays as it is.
+    if (input.editionId === null) {
+      const now = new Date().toISOString();
+      const re = await db
+        .from('waitlist')
+        .update({ notified_at: null, notified_edition_id: null, created_at: now, name: input.name, quantity: input.quantity, locale: input.locale })
+        .is('edition_id', null)
+        .eq('email', email)
+        .not('notified_at', 'is', null)
+        .select('id, created_at')
+        .maybeSingle();
+      // Before migration 20261217120000 the column is missing: nothing to re-arm.
+      if (re.error && !/PGRST204|42703/.test(`${re.error.code ?? ''}`)) raise(re.error);
+      if (re.data?.id) return { created: true, id: re.data.id as string, rearmedAt: (re.data.created_at as string) ?? now };
+    }
+    return { created: false };
+  }
   if (error) raise(error);
   return { created: true, id: data?.id };
 }
@@ -390,47 +414,106 @@ export async function notifyWaitlistBatch(editionId: string, perSeat = 3): Promi
   return (data ?? []) as WaitlistBatchRow[];
 }
 
-/* ── Edition costs (04 §4.8) ──────────────────────────────────────────── */
+/* ── Edition costs (04 §4.8) — an accountable record ─────────────────── */
 
+/** Every entry of an evening, voided ones included (they stay on the record). */
 export async function listEditionCosts(editionId: string): Promise<EditionCostRow[]> {
   const { data, error } = await atelierDb()
     .from('edition_costs')
     .select('*')
     .eq('edition_id', editionId)
-    .order('entered_at', { ascending: true });
-  if (error) raise(error);
+    .order('entered_at', { ascending: true })
+    .limit(500);
+  // The PostgREST error itself (with its code), so a missing table reads as "awaiting infrastructure".
+  if (error) throw error;
   return (data ?? []) as EditionCostRow[];
 }
 
-export async function addEditionCost(input: {
-  editionId: string;
+export interface EditionCostFields {
   category: EditionCostCategory;
   kind: EditionCostKind;
   amountCents: number;
+  /** Only when the operator entered it from a document; never defaulted. */
   vatRateBp: number | null;
   supplier: string | null;
   documentRef: string | null;
   note: string | null;
-  enteredBy: string;
-}): Promise<EditionCostRow> {
-  if (!Number.isInteger(input.amountCents) || input.amountCents < 0) throw new AtelierError('invalid_input');
-  const { data, error } = await atelierDb()
-    .from('edition_costs')
-    .insert({
-      edition_id: input.editionId,
-      category: input.category,
-      kind: input.kind,
-      amount_cents: input.amountCents,
-      vat_rate_bp: input.vatRateBp,
-      supplier: input.supplier,
-      document_ref: input.documentRef,
-      note: input.note,
-      entered_by: input.enteredBy,
-    })
-    .select('*')
-    .single();
-  if (error) raise(error);
+}
+
+function costArgs(f: EditionCostFields) {
+  if (!Number.isInteger(f.amountCents) || f.amountCents < 0) throw new AtelierError('invalid_input');
+  return {
+    p_category: f.category,
+    p_kind: f.kind,
+    p_amount_cents: f.amountCents,
+    p_vat_rate_bp: f.vatRateBp,
+    p_supplier: f.supplier,
+    p_document_ref: f.documentRef,
+    p_note: f.note,
+  };
+}
+
+/** `atelier.add_edition_cost` — the entry and its audit row in one transaction. */
+export async function addEditionCost(editionId: string, fields: EditionCostFields, operator: string): Promise<EditionCostRow> {
+  const { data, error } = await atelierDb().rpc('add_edition_cost', { p_edition_id: editionId, ...costArgs(fields), p_operator: operator });
+  if (error) throw error;
   return data as EditionCostRow;
+}
+
+/** `atelier.void_edition_cost` — when, by whom, why; the amount stays on the record. */
+export async function voidEditionCost(costId: string, reason: string, operator: string): Promise<EditionCostRow> {
+  const { data, error } = await atelierDb().rpc('void_edition_cost', { p_cost_id: costId, p_reason: reason, p_operator: operator });
+  if (error) throw error;
+  return data as EditionCostRow;
+}
+
+/** `atelier.correct_edition_cost` — voids the entry and adds its replacement (corrects_id). */
+export async function correctEditionCost(costId: string, reason: string, fields: EditionCostFields, operator: string): Promise<EditionCostRow> {
+  const { data, error } = await atelierDb().rpc('correct_edition_cost', { p_cost_id: costId, p_reason: reason, p_operator: operator, ...costArgs(fields) });
+  if (error) throw error;
+  return data as EditionCostRow;
+}
+
+/* ── Payment fees (M-01): Stripe's own figures ─────────────────────────── */
+
+export async function recordPaymentFee(input: {
+  paymentIntent: string;
+  balanceTransaction: string;
+  amountCents: number;
+  feeCents: number;
+  netCents: number;
+  currency: string;
+  source: 'webhook' | 'retry';
+}): Promise<AtelierPaymentFeeResult> {
+  const { data, error } = await atelierDb().rpc('record_payment_fee', {
+    p_payment_intent: input.paymentIntent,
+    p_balance_transaction: input.balanceTransaction,
+    p_amount_cents: input.amountCents,
+    p_fee_cents: input.feeCents,
+    p_net_cents: input.netCents,
+    p_currency: input.currency,
+    p_source: input.source,
+  });
+  if (error) raise(error);
+  return data as AtelierPaymentFeeResult;
+}
+
+export async function ordersAwaitingFee(limit = 5): Promise<AtelierOrderAwaitingFee[]> {
+  const { data, error } = await atelierDb().rpc('orders_awaiting_fee', { p_limit: limit });
+  if (error) raise(error);
+  return (data ?? []) as AtelierOrderAwaitingFee[];
+}
+
+/** Stored fees for a set of orders (an evening's), newest last. */
+export async function paymentFeesForOrders(orderIds: readonly string[]): Promise<AtelierPaymentFeeRow[]> {
+  if (orderIds.length === 0) return [];
+  const { data, error } = await atelierDb()
+    .from('payment_fees')
+    .select('id, order_id, payment_intent, balance_transaction_id, amount_cents, fee_cents, net_cents, currency, basis, source, recorded_at')
+    .in('order_id', orderIds.slice(0, 500))
+    .order('recorded_at', { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as AtelierPaymentFeeRow[];
 }
 
 /* ── Ops events (the Atelier's own ledger, same shape as core) ────────── */

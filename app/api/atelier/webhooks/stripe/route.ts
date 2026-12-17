@@ -26,6 +26,7 @@ import {
 } from '@/lib/atelier/repository';
 import { deliverPendingEmails } from '@/lib/atelier/email/outbox';
 import { notifyWaitlistForFreedSeats } from '@/lib/atelier/waitlist';
+import { captureFeeAfterPayment } from '@/lib/atelier/fees';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -68,6 +69,10 @@ export async function POST(request: Request) {
         if (result.freed) await notifyWaitlistForFreedSeats(result.freed).catch(() => undefined);
         // Best effort: the outbox keeps anything not sent; the cron retries.
         await deliverPendingEmails({ limit: 5 }).catch(() => undefined);
+        // Stripe's own fee for the verified payment (M-01): a read-only GET,
+        // last, bounded by a short timeout. Whatever happens here changes no
+        // order, ticket or email and not this answer; the cron retries.
+        if (result.paid) await captureFeeAfterPayment(result.paid.paymentIntent).catch(() => undefined);
       }
       return ok({ status: result.status });
     } catch (cause) {

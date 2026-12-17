@@ -17,6 +17,9 @@
  *   - no VAT rate is invented (admin rows carry none);
  *   - guests are "Demo" names at example.invalid, a reserved domain that
  *     can never receive mail;
+ *   - edition costs and Stripe fees are labelled demonstration figures
+ *     ("Vorschau · Beispieldaten"); costs carry no VAT rate; fees exist only
+ *     for some demo payments, so both "verified" and "pending" can be seen;
  *   - dates are generated relative to today, so they never go stale and are
  *     never presented as a real schedule.
  * ══════════════════════════════════════════════════════════════════════════
@@ -24,6 +27,7 @@
 import type { FormatView, PublicEdition } from './types';
 import type { AdminEdition, AdminMedia, AdminOrder, AdminPerson, AuditRow, EditionFigures } from './admin-types';
 import { PREVIEW_TICKET_STATES, type PreviewTicketState, type TicketRecord } from './ticket-view';
+import type { AtelierPaymentFeeRow, EditionCostRow } from '@/lib/platform/schema';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -280,6 +284,78 @@ export function previewAdminEdition(id: string, now: Date = new Date()) {
     media: [] as AdminMedia[],
     audit,
   };
+}
+
+/* ── Edition economics (costs, Stripe fees) — demonstration figures ───── */
+
+export const PREVIEW_FIGURES_LABEL = 'Vorschau · Beispieldaten';
+const PREVIEW_OPERATOR = 'preview@example.invalid';
+
+/**
+ * Demo cost entries: the first evening has budget and actual lines, one
+ * entry voided (entered twice) and one corrected; the second only budgets;
+ * the others none. No VAT rate (none is invented). Every note is labelled.
+ */
+export function previewEditionCosts(editionId: string, now: Date = new Date()): EditionCostRow[] {
+  const at = (daysAgo: number, minutes = 0) => new Date(now.getTime() - daysAgo * DAY + minutes * 60_000).toISOString();
+  const row = (n: number, category: EditionCostRow['category'], kind: EditionCostRow['kind'], cents: number, daysAgo: number, extra: Partial<EditionCostRow> = {}): EditionCostRow => ({
+    id: `00000000-0000-4000-8000-0c${editionId.slice(-4)}${String(n).padStart(6, '0')}`,
+    edition_id: editionId,
+    category,
+    kind,
+    amount_cents: cents,
+    vat_rate_bp: null,
+    supplier: null,
+    document_ref: null,
+    entered_by: PREVIEW_OPERATOR,
+    entered_at: at(daysAgo),
+    note: PREVIEW_FIGURES_LABEL,
+    voided_at: null,
+    voided_by: null,
+    void_reason: null,
+    corrects_id: null,
+    ...extra,
+  });
+  if (editionId === SPECS[0].id) {
+    const materials = row(5, 'materials', 'actual', 10850, 2, { supplier: 'Beispiel-Künstlerbedarf', document_ref: 'BEISPIEL-RE-0001', voided_at: at(1), voided_by: PREVIEW_OPERATOR, void_reason: 'corrected: Beispiel — Lieferkosten fehlten' });
+    return [
+      row(1, 'artist', 'budget', 25000, 6),
+      row(2, 'materials', 'budget', 12000, 6),
+      row(3, 'drinks_cogs', 'budget', 8000, 6),
+      row(4, 'artist', 'actual', 25000, 2, { supplier: 'Beispiel-Atelier', document_ref: 'BEISPIEL-HON-0001' }),
+      materials,
+      row(6, 'materials', 'actual', 11900, 1, { supplier: 'Beispiel-Künstlerbedarf', document_ref: 'BEISPIEL-RE-0001', corrects_id: materials.id }),
+      row(7, 'drinks_cogs', 'actual', 6240, 2, { voided_at: at(2, 30), voided_by: PREVIEW_OPERATOR, void_reason: 'Beispiel — doppelt erfasst' }),
+      row(8, 'drinks_cogs', 'actual', 6240, 2, { supplier: 'Beispiel-Getränke', document_ref: 'BEISPIEL-LS-0007' }),
+    ];
+  }
+  if (editionId === SPECS[1].id) return [row(1, 'artist', 'budget', 25000, 4), row(2, 'dj', 'budget', 20000, 4), row(3, 'materials', 'budget', 9000, 4)];
+  return [];
+}
+
+/**
+ * Demo Stripe fees: stored for the first evening's two paid demo orders, none
+ * for the second evening's (shown as "pending"). Labelled figures for the
+ * preview, not Stripe's price list.
+ */
+export function previewEditionFees(editionId: string, now: Date = new Date()): AtelierPaymentFeeRow[] {
+  const fees: Record<number, number> = { 1001: 202, 1002: 379 };
+  return ORDERS.filter((o) => o.edition === editionId && o.status === 'paid' && fees[o.n] !== undefined).map((o) => {
+    const amount = format(SPECS.find((s) => s.id === o.edition)!.format).defaultPriceCents * o.quantity;
+    return {
+      id: `00000000-0000-4000-8000-0000000f${o.n}`,
+      order_id: `00000000-0000-4000-8000-0000000b${o.n}`,
+      payment_intent: `pi_DEMO_${o.n}`,
+      balance_transaction_id: `txn_DEMO_${o.n}`,
+      amount_cents: amount,
+      fee_cents: fees[o.n],
+      net_cents: amount - fees[o.n],
+      currency: 'EUR',
+      basis: 'verified' as const,
+      source: 'webhook' as const,
+      recorded_at: new Date(now.getTime() - o.daysAgo * DAY + 60_000).toISOString(),
+    };
+  });
 }
 
 export function previewFormatsAdmin() {

@@ -271,12 +271,14 @@ export async function prepareRow(row: OutboxRow, env: RenderEnv): Promise<Prepar
     }
   }
 
-  if (row.kind === 'waitlist_joined' || row.kind === 'waitlist_opening') {
+  if (row.kind === 'waitlist_joined' || row.kind === 'waitlist_opening' || row.kind === 'waitlist_next_evening') {
     if (!row.ref_id) return nothing('no_reference');
     const w = (await q(db.from('waitlist').select('*').eq('id', row.ref_id).maybeSingle(), 'waitlist read')) as Row | null;
     if (!w) return nothing('waitlist_entry_not_found');
     const l = w.locale === 'en' ? 'en' : 'de';
-    const e = w.edition_id ? ((await q(db.from('editions').select('*').eq('id', w.edition_id).maybeSingle(), 'edition read')) as Row | null) : null;
+    // A general ("next evening") entry is told about the evening recorded when it was notified (D-7).
+    const editionId = row.kind === 'waitlist_next_evening' ? w.notified_edition_id : w.edition_id;
+    const e = editionId ? ((await q(db.from('editions').select('*').eq('id', editionId).maybeSingle(), 'edition read')) as Row | null) : null;
     const stale = staleReason(row.kind, { createdAt: row.created_at, startsAt: e?.starts_at ?? null, endsAt: e?.ends_at ?? null }, env.now);
     if (stale) return nothing(stale);
     if (row.kind === 'waitlist_joined') {
@@ -287,7 +289,8 @@ export async function prepareRow(row: OutboxRow, env: RenderEnv): Promise<Prepar
     if (e.status !== 'published') return nothing(`edition_${e.status}`);
     const remaining = Number.parseInt(row.note ?? '', 10);
     if (!Number.isInteger(remaining) || remaining <= 0) return nothing('no_seats_free');
-    return { outcome: 'send', mail: { to: w.email, ...T.waitlistOpening(w.name, l, emailEdition(e, l), remaining, { siteUrl: env.siteUrl }), ...base } };
+    const render = row.kind === 'waitlist_next_evening' ? T.waitlistNextEvening : T.waitlistOpening;
+    return { outcome: 'send', mail: { to: w.email, ...render(w.name, l, emailEdition(e, l), remaining, { siteUrl: env.siteUrl }), ...base } };
   }
 
   if (row.kind === 'enquiry_receipt' || row.kind === 'enquiry_notification') {

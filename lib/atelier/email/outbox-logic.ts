@@ -36,6 +36,7 @@ export const OUTBOX_KINDS = [
   'refund_confirmation',
   'waitlist_joined',
   'waitlist_opening',
+  'waitlist_next_evening',
   'enquiry_receipt',
   'enquiry_notification',
   'order_review',
@@ -117,6 +118,7 @@ export function staleReason(kind: string, t: { createdAt: string; startsAt?: str
     case 'schedule_change':
       return started ? 'stale:event_started' : null;
     case 'waitlist_opening':
+    case 'waitlist_next_evening':
       if (started) return 'stale:event_started';
       return age > DAY ? 'stale:offer_window_passed' : null;
     case 'waitlist_joined':
