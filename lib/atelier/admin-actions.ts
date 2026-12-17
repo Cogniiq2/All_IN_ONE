@@ -23,9 +23,10 @@ import { atelierConfig } from './config';
 import { atelierDb } from './db';
 import { deliverPendingEmails } from './email/outbox';
 import { changeFingerprint, encodeScheduleChangeNote, scheduleChanges, type EditionSnapshot } from './email/changes';
-import { notifyWaitlistBatch, recordAtelierOpsEvent } from './repository';
+import { costFromForm, voidReasonFrom } from './costs';
+import { addEditionCost, correctEditionCost, notifyWaitlistBatch, recordAtelierOpsEvent, voidEditionCost } from './repository';
 import { createRefund, expireCheckoutSession } from './stripe';
-import { notifyWaitlistOnChange } from './waitlist';
+import { notifyWaitlistOnChange, waitlistPerSeat } from './waitlist';
 
 /** Same shape as Control's other command results, declared here so the Atelier imports nothing from finance. */
 export type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; reason: 'unauthenticated' | 'forbidden' | 'preview' | 'fixture' | 'invalid' | 'failed' | 'refused'; detail?: string };
@@ -47,6 +48,10 @@ const DB_REFUSALS: Record<string, string> = {
   operator_required: 'No operator identity',
   not_on_sale: 'No seats are free on a published, upcoming evening — nobody to notify',
   invalid_quantity: 'Invalid number of people per free seat',
+  cost_not_found: 'Cost entry not found',
+  cost_already_voided: 'This entry is already voided',
+  cost_immutable: 'A cost entry cannot be edited or deleted — void or correct it',
+  reason_required: 'Say why (the reason stays on the record)',
 };
 
 async function gate(capability: Capability): Promise<{ ok: true; actor: string } | { ok: false; reason: 'unauthenticated' | 'forbidden' | 'preview' | 'fixture'; detail?: string }> {
@@ -475,22 +480,93 @@ export async function withdrawRefundAction(refundId: string, reason: string): Pr
   }
 }
 
+/* ── Edition costs (04 §4.8) — an accountable record ──────────────────── */
+
+const PREVIEW_READ_ONLY = 'Preview — read-only. Nothing was saved.';
+
+/** `atelier.edit`, and refused outright in any preview: demo figures are never written. */
+async function costGate(): Promise<{ ok: true; actor: string } | { ok: false; reason: 'unauthenticated' | 'forbidden' | 'preview' | 'fixture'; detail?: string }> {
+  const g = await gate('atelier.edit');
+  if (g.ok) return g;
+  if (g.reason === 'preview' || (g.reason === 'fixture' && atelierConfig().preview)) return { ok: false, reason: 'preview', detail: PREVIEW_READ_ONLY };
+  return g;
+}
+
+export async function addEditionCostAction(fd: FormData): Promise<ActionResult<{ id: string }>> {
+  const g = await costGate();
+  if (!g.ok) return g;
+  const f = fields(fd);
+  const editionId = (f.edition_id ?? '').trim();
+  if (!UUID.test(editionId)) return { ok: false, reason: 'invalid', detail: 'Unknown evening.' };
+  const parsed = costFromForm(f);
+  if (!parsed.ok) return { ok: false, reason: 'invalid', detail: parsed.error };
+  try {
+    // The entry and its audit row are one transaction (atelier.add_edition_cost).
+    const row = await addEditionCost(editionId, parsed.value, g.actor);
+    refresh(editionId);
+    return { ok: true, id: row.id };
+  } catch (cause) {
+    return fail(cause);
+  }
+}
+
+export async function voidEditionCostAction(fd: FormData): Promise<ActionResult> {
+  const g = await costGate();
+  if (!g.ok) return g;
+  const f = fields(fd);
+  const costId = (f.cost_id ?? '').trim();
+  const editionId = (f.edition_id ?? '').trim();
+  if (!UUID.test(costId) || !UUID.test(editionId)) return { ok: false, reason: 'invalid', detail: 'Unknown cost entry.' };
+  const reason = voidReasonFrom(f.reason);
+  if (!reason.ok) return { ok: false, reason: 'invalid', detail: reason.error };
+  try {
+    await voidEditionCost(costId, reason.value, g.actor);
+    refresh(editionId);
+    return { ok: true };
+  } catch (cause) {
+    return fail(cause);
+  }
+}
+
+export async function correctEditionCostAction(fd: FormData): Promise<ActionResult<{ id: string }>> {
+  const g = await costGate();
+  if (!g.ok) return g;
+  const f = fields(fd);
+  const costId = (f.cost_id ?? '').trim();
+  const editionId = (f.edition_id ?? '').trim();
+  if (!UUID.test(costId) || !UUID.test(editionId)) return { ok: false, reason: 'invalid', detail: 'Unknown cost entry.' };
+  const reason = voidReasonFrom(f.reason);
+  if (!reason.ok) return { ok: false, reason: 'invalid', detail: reason.error };
+  const parsed = costFromForm(f);
+  if (!parsed.ok) return { ok: false, reason: 'invalid', detail: parsed.error };
+  try {
+    // Void + replacement + audit in one transaction (atelier.correct_edition_cost).
+    const row = await correctEditionCost(costId, reason.value, parsed.value, g.actor);
+    refresh(editionId);
+    return { ok: true, id: row.id };
+  } catch (cause) {
+    return fail(cause);
+  }
+}
+
 /* ── Waitlist, enquiries, email ────────────────────────────────────────── */
 
-export async function notifyWaitlistAction(editionId: string): Promise<ActionResult<{ notified: number; remaining: number }>> {
+export async function notifyWaitlistAction(editionId: string): Promise<ActionResult<{ notified: number; general: number; remaining: number }>> {
   const g = await gate('atelier.edit');
   if (!g.ok) return g;
   if (!UUID.test(editionId)) return { ok: false, reason: 'invalid' };
   try {
-    // One statement (A-12): the evening is locked, the free seats counted,
-    // up to three people per free seat marked and their emails queued —
-    // oldest first, each person once, a refusal when nothing is on sale.
-    const batch = await notifyWaitlistBatch(editionId, 3);
-    if (batch.length === 0) return { ok: false, reason: 'refused', detail: 'Nobody on this evening’s waitlist is still waiting to be told.' };
+    // One call (A-12, D-7): the evening is locked, the free seats counted,
+    // up to k people per free seat (setting waitlist.per_seat) marked and
+    // their emails queued — the evening's own list first, then the general
+    // list, oldest first, each person once, a refusal when nothing is on sale.
+    const batch = await notifyWaitlistBatch(editionId, await waitlistPerSeat());
+    if (batch.length === 0) return { ok: false, reason: 'refused', detail: 'Nobody on this evening’s waitlist or the general list is still waiting to be told.' };
     const remaining = batch[0].remaining;
-    await auditRow(g.actor, 'waitlist.notified', 'edition', editionId, { notified: batch.length, remaining });
+    const general = batch.filter((b) => b.scope === 'general').length;
+    await auditRow(g.actor, 'waitlist.notified', 'edition', editionId, { notified: batch.length, general, remaining });
     refresh(editionId);
-    return { ok: true, notified: batch.length, remaining };
+    return { ok: true, notified: batch.length, general, remaining };
   } catch (cause) {
     return fail(cause);
   }

@@ -7,16 +7,23 @@
 -- Lossless: BEHAVIOUR goes, RECORDS stay.
 --
 --   restored verbatim (20261216120000)  confirm_order_paid, request_refund, record_refund
---   dropped                             notify_waitlist_batch, queue_reminders,
---                                       record_private_enquiry, record_ops_event
+--   dropped                             notify_waitlist_batch, expire_stale_holds_by_edition,
+--                                       queue_reminders, record_private_enquiry,
+--                                       add_edition_cost, void_edition_cost,
+--                                       correct_edition_cost, record_payment_fee,
+--                                       orders_awaiting_fee, record_ops_event, the
+--                                       edition_costs guard trigger and its function
 --
---   KEPT, with every row: atelier.email_events, atelier.edition_costs,
+--   KEPT, with every row: atelier.email_events, atelier.edition_costs (with its
+--   void/correction columns: voided entries stay voided), atelier.payment_fees,
 --   atelier.ops_events, atelier.heartbeats; the new email_outbox columns and its
 --   widened status/kind checks (rows of the new kinds or in status `dead` may
 --   exist; code from before this migration never writes them); the dedupe_key
---   column of private_enquiries and its unique index. Removing any of these is a
---   separate, explicitly authorised data deletion, after an export — never part
---   of a rollback.
+--   column of private_enquiries and its unique index; waitlist.notified_edition_id
+--   (which evening a general entry was told about); the `waitlist.per_seat`
+--   setting. Removing any of these is a separate, explicitly authorised data
+--   deletion, after an export — never part of a rollback. Privileges stay as
+--   the migration left them (costs and fees cannot be deleted by service_role).
 --
 -- Before running it: deploy an application version from before this migration
 -- (it calls none of the dropped functions). Re-applying the migration afterwards
@@ -25,8 +32,16 @@
 \set ON_ERROR_STOP on
 
 drop function if exists atelier.notify_waitlist_batch(uuid, integer);
+drop function if exists atelier.expire_stale_holds_by_edition();
 drop function if exists atelier.queue_reminders(timestamptz, timestamptz);
 drop function if exists atelier.record_private_enquiry(jsonb);
+drop trigger if exists edition_costs_guard on atelier.edition_costs;
+drop function if exists atelier.guard_edition_cost();
+drop function if exists atelier.add_edition_cost(uuid, text, text, integer, integer, text, text, text, text);
+drop function if exists atelier.void_edition_cost(uuid, text, text);
+drop function if exists atelier.correct_edition_cost(uuid, text, text, text, text, integer, integer, text, text, text);
+drop function if exists atelier.record_payment_fee(text, text, integer, integer, integer, text, text);
+drop function if exists atelier.orders_awaiting_fee(integer);
 
 -- ── Restored verbatim from 20261216120000_atelier_core.sql ──────────────
 -- (create or replace keeps each function's privileges: service_role only.)

@@ -553,6 +553,45 @@ export function waitlistOpening(name: string, l: Locale, e: EmailEdition, remain
   return render(spec, L(M.waitlistOpening.subject(e.title), l));
 }
 
+/* ── F′ — General waitlist: the next evening (D-7) ───────────────────────── */
+
+/**
+ * To someone on the GENERAL waiting list, once: one evening is on sale with
+ * free seats. Points at that evening; no seat is held.
+ */
+export function waitlistNextEvening(name: string, l: Locale, e: EmailEdition, remaining: number, context?: AtelierMailContext | string): RenderedEmail {
+  const c = ctxOf(context);
+  const n = Math.max(0, Math.trunc(remaining));
+  const day = longDate(e.startsAt, l);
+  const eventUrl = absolute(`/atelier/events/${encodeURIComponent(e.slug)}`, c.siteUrl);
+  const spec: EmailSpec = {
+    locale: l,
+    division: 'atelier',
+    banner: c.banner,
+    siteUrl: c.siteUrl,
+    preheader: `${e.title} · ${day} · ${L(M.places(n), l)}`,
+    headline: L(M.waitlistNextEvening.headline, l),
+    greeting: greet(name, l),
+    blocks: [
+      { type: 'section', body: [L(M.waitlistNextEvening.lead(n, e.title, day), l)] },
+      {
+        type: 'facts',
+        rows: [
+          { label: L(M.labels.evening, l), value: e.title, detail: e.theme ?? undefined },
+          { label: L(M.labels.date, l), value: day },
+          { label: L(M.labels.times, l), value: timesValue(e, l) },
+          { label: L(M.labels.seats, l), value: L(M.places(n), l) },
+        ],
+      },
+      { type: 'section', body: [L(M.waitlistOpening.fairness, l), L(M.waitlistNextEvening.once, l)] },
+      { type: 'actions', primary: { label: L(M.actions.bookNow, l), href: eventUrl } },
+    ],
+    footerReason: L(FOOTER_REASON.waitlist, l),
+    help: 'reply',
+  };
+  return render(spec, L(M.waitlistNextEvening.subject(e.title), l));
+}
+
 /* ── D — Private enquiry receipt ─────────────────────────────────────────── */
 
 export interface EmailEnquiry {

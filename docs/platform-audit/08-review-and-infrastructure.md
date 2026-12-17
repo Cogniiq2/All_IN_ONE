@@ -122,9 +122,9 @@ providers' pricing pages before ordering. No item below is ordered or created.
 
 ### Open development items (no purchase needed, not yet built)
 
-- General "next evening" waitlist notification (the schema notifies per edition only).
-- Waitlist notification after cron-expired holds (`expire_stale_holds` returns a count only).
 - An application sender for `enquiry_ack` / `enquiry_notify` (n8n remains the notification path).
-- Edition-cost entry screen (costs are read-only from `atelier.edition_costs`); Stripe fee storage
-  (fees show "not verified").
+- Built since (WP-F, see `docs/atelier/operations.md` §status): the general "next evening" waitlist,
+  waitlist notification after cron-expired holds, the edition-cost entry screen and Stripe fee storage.
+  Still open: a Control field for `waitlist.per_seat`; wiring `withStoredFees()` into a reconciliation
+  fetcher once the Atelier provider is read there.
 - `/api/internal/ops/ack`, MFA QR code, an n8n `ops.ack` path; a WAF rule for the login lockout.

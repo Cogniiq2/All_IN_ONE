@@ -1,6 +1,7 @@
 import 'server-only';
 import { timingSafeEqual } from 'node:crypto';
 import { atelierConfig } from './config';
+import type { AtelierExpiredHolds } from '@/lib/platform/schema';
 import { atelierDb } from './db';
 
 export function authorisedCron(request: Request): boolean {
@@ -28,8 +29,33 @@ export async function queueReminders(now = new Date()): Promise<number> {
   return Number(data ?? 0);
 }
 
-export async function expireStaleHolds(): Promise<number> {
-  const { data, error } = await atelierDb().rpc('expire_stale_holds');
-  if (error) throw new Error(error.message);
-  return Number(data ?? 0);
+export interface ExpiredHolds {
+  /** Orders expired by this run. */
+  expired: number;
+  /** Evenings that got seats back — their waitlists are told next (D-7). */
+  editionIds: string[];
+}
+
+/** PostgREST PGRST202 / Postgres 42883: the function of migration 20261217120000 is not deployed yet. */
+function missingFunction(message: string): boolean {
+  return /PGRST202|42883|could not find the function|does not exist/i.test(message);
+}
+
+/**
+ * Expire holds nobody completed, and say which evenings got seats back
+ * (`atelier.expire_stale_holds_by_edition`). On a database that does not
+ * have that function yet, the older count-only function still expires the
+ * holds — nobody is notified then, exactly as before.
+ */
+export async function expireStaleHolds(): Promise<ExpiredHolds> {
+  const db = atelierDb();
+  const { data, error } = await db.rpc('expire_stale_holds_by_edition');
+  if (!error) {
+    const rows = (data ?? []) as AtelierExpiredHolds[];
+    return { expired: rows.reduce((n, r) => n + Number(r.orders ?? 0), 0), editionIds: rows.map((r) => r.edition_id) };
+  }
+  if (!missingFunction(`${error.code ?? ''} ${error.message}`)) throw new Error(error.message);
+  const legacy = await db.rpc('expire_stale_holds');
+  if (legacy.error) throw new Error(legacy.error.message);
+  return { expired: Number(legacy.data ?? 0), editionIds: [] };
 }

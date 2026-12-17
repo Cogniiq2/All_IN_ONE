@@ -28,7 +28,9 @@ export async function POST(request: Request) {
     }
     const r = await joinWaitlist({ editionId, name: d.name, email: d.email, quantity: d.quantity, locale: d.locale });
     if (r.created && r.id) {
-      await enqueueEmail(`waitlist_joined:${r.id}`, 'waitlist_joined', { refId: r.id });
+      // A general entry joining again after it was told (D-7) is a new joining: its own confirmation.
+      const key = r.rearmedAt ? `waitlist_joined:${r.id}:${Date.parse(r.rearmedAt)}` : `waitlist_joined:${r.id}`;
+      await enqueueEmail(key, 'waitlist_joined', { refId: r.id });
       await deliverPendingEmails({ limit: 3 }).catch(() => undefined);
     }
     // Same answer either way: whether an address is already listed is not disclosed.

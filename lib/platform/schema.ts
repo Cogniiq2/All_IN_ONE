@@ -229,7 +229,7 @@ export const ATELIER_OUTBOX_KINDS = [
   'order_confirmation', 'reminder', 'schedule_change', 'event_cancelled', 'refund_confirmation',
   'waitlist_joined', 'waitlist_opening', 'enquiry_receipt', 'enquiry_notification', 'order_review', 'thank_you',
   // added by 20261217120000
-  'payment_received_pending', 'cancellation_accepted', 'refund_pending', 'internal_alert',
+  'payment_received_pending', 'cancellation_accepted', 'refund_pending', 'internal_alert', 'waitlist_next_evening',
 ] as const;
 export type AtelierOutboxKind = (typeof ATELIER_OUTBOX_KINDS)[number];
 
@@ -290,6 +290,51 @@ export interface EditionCostRow {
   entered_by: string;
   entered_at: string;
   note: string | null;
+  /** Void: an entry is never edited or deleted — it is voided, with operator and reason. */
+  voided_at: string | null;
+  voided_by: string | null;
+  void_reason: string | null;
+  /** The entry this one replaces (a correction voids the original). */
+  corrects_id: string | null;
+}
+
+/** `atelier.payment_fees` — Stripe's own fee for a verified payment (balance transaction). Append-only. */
+export interface AtelierPaymentFeeRow {
+  id: string;
+  order_id: string;
+  payment_intent: string;
+  /** `txn_…` — the idempotency key. */
+  balance_transaction_id: string;
+  amount_cents: number;
+  fee_cents: number;
+  net_cents: number;
+  /** Upper-case ISO code, as Stripe reports it. */
+  currency: string;
+  basis: 'verified';
+  source: 'webhook' | 'retry';
+  recorded_at: string;
+}
+
+/** Outcome of `atelier.record_payment_fee(…)`. */
+export interface AtelierPaymentFeeResult {
+  outcome: 'recorded' | 'duplicate' | 'unknown_order' | 'not_verified' | 'conflict';
+  order_id?: string;
+  fee_cents?: number;
+}
+
+/** A row of `atelier.orders_awaiting_fee(limit)`. */
+export interface AtelierOrderAwaitingFee {
+  order_id: string;
+  order_number: string;
+  payment_intent: string;
+  paid_at: string | null;
+}
+
+/** A row of `atelier.expire_stale_holds_by_edition()`. */
+export interface AtelierExpiredHolds {
+  edition_id: string;
+  released_seats: number;
+  orders: number;
 }
 
 /** Column 20261217120000 adds to `atelier.private_enquiries`. */
@@ -325,6 +370,8 @@ export interface WaitlistBatchRow {
   quantity: number;
   /** Free seats when the batch was taken. */
   remaining: number;
+  /** `edition`: the evening's own waitlist; `general`: the "next evening" list (told once). */
+  scope: 'edition' | 'general';
 }
 
 /** Review reasons `atelier.confirm_order_paid` may set (20261217120000 adds edition_not_published). */

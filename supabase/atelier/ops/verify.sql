@@ -94,6 +94,31 @@ begin
                 and exists (select 1 from atelier.editions e where e.id = o.edition_id and e.status = 'draft')) then
       raise exception 'verify: tickets exist for an order on a draft edition';
     end if;
+    -- §4.8: costs are voided or corrected, never edited or deleted.
+    if has_table_privilege('service_role', 'atelier.edition_costs', 'DELETE') or has_table_privilege('service_role', 'atelier.edition_costs', 'TRUNCATE') then
+      raise exception 'verify: service_role can delete edition costs';
+    end if;
+    if not exists (select 1 from pg_trigger where tgname = 'edition_costs_guard' and tgrelid = 'atelier.edition_costs'::regclass and not tgisinternal) then
+      raise exception 'verify: edition costs have no guard trigger (entries could be edited)';
+    end if;
+    -- M-01: stored fees are append-only and only ever verified.
+    if has_table_privilege('service_role', 'atelier.payment_fees', 'UPDATE') or has_table_privilege('service_role', 'atelier.payment_fees', 'DELETE')
+       or has_table_privilege('service_role', 'atelier.payment_fees', 'TRUNCATE') then
+      raise exception 'verify: payment fees are not append-only for service_role';
+    end if;
+    if exists (select 1 from atelier.payment_fees where basis <> 'verified' or net_cents <> amount_cents - fee_cents) then
+      raise exception 'verify: a stored fee is not a verified Stripe figure';
+    end if;
+    -- D-7: the batch covers the general list; expiry reports its evenings.
+    if pg_get_functiondef('atelier.notify_waitlist_batch(uuid,integer)'::regprocedure) not like '%waitlist_next_evening%' then
+      raise exception 'verify: notify_waitlist_batch does not notify the general waitlist (D-7)';
+    end if;
+    if to_regprocedure('atelier.expire_stale_holds_by_edition()') is null then
+      raise exception 'verify: expire_stale_holds_by_edition is missing (expired holds would notify nobody)';
+    end if;
+    if exists (select 1 from atelier.waitlist where notified_edition_id is not null and (edition_id is not null or notified_at is null)) then
+      raise exception 'verify: a waitlist entry records a general notice it cannot have';
+    end if;
   end if;
 
   raise notice 'atelier verify: ok';

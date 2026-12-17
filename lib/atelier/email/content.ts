@@ -245,6 +245,19 @@ export const ATELIER_MAIL = {
       en: 'We cannot hold a seat: whoever books first gets it. This message goes to several people on the waiting list.',
     },
   },
+  /** D-7: the general ("next evening") waitlist, told ONCE about one evening on sale. */
+  waitlistNextEvening: {
+    subject: (title: string): Localized => ({ de: `Neuer Atelier-Abend: ${title}`, en: `A new Atelier evening: ${title}` }),
+    headline: { de: 'Ein Abend ist offen.', en: 'An evening is open.' },
+    lead: (n: number, title: string, day: string): Localized => ({
+      de: `für „${title}“ am ${day} ${n === 1 ? 'ist 1 Platz' : `sind ${n} Plätze`} frei. Sie hatten uns gebeten, Ihnen vom nächsten Atelier-Abend zu schreiben.`,
+      en: `${n === 1 ? '1 seat is' : `${n} seats are`} available for “${title}” on ${day}. You asked us to tell you about the next Atelier evening.`,
+    }),
+    once: {
+      de: 'Diese Nachricht schicken wir Ihnen einmal. Möchten Sie auch von späteren Abenden hören, tragen Sie sich danach einfach erneut in die Warteliste ein.',
+      en: 'We send this message once. If you would like to hear about later evenings too, simply join the waiting list again afterwards.',
+    },
+  },
   enquiry: {
     subject: { de: 'Ihre Anfrage für einen privaten Atelier-Abend', en: 'Your private Atelier enquiry' },
     headline: { de: 'Danke für Ihre Anfrage.', en: 'Thank you for your enquiry.' },
