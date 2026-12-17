@@ -12,8 +12,9 @@
 #                                                  check-in, refund assertions)
 #   4. tests/sql/atelier/race.sh                  (concurrent oversell race)
 #   5. tests/sql/atelier/admin.sql, tests/sql/atelier/operations.sql (A-01,
-#      A-10–A-16, outbox delivery, grants), tests/sql/atelier/race-cancel.sh
-#      (a payment racing an edition cancellation)
+#      A-10–A-16, outbox delivery, grants), tests/sql/atelier/economics.sql
+#      (general waitlist, expired holds, edition costs, payment fees),
+#      tests/sql/atelier/race-cancel.sh (a payment racing an edition cancellation)
 #   6. lossless rollbacks of 20261216130000 and 20261217120000, re-applied
 #   7. rollback refuses while orders exist; then rollback on an empty schema,
 #      re-apply, verify again
@@ -65,14 +66,15 @@ echo "── core"; psql "$DB" -q -v ON_ERROR_STOP=1 -f tests/sql/atelier/core.s
 echo "── race"; tests/sql/atelier/race.sh "$DB"
 echo "── admin"; psql "$DB" -q -v ON_ERROR_STOP=1 -f tests/sql/atelier/admin.sql 2>&1 | grep -vE "^$"
 echo "── operations"; psql "$DB" -q -v ON_ERROR_STOP=1 -f tests/sql/atelier/operations.sql 2>&1 | sed -n 's/^.*NOTICE:  //p; s/^.*ERROR:/ERROR:/p'
+echo "── economics"; psql "$DB" -q -v ON_ERROR_STOP=1 -f tests/sql/atelier/economics.sql 2>&1 | sed -n 's/^.*NOTICE:  //p; s/^.*ERROR:/ERROR:/p'
 echo "── race: payment vs cancellation"; tests/sql/atelier/race-cancel.sh "$DB"
 
 echo "── operations rollback (behaviour goes, records stay), then re-apply twice"
-counts="select (select count(*) from atelier.ops_events) || '/' || (select count(*) from atelier.private_enquiries) || '/' || (select count(*) from atelier.email_outbox) || '/' || (select count(*) from atelier.edition_costs) || '/' || (select count(*) from atelier.orders)"
+counts="select (select count(*) from atelier.ops_events) || '/' || (select count(*) from atelier.private_enquiries) || '/' || (select count(*) from atelier.email_outbox) || '/' || (select count(*) from atelier.edition_costs) || '/' || (select count(*) from atelier.edition_costs where voided_at is not null) || '/' || (select count(*) from atelier.payment_fees) || '/' || (select count(*) from atelier.waitlist where notified_edition_id is not null) || '/' || (select count(*) from atelier.orders)"
 before="$(psql "$DB" -qtA -c "$counts")"
 psql "$DB" -1 -q -v ON_ERROR_STOP=1 -f supabase/atelier/ops/rollback_20261217120000.sql
 [ "$(psql "$DB" -qtA -c "$counts")" = "$before" ] || { echo "OPERATIONS ROLLBACK LOST ROWS" >&2; exit 1; }
-[ "$(psql "$DB" -qtA -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'atelier' and p.proname in ('notify_waitlist_batch','queue_reminders','record_private_enquiry','record_ops_event')")" = "0" ] || { echo "OPERATIONS ROLLBACK INCOMPLETE" >&2; exit 1; }
+[ "$(psql "$DB" -qtA -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'atelier' and p.proname in ('notify_waitlist_batch','queue_reminders','record_private_enquiry','record_ops_event','expire_stale_holds_by_edition','add_edition_cost','void_edition_cost','correct_edition_cost','guard_edition_cost','record_payment_fee','orders_awaiting_fee')")" = "0" ] || { echo "OPERATIONS ROLLBACK INCOMPLETE" >&2; exit 1; }
 [ "$(psql "$DB" -qtA -c "select pg_get_functiondef('atelier.confirm_order_paid(text,integer,text,text,boolean)'::regprocedure) not like '%edition_not_published%'")" = "t" ] || { echo "OPERATIONS ROLLBACK DID NOT RESTORE confirm_order_paid" >&2; exit 1; }
 psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/atelier/ops/verify.sql 2>&1 | grep -E "atelier verify|ERROR"
 psql "$DB" -q -v ON_ERROR_STOP=1 -c "set client_min_messages = warning" -f supabase/atelier/migrations/20261217120000_atelier_operations.sql
