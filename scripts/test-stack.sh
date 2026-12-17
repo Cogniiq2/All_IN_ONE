@@ -265,10 +265,12 @@ truncate bolagio_outbox_events, bolagio_payment_events, bolagio_external_operati
          bolagio_reconciliation_jobs, bolagio_scheduler_runs, bolagio_integration_events,
          bolagio_admin_audit_log, bolagio_unit_inventory_days;
 do $$ begin
-  if to_regclass('public.bolagio_message_deliveries') is not null then execute 'truncate bolagio_message_deliveries'; end if;
+  if to_regclass('public.bolagio_mail_events') is not null then
+    execute 'truncate bolagio_mail_events, bolagio_enquiries, bolagio_enquiry_notes, bolagio_ops_events, bolagio_incidents, bolagio_heartbeats';
+  end if;
+  if to_regclass('public.bolagio_message_deliveries') is not null then execute 'truncate bolagio_message_deliveries cascade'; end if;
   if to_regclass('public.bolagio_integration_health') is not null then execute 'truncate bolagio_integration_health'; end if;
   if to_regclass('public.bolagio_turnover_events') is not null then execute 'truncate bolagio_turnover_events'; end if;
-  end if;
 end $$;
 SQL
   psql "$DB" -q -v ON_ERROR_STOP=1 -f tests/sql/finance-reset.sql
