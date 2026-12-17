@@ -268,6 +268,9 @@ do $$ begin
   if to_regclass('public.bolagio_mail_events') is not null then
     execute 'truncate bolagio_mail_events, bolagio_enquiries, bolagio_enquiry_notes, bolagio_ops_events, bolagio_incidents, bolagio_heartbeats';
   end if;
+  if to_regclass('public.bolagio_payment_fees') is not null then
+    execute 'truncate bolagio_payment_fees, bolagio_payment_fee_requests';
+  end if;
   if to_regclass('public.bolagio_message_deliveries') is not null then execute 'truncate bolagio_message_deliveries cascade'; end if;
   if to_regclass('public.bolagio_integration_health') is not null then execute 'truncate bolagio_integration_health'; end if;
   if to_regclass('public.bolagio_turnover_events') is not null then execute 'truncate bolagio_turnover_events'; end if;

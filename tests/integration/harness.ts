@@ -172,7 +172,7 @@ export async function startHarness(overrides: Record<string, string> = {}): Prom
                   bolagio_admin_audit_log, bolagio_unit_inventory_days, bolagio_message_deliveries,
                   bolagio_integration_health, bolagio_turnover_events, bolagio_mail_events,
                   bolagio_enquiries, bolagio_enquiry_notes, bolagio_ops_events, bolagio_incidents,
-                  bolagio_heartbeats;
+                  bolagio_heartbeats, bolagio_payment_fees, bolagio_payment_fee_requests;
          update bolagio_units set is_bookable = (slug = 'schulstrasse-i');`);
     execFileSync('psql', [databaseUrl, '-q', '-v', 'ON_ERROR_STOP=1', '-f', path.join(ROOT, 'tests', 'sql', 'finance-reset.sql')], { encoding: 'utf8' });
     await paypal.reset();

@@ -9,8 +9,9 @@ import type { ExportKind } from '@/lib/finance/export/builders';
 /* ── Result notice ──────────────────────────────────────────────────── */
 
 const REASON_TEXT: Record<string, string> = {
-  fixture: 'Development fixtures have no finance engine behind them.',
-  preview: 'Preview data is read-only. Finance commands are not reachable from this deployment.',
+  // Shared by every Control form (finance, Atelier, operations), so the wording stays domain-neutral.
+  fixture: 'Development fixtures — nothing was saved.',
+  preview: 'Preview — read-only. Nothing was saved.',
   forbidden: 'Your role cannot do this.',
   unauthenticated: 'Your session has ended. Sign in again.',
   invalid: 'The input is not valid.',
@@ -18,13 +19,19 @@ const REASON_TEXT: Record<string, string> = {
   failed: 'The command failed. Nothing was changed.',
 };
 
+/** A preview/fixture refusal that brings its own sentence shows only that sentence, never two. */
+function refusalText(reason: string, detail?: string): string {
+  if (detail && (reason === 'preview' || reason === 'fixture')) return detail;
+  return `${REASON_TEXT[reason] ?? 'Failed.'}${detail ? ` ${detail}` : ''}`;
+}
+
 export function ResultNotice({ result, success }: { result: ActionResult<Record<string, unknown>> | null; success: (r: Record<string, unknown>) => ReactNode }) {
   if (!result) return null;
   const tone = result.ok ? 'positive' : result.reason === 'fixture' || result.reason === 'preview' ? 'caution' : 'critical';
   return (
     <div className="bc-notice" data-tone={tone} role="status" aria-live="polite">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
-      <div>{result.ok ? success(result as Record<string, unknown>) : `${REASON_TEXT[result.reason] ?? 'Failed.'}${result.detail ? ` ${result.detail}` : ''}`}</div>
+      <div>{result.ok ? success(result as Record<string, unknown>) : refusalText(result.reason, result.detail)}</div>
     </div>
   );
 }
