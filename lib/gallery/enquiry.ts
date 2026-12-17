@@ -29,6 +29,7 @@
 
 import type { EnquiryRecordInput } from '@/lib/platform/schema';
 import { plain, summaryLine, type LedgerOutcome, type LedgerRecorder } from '@/lib/enquiry/ledger';
+import type { EnquiryNotifyVia } from '@/lib/enquiry/notify-via';
 
 export const ENQUIRY_SCHEMA = 'galerie-26.enquiry.v2';
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,63}$/;
@@ -113,6 +114,11 @@ export interface EnquiryDeps {
    * visitor gets the ENQ- reference. "Received" still means the receiver accepted it.
    */
   record?: LedgerRecorder | null;
+  /**
+   * BOLAGIO_ENQUIRY_NOTIFY_VIA (lib/enquiry/notify-via.ts). Default 'n8n'. With 'app' and a recorded
+   * ledger row, the receiver is not called: the application sender mails the enquirer and the team.
+   */
+  notifyVia?: EnquiryNotifyVia;
 }
 
 export interface EnquiryPayload {
@@ -185,6 +191,7 @@ export async function galleryLedgerInput(
   environment: string,
   now: Date,
   correlationId: string,
+  notifyVia: EnquiryNotifyVia = 'n8n',
 ): Promise<EnquiryRecordInput> {
   return {
     division: 'galerie',
@@ -200,6 +207,8 @@ export async function galleryLedgerInput(
       nonBinding: true,
       artwork: artwork ? { id: artwork.id, title: plain(artwork.title), artist: plain(artwork.artist), availability: artwork.availability } : null,
       message: plain(input.message),
+      // Read by bolagio_enquiry_record: 'n8n' records both deliveries skipped (n8n mails the team).
+      notify_via: notifyVia,
     },
     summary: summaryLine([type, intent, artwork ? plain(artwork.title) : null, artwork ? plain(artwork.artist) : null]),
     artwork_slug: artwork?.id ?? null,
@@ -245,12 +254,19 @@ export async function handleEnquiry(body: Record<string, unknown>, deps: Enquiry
   let ledger: LedgerOutcome | null = null;
   if (deps.record) {
     try {
-      ledger = await deps.record(await galleryLedgerInput(input, artwork, type, intent, deps.environment, deps.now(), deps.newId()));
+      ledger = await deps.record(await galleryLedgerInput(input, artwork, type, intent, deps.environment, deps.now(), deps.newId(), deps.notifyVia ?? 'n8n'));
     } catch {
       ledger = { state: 'failed', code: 'other' };
     }
   }
   const recorded = ledger?.state === 'recorded' ? ledger : null;
+
+  // notify via the application: the ledger holds the lead and its two queued deliveries, so the
+  // receiver is not called (no second staff email). Without a ledger row it remains the fallback.
+  if (recorded && deps.notifyVia === 'app') {
+    deps.seen.set(key, { reference: recorded.reference, until: now + DUPLICATE_WINDOW_MS, accepted: true });
+    return { status: recorded.created ? 'delivered' : 'duplicate', reference: recorded.reference, httpStatus: 200 };
+  }
 
   if (!deps.deliver) return { status: 'not_configured', httpStatus: 503 };
 

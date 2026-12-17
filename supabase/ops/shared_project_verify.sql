@@ -266,7 +266,16 @@ begin
   perform pg_temp.v_assert(has_function_privilege('service_role', 'public.bolagio_enquiry_record(jsonb)', 'execute') and not has_function_privilege('anon', 'public.bolagio_enquiry_record(jsonb)', 'execute') and not has_function_privilege('authenticated', 'public.bolagio_enquiry_record(jsonb)', 'execute'), '#17 bolagio_enquiry_record: service_role only');
   perform pg_temp.v_assert(has_function_privilege('service_role', 'public.bolagio_observe_incident(text,text,text,text,text)', 'execute') and not has_function_privilege('anon', 'public.bolagio_observe_incident(text,text,text,text,text)', 'execute') and not has_function_privilege('authenticated', 'public.bolagio_observe_incident(text,text,text,text,text)', 'execute'), '#17 bolagio_observe_incident: service_role only');
   perform pg_temp.v_assert(has_function_privilege('service_role', 'public.bolagio_claim_outbox_events_for(text,integer,integer,text[],text[])', 'execute') and not has_function_privilege('anon', 'public.bolagio_claim_outbox_events_for(text,integer,integer,text[],text[])', 'execute') and not has_function_privilege('authenticated', 'public.bolagio_claim_outbox_events_for(text,integer,integer,text[],text[])', 'execute'), '#17 bolagio_claim_outbox_events_for: service_role only');
-  -- RLS and browser privileges on the six new tables are covered by §A below.
+  -- WP-G: the application mail sender, provider fees, incident pages
+  foreach fn in array array['bolagio_claim_enquiry_deliveries(text,integer,integer,text[])', 'bolagio_enqueue_payment_fee_requests(integer)',
+    'bolagio_claim_payment_fee_requests(text,integer,integer)', 'bolagio_record_payment_fee(jsonb)', 'bolagio_defer_payment_fee_request(text,text,boolean)'] loop
+    perform pg_temp.v_assert(to_regprocedure('public.' || fn) is not null and has_function_privilege('service_role', 'public.' || fn, 'execute')
+      and not has_function_privilege('anon', 'public.' || fn, 'execute') and not has_function_privilege('authenticated', 'public.' || fn, 'execute'), '#17 ' || fn || ': service_role only');
+  end loop;
+  perform pg_temp.v_assert(not has_table_privilege('service_role', 'public.bolagio_payment_fees', 'update') and not has_table_privilege('service_role', 'public.bolagio_payment_fees', 'delete')
+    and exists (select 1 from pg_trigger where tgname = 'bolagio_payment_fees_append_only' and tgrelid = 'public.bolagio_payment_fees'::regclass), '#17 provider fees are append-only');
+  perform pg_temp.v_assert(pg_get_functiondef('public.bolagio_requeue_message_delivery(uuid,text)'::regprocedure) like '%''queued''%', '#17 a requeued delivery is queued again');
+  -- RLS and browser privileges on the eight new tables are covered by §A below.
 end $$;
 
 \echo ''

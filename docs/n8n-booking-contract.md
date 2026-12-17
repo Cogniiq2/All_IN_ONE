@@ -485,6 +485,23 @@ Signed the same way, over the empty string. Returns the alert list
 age, queue counts and configuration findings. Poll every 5 minutes; page a
 person on `counts.CRITICAL > 0`; warn on `HIGH`. No guest data, no secret.
 
+## 4b. Page delivered (W3)
+
+```
+POST https://<site>/api/internal/ops/ack
+{ "incidentId": "<uuid>", "slot": 0, "outcome": "delivered" | "failed",
+  "channel": "email", "workflowRef": "<n8n execution id>" }
+```
+
+Signed (HMAC v2, §2) over the raw body; 401 with no body otherwise. After W3 delivered (or failed to
+deliver) an `incident.opened` / `incident.repeat` page, it reports it here. The route records
+`last_paged_at` / `pages_delivered` on an incident that is not resolved and one ops event
+`incident.page.delivered|failed` — nothing else. It **cannot acknowledge or resolve** an incident:
+that is a signed-in operator's command in Control, with a note. Answers `200 {recorded, incident}`
+(`incident` is `open` / `acknowledged` / `resolved`: stop repeating a page for the last two), `400`
+for a malformed body, `404` for an unknown incident. `channel` is a short token (`email`,
+`telegram`), never an address.
+
 ## 6. Workflows to build
 
 Roughly in the order they earn their keep.

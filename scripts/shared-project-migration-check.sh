@@ -379,12 +379,14 @@ begin
     'email','probe@example.invalid','locale','en','dedupe_key','migration-check-17'));
   insert into bolagio_enquiry_notes (enquiry_id, author, body) values (e.enquiry_id, 'op@example.invalid', 'kept by the rollback');
   perform bolagio_observe_incident('migration-check.17', 'P3', 'Rollback probe', 'platform', e.reference);
+  perform bolagio_record_payment_fee(jsonb_build_object('provider','paypal','source_ref','CAPMIGCHECK17','provider_ref','CAPMIGCHECK17',
+    'fee_cents',123,'currency','EUR','origin','reconciliation'));
 end $$;
 SQL
-ROWS17="select md5(coalesce((select string_agg(t::text, ',' order by t.id) from bolagio_enquiries t), '') || coalesce((select string_agg(t::text, ',' order by t.id) from bolagio_enquiry_notes t), '') || coalesce((select string_agg(t::text, ',' order by t.id) from bolagio_incidents t), '') || coalesce((select string_agg(t::text, ',' order by t.id) from bolagio_message_deliveries t), ''))"
+ROWS17="select md5(coalesce((select string_agg(t::text, ',' order by t.id) from bolagio_enquiries t), '') || coalesce((select string_agg(t::text, ',' order by t.id) from bolagio_enquiry_notes t), '') || coalesce((select string_agg(t::text, ',' order by t.id) from bolagio_incidents t), '') || coalesce((select string_agg(t::text, ',' order by t.id) from bolagio_message_deliveries t), '') || coalesce((select string_agg(t::text, ',' order by t.id) from bolagio_payment_fees t), ''))"
 rows17_before="$(psql "$T" -Atc "$ROWS17")"
 if psql "$T" -1 -v ON_ERROR_STOP=1 -q -f supabase/ops/rollback_20261217.sql > "$WORK/rb.txt" 2>&1; then pass "rollback_20261217 ran in one transaction"; else fail "rollback_20261217 failed"; cat "$WORK/rb.txt"; fi
-[ "$(psql "$T" -Atc "$ROWS17")" = "$rows17_before" ] && pass "the rollback kept every enquiry, note, incident and delivery row byte-for-byte" || fail "the rollback changed or lost #17 records"
+[ "$(psql "$T" -Atc "$ROWS17")" = "$rows17_before" ] && pass "the rollback kept every enquiry, note, incident, delivery and fee row byte-for-byte" || fail "the rollback changed or lost #17 records"
 [ "$(psql "$T" -Atc "select to_regprocedure('public.bolagio_enquiry_record(jsonb)') is null and pg_get_functiondef('public.bolagio_record_refund_outcome(uuid,text,text,integer,text,text,text)'::regprocedure) not like '%REFUND_AMOUNT_MISMATCH%' and (select relrowsecurity from pg_class where oid = 'public.bolagio_enquiries'::regclass) and not has_table_privilege('anon','public.bolagio_enquiries','select')")" = "t" ] \
   && pass "…behaviour restored to #16, and the retained tables keep RLS and grants" || fail "the #17 rollback left behaviour or lost a protection"
 if psql "$T" -q -v ON_ERROR_STOP=1 -c "update bolagio_enquiry_notes set body = 'rewritten'" >/dev/null 2>&1; then fail "retained enquiry notes could be rewritten"; else pass "…and retained notes still cannot be rewritten"; fi

@@ -90,6 +90,10 @@ import type { HealthCard } from '@/lib/ops/health';
 import type { Digest } from '@/lib/ops/digest';
 import { previewDigest, previewHealthCards, previewHeartbeats } from '@/lib/ops/preview';
 import * as demo from '@/lib/admin/dev/ops-fixtures';
+import { coreEmailConfig } from '@/lib/email/config';
+import { enquirySenderState } from '@/lib/email/enquiry-sender';
+import { enquiryNotifyVia } from '@/lib/enquiry/notify-via';
+import { stripeConfig } from '@/lib/booking/config';
 
 /* ── Where each side reads from ───────────────────────────────────────── */
 
@@ -421,11 +425,95 @@ export interface BacklogFigures {
   oldestPendingAt: string | null;
 }
 
+/** The application enquiry sender (lib/email/enquiry-sender.ts) and its two delivery kinds. */
+export interface MailSenderFigures {
+  /** BOLAGIO_ENQUIRY_NOTIFY_VIA: who mails the team about a website enquiry. */
+  via: 'app' | 'n8n';
+  sender: 'ready' | 'disabled' | 'not_configured' | 'refused';
+  /** Why the sender cannot send — variable names only. */
+  reason: string | null;
+  /** BOLAGIO_MAIL_NOTIFY unset: only guest acknowledgements are sent. */
+  ackOnly: boolean;
+  queued: number;
+  retrying: number;
+  dead: number;
+  accepted24h: number;
+  lastAcceptedAt: string | null;
+}
+
+/** Residences Stripe fees read from the balance transaction (lib/reconciliation/fee-store.ts). */
+export interface FeeFigures {
+  stripeConfigured: boolean;
+  verified: number;
+  pending: number;
+  gaveUp: number;
+  lastVerifiedAt: string | null;
+}
+
+/** Pages n8n W3 reported delivered (POST /api/internal/ops/ack). Delivered is not acknowledged. */
+export interface PageFigures {
+  lastPagedAt: string | null;
+  /** Open P0/P1 incidents, and how many of them have had a page delivered. */
+  openUrgent: number;
+  openUrgentPaged: number;
+}
+
 export interface AutomationCenter {
   jobs: JobBoardRow[];
   heartbeats: { core: LoadState<number>; atelier: LoadState<number> };
   backlog: { core: LoadState<BacklogFigures>; atelier: LoadState<BacklogFigures> };
   digest: LoadState<Digest>;
+  mailSender: LoadState<MailSenderFigures>;
+  fees: LoadState<FeeFigures>;
+  pages: LoadState<PageFigures>;
+}
+
+const ENQUIRY_KINDS = ['enquiry_ack', 'enquiry_notify'];
+
+async function mailSenderFigures(now: Date): Promise<MailSenderFigures> {
+  const config = coreEmailConfig();
+  const sender = enquirySenderState(config);
+  const since = new Date(now.getTime() - 24 * 60 * 60_000).toISOString();
+  const t = () => core().from('bolagio_message_deliveries');
+  const [queued, retrying, dead, accepted, last] = await Promise.all([
+    count(t().select('id', { count: 'exact' }).in('kind', ENQUIRY_KINDS).in('status', ['pending', 'sending']).limit(1)),
+    count(t().select('id', { count: 'exact' }).in('kind', ENQUIRY_KINDS).eq('status', 'failed').eq('retryable', true).limit(1)),
+    count(t().select('id', { count: 'exact' }).in('kind', ENQUIRY_KINDS).eq('status', 'failed').eq('retryable', false).limit(1)),
+    count(t().select('id', { count: 'exact' }).in('kind', ENQUIRY_KINDS).eq('status', 'sent').gte('sent_at', since).limit(1)),
+    t().select('sent_at').in('kind', ENQUIRY_KINDS).eq('status', 'sent').order('sent_at', { ascending: false }).limit(1),
+  ]);
+  return {
+    via: enquiryNotifyVia(),
+    sender: sender.state,
+    reason: sender.state === 'ready' ? null : sender.reason,
+    ackOnly: sender.ackOnly,
+    queued,
+    retrying,
+    dead,
+    accepted24h: accepted,
+    lastAcceptedAt: must<Array<{ sent_at: string | null }>>(last)[0]?.sent_at ?? null,
+  };
+}
+
+async function feeFigures(): Promise<FeeFigures> {
+  const r = () => core().from('bolagio_payment_fee_requests');
+  const [pending, gaveUp, verified, last] = await Promise.all([
+    count(r().select('payment_ref', { count: 'exact' }).in('state', ['pending', 'fetching']).limit(1)),
+    count(r().select('payment_ref', { count: 'exact' }).eq('state', 'gave_up').limit(1)),
+    count(core().from('bolagio_payment_fees').select('id', { count: 'exact' }).eq('provider', 'stripe_residences').limit(1)),
+    core().from('bolagio_payment_fees').select('recorded_at').order('recorded_at', { ascending: false }).limit(1),
+  ]);
+  return { stripeConfigured: !stripeConfig().problem, verified, pending, gaveUp, lastVerifiedAt: must<Array<{ recorded_at: string }>>(last)[0]?.recorded_at ?? null };
+}
+
+async function pageFigures(): Promise<PageFigures> {
+  const i = () => core().from('bolagio_incidents');
+  const [rows, last] = await Promise.all([
+    i().select('id, last_paged_at').is('resolved_at', null).in('priority', ['P0', 'P1']).limit(500),
+    i().select('last_paged_at').not('last_paged_at', 'is', null).order('last_paged_at', { ascending: false }).limit(1),
+  ]);
+  const open = must<Array<{ id: string; last_paged_at: string | null }>>(rows);
+  return { lastPagedAt: must<Array<{ last_paged_at: string }>>(last)[0]?.last_paged_at ?? null, openUrgent: open.length, openUrgentPaged: open.filter((r) => r.last_paged_at).length };
 }
 
 async function count(query: Db): Promise<number> {
@@ -528,7 +616,34 @@ export async function loadAutomationCenter(now: Date = new Date()): Promise<Auto
     }
   }
 
-  return { jobs, heartbeats: hb, backlog, digest };
+  let mailSender: LoadState<MailSenderFigures>;
+  let fees: LoadState<FeeFigures>;
+  let pages: LoadState<PageFigures>;
+  if (coreSide === 'demo') {
+    const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
+    mailSender = loaded({ via: 'app', sender: 'ready', reason: null, ackOnly: false, queued: 2, retrying: 1, dead: 1, accepted24h: 14, lastAcceptedAt: ago(12) }, true, now);
+    fees = loaded({ stripeConfigured: true, verified: 9, pending: 1, gaveUp: 0, lastVerifiedAt: ago(40) }, true, now);
+    pages = loaded({ lastPagedAt: ago(25), openUrgent: 1, openUrgentPaged: 1 }, true, now);
+  } else if (coreSide === 'unknown') {
+    mailSender = unknownState(CORE_UNCONFIGURED, now);
+    fees = unknownState(CORE_UNCONFIGURED, now);
+    pages = unknownState(CORE_UNCONFIGURED, now);
+  } else {
+    const settle = async <T,>(work: () => Promise<T>, what: string): Promise<LoadState<T>> => {
+      try {
+        return loaded(await work(), false, now);
+      } catch (cause) {
+        return fromFailure(cause, what, now);
+      }
+    };
+    [mailSender, fees, pages] = await Promise.all([
+      settle(() => mailSenderFigures(now), 'the enquiry mail ledger (bolagio_message_deliveries)'),
+      settle(() => feeFigures(), 'the provider fee store (bolagio_payment_fees, operations migration)'),
+      settle(() => pageFigures(), 'incident page delivery (bolagio_incidents.last_paged_at, operations migration)'),
+    ]);
+  }
+
+  return { jobs, heartbeats: hb, backlog, digest, mailSender, fees, pages };
 }
 
 /* ── "Needs a person now" (overview) ──────────────────────────────────── */

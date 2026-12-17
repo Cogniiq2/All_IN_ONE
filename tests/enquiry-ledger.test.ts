@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enquiryLedger, isMissingSchema, summaryLine, type RpcClient } from '@/lib/enquiry/ledger';
 import { handleWebsiteEnquiry, type WebsiteEnquiryDeps, type WebsiteEnquiryPayload } from '@/lib/enquiry/website';
 import { handleEnquiry, type EnquiryDeps, type EnquiryPayload, type ResolvedArtwork } from '@/lib/gallery/enquiry';
+import { enquiryNotifyVia } from '@/lib/enquiry/notify-via';
 
 const LEDGER_ID = '0b9f3c1e-5d2a-4c7b-9e10-3a4b5c6d7e8f';
 const REF = 'ENQ-7K2M-Q9XA';
@@ -362,5 +363,77 @@ describe('the ENQ reference reaches the thank-you screen', () => {
     expect(referenceRow(REF, 'de')).toEqual([{ label: 'Referenz', value: REF, emphasis: true }]);
     expect(referenceRow(REF, 'en')[0].label).toBe('Reference');
     expect(referenceRow(undefined, 'de')).toEqual([]);
+  });
+});
+
+/* ── BOLAGIO_ENQUIRY_NOTIFY_VIA (WP-G) ──────────────────────────────────── */
+
+
+describe('notify via: n8n by default, the application only when asked', () => {
+  it('the setting is n8n unless it is exactly "app"', () => {
+    expect(enquiryNotifyVia({})).toBe('n8n');
+    expect(enquiryNotifyVia({ BOLAGIO_ENQUIRY_NOTIFY_VIA: 'n8n' })).toBe('n8n');
+    expect(enquiryNotifyVia({ BOLAGIO_ENQUIRY_NOTIFY_VIA: 'APP' })).toBe('n8n');
+    expect(enquiryNotifyVia({ BOLAGIO_ENQUIRY_NOTIFY_VIA: 'both' })).toBe('n8n');
+    expect(enquiryNotifyVia({ BOLAGIO_ENQUIRY_NOTIFY_VIA: ' app ' })).toBe('app');
+  });
+
+  it('Residences, default: n8n is called and the ledger is told n8n mails the team (deliveries recorded skipped)', async () => {
+    const l = withLedger(recorded());
+    const r = residencesDeps();
+    r.deps.record = enquiryLedger(l.wrap(r.order));
+    expect(await handleWebsiteEnquiry(STAY, r.deps)).toEqual({ status: 'delivered', reference: REF, httpStatus: 200 });
+    expect(r.order).toEqual(['ledger', 'n8n']);
+    expect((l.calls[0].args.p as { details: Record<string, unknown> }).details.notify_via).toBe('n8n');
+  });
+
+  it('Residences, app: recorded → n8n is NOT called (one staff email, from the application)', async () => {
+    const l = withLedger(recorded());
+    const r = residencesDeps({ notifyVia: 'app' });
+    r.deps.record = enquiryLedger(l.wrap(r.order));
+    expect(await handleWebsiteEnquiry(STAY, r.deps)).toEqual({ status: 'delivered', reference: REF, httpStatus: 200 });
+    expect(r.order).toEqual(['ledger']);
+    expect((l.calls[0].args.p as { details: Record<string, unknown> }).details.notify_via).toBe('app');
+    // A repeat within the window is a duplicate and asks nobody.
+    expect(await handleWebsiteEnquiry(STAY, r.deps)).toEqual({ status: 'duplicate', reference: REF, httpStatus: 200 });
+    expect(r.order).toEqual(['ledger']);
+  });
+
+  it('Residences, app: works without n8n configured', async () => {
+    const l = withLedger(recorded());
+    const r = residencesDeps({ notifyVia: 'app', deliver: null });
+    r.deps.record = enquiryLedger(l.wrap(r.order));
+    expect(await handleWebsiteEnquiry(STAY, r.deps)).toEqual({ status: 'delivered', reference: REF, httpStatus: 200 });
+  });
+
+  it('Residences, app: the ledger is unavailable → n8n is the fallback, so no lead is lost', async () => {
+    const r = residencesDeps({ notifyVia: 'app' });
+    r.deps.record = enquiryLedger(null);
+    const out = await handleWebsiteEnquiry(STAY, r.deps);
+    expect(out.status).toBe('delivered');
+    expect(r.order).toEqual(['n8n']);
+  });
+
+  it('Residences, app: a repeat of an already recorded enquiry is a duplicate', async () => {
+    const l = withLedger(recorded(false));
+    const r = residencesDeps({ notifyVia: 'app' });
+    r.deps.record = enquiryLedger(l.wrap(r.order));
+    expect(await handleWebsiteEnquiry(STAY, r.deps)).toEqual({ status: 'duplicate', reference: REF, httpStatus: 200 });
+  });
+
+  it('Galerie 26: default n8n; app skips the receiver once recorded', async () => {
+    const l1 = withLedger(recorded());
+    const g1 = galleryDeps();
+    g1.deps.record = enquiryLedger(l1.wrap(g1.order));
+    await handleEnquiry(ENQ, g1.deps);
+    expect(g1.order).toEqual(['ledger', 'n8n']);
+    expect((l1.calls[0].args.p as { details: Record<string, unknown> }).details.notify_via).toBe('n8n');
+
+    const l2 = withLedger(recorded());
+    const g2 = galleryDeps({ notifyVia: 'app' });
+    g2.deps.record = enquiryLedger(l2.wrap(g2.order));
+    expect(await handleEnquiry(ENQ, g2.deps)).toEqual({ status: 'delivered', reference: REF, httpStatus: 200 });
+    expect(g2.order).toEqual(['ledger']);
+    expect((l2.calls[0].args.p as { details: Record<string, unknown> }).details.notify_via).toBe('app');
   });
 });

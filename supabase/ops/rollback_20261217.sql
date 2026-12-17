@@ -9,8 +9,11 @@
 --                      bolagio_claim_reconciliation_jobs, bolagio_record_payment_event
 --                      (#3 / #6 definitions), bolagio_begin_message_delivery and
 --                      bolagio_complete_message_delivery (#6)
+--                      bolagio_requeue_message_delivery (#6)
 --   dropped            bolagio_enquiry_record, bolagio_observe_incident,
---                      bolagio_crockford_code — the commands that create rows
+--                      bolagio_crockford_code — the commands that create rows;
+--                      bolagio_claim_enquiry_deliveries (the application mail
+--                      sender's lease) and the four payment-fee functions
 --
 --   KEPT, with every row
 --     bolagio_enquiries, bolagio_enquiry_notes   guest enquiries are business
@@ -22,6 +25,10 @@
 --     kind/state checks (rows of the enquiry kinds may exist; code from before
 --     #17 never writes them, so the wider checks are inert)
 --     the append-only and incident guards on the kept tables
+--     bolagio_payment_fees (append-only provider fees: accounting evidence)
+--     and bolagio_payment_fee_requests, with every row
+--     bolagio_incidents.last_paged_at / pages_delivered (nullable / default 0;
+--     inert for code from before #17)
 --
 --   KEPT on purpose (hardening the previous application never relied on):
 --     I-02 the pinned search_path of the eleven functions,
@@ -40,6 +47,28 @@ drop function if exists bolagio_claim_outbox_events_for(text,integer,integer,tex
 drop function if exists bolagio_enquiry_record(jsonb);
 drop function if exists bolagio_observe_incident(text,text,text,text,text);
 drop function if exists bolagio_crockford_code(integer);
+drop function if exists bolagio_claim_enquiry_deliveries(text,integer,integer,text[]);
+drop function if exists bolagio_enqueue_payment_fee_requests(integer);
+drop function if exists bolagio_claim_payment_fee_requests(text,integer,integer);
+drop function if exists bolagio_record_payment_fee(jsonb);
+drop function if exists bolagio_defer_payment_fee_request(text,text,boolean);
+
+-- verbatim from 20260921120000_platform_completion.sql
+create or replace function bolagio_requeue_message_delivery(p_id uuid, p_actor text) returns boolean
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare v_row bolagio_message_deliveries;
+begin
+  select * into v_row from bolagio_message_deliveries where id = p_id for update;
+  if not found or v_row.status <> 'failed' then return false; end if;
+  update bolagio_message_deliveries set
+    status = 'pending', retryable = true, next_attempt_at = null, claim_expires_at = null,
+    max_attempts = greatest(max_attempts, attempts + 3),
+    requeued_at = now(), requeued_by = left(p_actor, 200)
+  where id = p_id;
+  return true;
+end $$;
 
 -- verbatim from 20260917110000_booking_core_hardening.sql
 create or replace function bolagio_claim_reconciliation_jobs(
@@ -343,3 +372,5 @@ comment on table bolagio_enquiries is
   'Enquiry ledger retained by rollback_20261217 (#17 rolled back). Records with personal data; never delete outside the retention policy. Re-applying #17 resumes it.';
 comment on table bolagio_ops_events is
   'Operational events retained by rollback_20261217 (#17 rolled back). Append-only.';
+comment on table bolagio_payment_fees is
+  'Provider fees retained by rollback_20261217 (#17 rolled back). Append-only accounting evidence; re-applying #17 resumes it.';

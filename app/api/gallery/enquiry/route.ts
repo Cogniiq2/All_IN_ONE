@@ -7,6 +7,7 @@ import { findDemoArtwork, DEMO_ARTIST } from '@/lib/gallery/demo';
 import { errorCategory, handleEnquiry, readAcknowledgement, type DeliveryResult, type EnquiryPayload, type ResolvedArtwork } from '@/lib/gallery/enquiry';
 import type { Artwork } from '@/lib/gallery/schema';
 import { enquiryLedger } from '@/lib/enquiry/ledger';
+import { enquiryNotifyVia } from '@/lib/enquiry/notify-via';
 import { isSupabaseConfigured, supabaseAdmin } from '@/lib/supabase/server';
 import { TURNSTILE_ACTIONS, turnstileGate } from '@/lib/security/turnstile';
 
@@ -126,6 +127,7 @@ export async function POST(request: Request) {
     newId: () => crypto.randomUUID(),
     seen,
     record: enquiryLedger(isSupabaseConfigured() ? supabaseAdmin() : null),
+    notifyVia: enquiryNotifyVia(),
   });
 
   // One line per enquiry, no personal data: outcome, work, why a delivery failed, how long it took.

@@ -4,6 +4,7 @@ import { adminPosture, adminSessionSecret } from '@/lib/admin/config';
 import { MFA_PENDING_COOKIE, openPending } from '@/lib/admin/mfa-seal';
 import { LoginForm } from '@/components/admin/auth/login-form';
 import { MfaForm } from './mfa-form';
+import { qrSvgPath } from '@/lib/qr/svg';
 import { PreviewFlag } from '@/components/admin/shell/preview-flag';
 import { BrandArtMask } from '@/components/brand/logo';
 import { brandArt } from '@/lib/content/media';
@@ -88,7 +89,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Record
           </p>
           <div style={{ marginTop: 28 }}>
             {pending ? (
-              <MfaForm step={pending.step} secret={pending.step === 'enrol' ? pending.totpSecret : undefined} otpauthUri={pending.step === 'enrol' ? pending.otpauthUri : undefined} />
+              <MfaForm
+                step={pending.step}
+                secret={pending.step === 'enrol' ? pending.totpSecret : undefined}
+                otpauthUri={pending.step === 'enrol' ? pending.otpauthUri : undefined}
+                qr={pending.step === 'enrol' && pending.otpauthUri ? qrSvgPath(pending.otpauthUri) : null}
+              />
             ) : (
               <LoginForm next={next} configured={configured} fixture={posture.mode === 'fixture'} preview={preview} />
             )}

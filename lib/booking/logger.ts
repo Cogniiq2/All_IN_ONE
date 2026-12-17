@@ -63,6 +63,8 @@ export type BookingLogEvent =
   | 'outbox.claim'
   | 'outbox.ack'
   | 'n8n.request'
+  /** n8n W3 reported a page delivered / failed (POST /api/internal/ops/ack). Outcome and channel only. */
+  | 'ops.page'
   | 'webhook.paypal'
   | 'webhook.stripe'
   | 'webhook.beds24'

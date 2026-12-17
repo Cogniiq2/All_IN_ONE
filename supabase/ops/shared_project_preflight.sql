@@ -188,11 +188,17 @@ do $$ begin
   -- #17 replaces six functions of #3/#6 under their exact signatures, widens one
   -- check of #6 by its generated name, adds columns to bolagio_message_deliveries,
   -- pins the search_path of eleven functions of #1–#7, revokes UPDATE/DELETE on
-  -- bolagio_admin_audit_log (#4) from service_role, and creates six tables.
+  -- bolagio_admin_audit_log (#4) from service_role, and creates eight tables
+  -- (WP-G: the two payment-fee tables, whose request table reads the payment
+  -- inbox of #3 and uses the updated_at trigger of #1; and it replaces
+  -- bolagio_requeue_message_delivery of #6 under its exact signature).
   if to_regclass('public.bolagio_message_deliveries') is null or to_regclass('public.bolagio_admin_audit_log') is null
      or to_regprocedure('public.bolagio_record_refund_outcome(uuid,text,text,integer,text,text,text)') is null
-     or to_regprocedure('public.bolagio_queue_reconciliation(uuid,text,integer,jsonb)') is null then
-    raise exception 'PREFLIGHT FAILED: #17 needs bolagio_message_deliveries, bolagio_admin_audit_log and the refund/reconciliation functions of #4/#6';
+     or to_regprocedure('public.bolagio_queue_reconciliation(uuid,text,integer,jsonb)') is null
+     or to_regclass('public.bolagio_payment_events') is null
+     or to_regprocedure('public.bolagio_touch_updated_at()') is null
+     or to_regprocedure('public.bolagio_requeue_message_delivery(uuid,text)') is null then
+    raise exception 'PREFLIGHT FAILED: #17 needs bolagio_message_deliveries, bolagio_admin_audit_log, bolagio_payment_events, bolagio_touch_updated_at and the refund/reconciliation/requeue functions of #1–#6';
   end if;
   if not exists (select 1 from pg_constraint where conname = 'bolagio_message_deliveries_kind_check' and conrelid = 'public.bolagio_message_deliveries'::regclass) then
     raise exception 'PREFLIGHT FAILED: #17 replaces bolagio_message_deliveries_kind_check; it is not there under that name. Inspect before applying.';
@@ -207,8 +213,14 @@ do $$ begin
                        and table_name = 'bolagio_incidents' and column_name = 'dedupe_key') then
     raise exception 'PREFLIGHT FAILED: public.bolagio_incidents exists with a shape #17 did not create. Inspect it; do not apply #17 over it.';
   end if;
-  if exists (select 1 from pg_indexes where indexname in ('bolagio_incidents_open_dedupe','bolagio_ops_events_recent_idx','bolagio_enquiries_inbox_idx','bolagio_message_deliveries_provider_msg_idx')
-               and tablename not in ('bolagio_incidents','bolagio_ops_events','bolagio_enquiries','bolagio_message_deliveries')) then
+  if to_regclass('public.bolagio_payment_fees') is not null
+     and not exists (select 1 from information_schema.columns where table_schema = 'public'
+                       and table_name = 'bolagio_payment_fees' and column_name = 'idempotency_key') then
+    raise exception 'PREFLIGHT FAILED: public.bolagio_payment_fees exists with a shape #17 did not create. Inspect it; do not apply #17 over it.';
+  end if;
+  if exists (select 1 from pg_indexes where indexname in ('bolagio_incidents_open_dedupe','bolagio_ops_events_recent_idx','bolagio_enquiries_inbox_idx','bolagio_message_deliveries_provider_msg_idx',
+                                                          'bolagio_payment_fees_provider_ref_idx','bolagio_payment_fee_requests_due_idx')
+               and tablename not in ('bolagio_incidents','bolagio_ops_events','bolagio_enquiries','bolagio_message_deliveries','bolagio_payment_fees','bolagio_payment_fee_requests')) then
     raise exception 'PREFLIGHT FAILED: a #17 index name is used on another table';
   end if;
   raise notice 'ok — #17 prerequisites present and its names are free or its own';
@@ -453,7 +465,7 @@ declare
     'bolagio_payment_attempts',
     -- #17 (kept by its rollback: records stay)
     'bolagio_enquiries', 'bolagio_enquiry_notes', 'bolagio_mail_events', 'bolagio_ops_events',
-    'bolagio_incidents', 'bolagio_heartbeats'];
+    'bolagio_incidents', 'bolagio_heartbeats', 'bolagio_payment_fees', 'bolagio_payment_fee_requests'];
   expected_views constant text[] := array[
     'bolagio_finance_cash_monthly', 'bolagio_finance_exception_counts', 'bolagio_finance_ledger_lines',
     'bolagio_finance_ota_payout_totals', 'bolagio_finance_pl_monthly', 'bolagio_finance_unit_monthly',
@@ -546,7 +558,10 @@ declare
     -- #17
     'bolagio_crockford_code(integer)', 'bolagio_append_only_guard()', 'bolagio_enquiry_record(jsonb)',
     'bolagio_incident_guard()', 'bolagio_observe_incident(text,text,text,text,text)',
-    'bolagio_claim_outbox_events_for(text,integer,integer,text[],text[])'];
+    'bolagio_claim_outbox_events_for(text,integer,integer,text[],text[])',
+    'bolagio_claim_enquiry_deliveries(text,integer,integer,text[])', 'bolagio_enqueue_payment_fee_requests(integer)',
+    'bolagio_claim_payment_fee_requests(text,integer,integer)', 'bolagio_record_payment_fee(jsonb)',
+    'bolagio_defer_payment_fee_request(text,text,boolean)'];
   r record; collisions text := ''; n_rel int := 0; n_type int := 0; n_fn int := 0;
 begin
   for r in

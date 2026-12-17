@@ -78,7 +78,9 @@ export type Capability =
   | 'enquiries.edit'
   /* ── Operations (incidents, 04 §4.3.3) ────────────────────────────────── */
   /** Acknowledge and resolve incidents (a note always; a verification reference for money). */
-  | 'ops.resolve';
+  | 'ops.resolve'
+  /** Run one safe scheduled job now from the Automation Center (lib/admin/run-now.ts). Audited, rate-limited. */
+  | 'automation.run';
 
 const GRANTS: Readonly<Record<OperatorRole, readonly Capability[]>> = {
   viewer: ['view', 'finance.view', 'commercial.view', 'atelier.view', 'enquiries.view'],
@@ -86,12 +88,12 @@ const GRANTS: Readonly<Record<OperatorRole, readonly Capability[]>> = {
     'finance.view', 'finance.edit', 'finance.review', 'finance.export',
     'commercial.view', 'commercial.edit', 'commercial.suspend',
     'atelier.view', 'atelier.edit', 'atelier.checkin', 'atelier.export',
-    'enquiries.view', 'enquiries.edit', 'ops.resolve'],
+    'enquiries.view', 'enquiries.edit', 'ops.resolve', 'automation.run'],
   admin: ['view', 'reconcile_booking', 'run_reconciliation_pass', 'cancel_unpaid_booking', 'cancel_paid_booking', 'manage_cleaning', 'requeue_automation', 'manage_operators',
     'finance.view', 'finance.edit', 'finance.review', 'finance.tax_review', 'finance.export', 'finance.configure',
     'commercial.view', 'commercial.edit', 'commercial.suspend', 'commercial.approve',
     'atelier.view', 'atelier.edit', 'atelier.publish', 'atelier.checkin', 'atelier.refund', 'atelier.export',
-    'enquiries.view', 'enquiries.edit', 'ops.resolve'],
+    'enquiries.view', 'enquiries.edit', 'ops.resolve', 'automation.run'],
 };
 
 export function isOperatorRole(value: unknown): value is OperatorRole {

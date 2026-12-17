@@ -23,16 +23,22 @@ import 'server-only';
 
 import { NextRequest } from 'next/server';
 import { supabaseAdmin, isSupabaseConfigured } from '@/lib/supabase/server';
-import { inventorySyncSecret } from '@/lib/booking/config';
+import { inventorySyncSecret, stripeConfig } from '@/lib/booking/config';
+import { coreEmailConfig } from '@/lib/email/config';
+import { drainEnquiryDeliveries, enquirySenderState } from '@/lib/email/enquiry-sender';
+import { readStripePaymentFee } from '@/lib/payments/stripe/fees';
+import { runFeePass } from '@/lib/reconciliation/fee-store';
+import { SITE_URL } from '@/lib/content/brand';
 import { atelierConfig } from '@/lib/atelier/config';
 import { atelierDb } from '@/lib/atelier/db';
 import { adminMode } from '@/lib/admin/config';
 import { loadAlerts } from '@/lib/admin/queries';
-import { beat } from './heartbeat';
+import { beat, loadHeartbeats, type HeartbeatRow } from './heartbeat';
+import { SCHEDULER_TRIGGER_ENABLED } from '@/lib/admin/automation-center';
 import { atelierTarget, coreTarget, type OpsDb, type OpsTarget } from './db';
 import { recordOpsEvent } from './events';
-import { alertToCondition, materialise } from './incidents';
-import { jobByKey, type JobKey, type JobSpec } from './scheduler';
+import { alertToCondition, heartbeatConditions, materialise } from './incidents';
+import { JOBS, jobByKey, type JobKey, type JobSpec } from './scheduler';
 import { errorCode, sanitiseError } from './sanitise';
 
 import { POST as reconcileRoute } from '@/app/api/booking/reconcile/route';
@@ -78,8 +84,16 @@ export function jobPrerequisite(key: JobKey): string | null {
       if (!atelier.database.configured) return 'Atelier database not configured (awaiting infrastructure)';
       if (!atelier.cronSecret || atelier.cronSecret.length < 32) return 'ATELIER_CRON_SECRET not set';
       return null;
-    case 'mail.outbox':
-      return 'shared mail sender not configured (awaiting infrastructure)';
+    case 'mail.outbox': {
+      if (!core) return 'core database not configured';
+      const sender = enquirySenderState(coreEmailConfig());
+      return sender.state === 'ready' ? null : `core mail sender ${sender.state}: ${sender.reason}`.slice(0, 200);
+    }
+    case 'payments.fees': {
+      if (!core) return 'core database not configured';
+      const stripe = stripeConfig();
+      return stripe.problem ? `Stripe (Residences) not configured: ${stripe.problem}`.slice(0, 200) : null;
+    }
     case 'recon.recent':
     case 'recon.daily':
       return 'provider reconciliation fetchers not configured (awaiting infrastructure)';
@@ -138,7 +152,34 @@ async function work(job: JobSpec, now: Date): Promise<Record<string, number>> {
     case 'ops.incidents': {
       const report = await loadAlerts(now);
       if (!report.ok) throw new JobFailure('ALERTS_UNAVAILABLE', 'the alert inputs could not be read');
-      const result = await materialise(coreTarget(supabaseAdmin() as unknown as OpsDb), report.data.alerts.map(alertToCondition), now);
+      const target = coreTarget(supabaseAdmin() as unknown as OpsDb);
+      // Stale scheduled jobs become incidents too — only while the trigger is enabled
+      // (a job that is not meant to run is "not enabled", never "late").
+      let heartbeats: Map<string, HeartbeatRow> | null = null;
+      try {
+        heartbeats = await loadHeartbeats(target);
+      } catch {
+        heartbeats = null;
+      }
+      const prerequisites: Record<string, string | null> = {};
+      for (const j of JOBS) if (j.database === 'core') prerequisites[j.key] = jobPrerequisite(j.key);
+      const stale = heartbeatConditions(JOBS.filter((j) => j.database === 'core'), heartbeats, now, { triggerEnabled: SCHEDULER_TRIGGER_ENABLED, prerequisites });
+      const result = await materialise(target, [...report.data.alerts.map(alertToCondition), ...stale], now);
+      return { ...result, staleJobs: stale.length };
+    }
+    case 'mail.outbox': {
+      const db = supabaseAdmin();
+      const result = await drainEnquiryDeliveries({
+        db,
+        email: coreEmailConfig(),
+        ops: coreTarget(db as unknown as OpsDb),
+        siteUrl: SITE_URL,
+      });
+      const { state: _state, ...numbers } = result;
+      return numbers;
+    }
+    case 'payments.fees': {
+      const result = await runFeePass({ db: supabaseAdmin(), read: readStripePaymentFee });
       return { ...result };
     }
     default:

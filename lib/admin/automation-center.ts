@@ -1,6 +1,6 @@
 /**
  * ══════════════════════════════════════════════════════════════════════════
- * AUTOMATION CENTER — the scheduler's ten jobs and the six n8n workflows, as
+ * AUTOMATION CENTER — the scheduler's jobs and the six n8n workflows, as
  * an operator reads them (04 §4.4).
  *
  * The scheduler (lib/ops/scheduler.ts) is built and tested but NOT ENABLED:

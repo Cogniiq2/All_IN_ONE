@@ -9,7 +9,18 @@ import { cancelMfaAction, verifyMfaAction } from '@/lib/admin/mfa-actions';
  * The secret is rendered only inside this sealed, ten-minute step and is
  * never sent anywhere but this operator's own browser.
  */
-export function MfaForm({ step, secret, otpauthUri }: { step: 'enrol' | 'verify'; secret?: string; otpauthUri?: string }) {
+export function MfaForm({
+  step,
+  secret,
+  otpauthUri,
+  qr,
+}: {
+  step: 'enrol' | 'verify';
+  secret?: string;
+  otpauthUri?: string;
+  /** The otpauth link as a QR path, computed on the server (lib/qr/svg.ts). */
+  qr?: { size: number; d: string } | null;
+}) {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const submit = (formData: FormData) => {
@@ -26,7 +37,22 @@ export function MfaForm({ step, secret, otpauthUri }: { step: 'enrol' | 'verify'
       {step === 'enrol' && (
         <div className="bc-notice" data-tone="caution" role="status">
           <div>
-            <strong>Set up your authenticator.</strong> Add this key to an authenticator app (manual entry, time-based), then enter the six-digit code it shows.
+            <strong>Set up your authenticator.</strong> {qr ? 'Scan this code with an authenticator app, or add the key below by hand (time-based), then enter the six-digit code it shows.' : 'Add this key to an authenticator app (manual entry, time-based), then enter the six-digit code it shows.'}
+            {qr && (
+              <svg
+                viewBox={`0 0 ${qr.size} ${qr.size}`}
+                width={192}
+                height={192}
+                role="img"
+                aria-label="QR code for your authenticator app"
+                shapeRendering="crispEdges"
+                // Inline size: .bc-notice sizes its icon SVGs at 16 px; a QR needs room to scan.
+                style={{ display: 'block', width: 192, height: 192, maxWidth: '100%', marginTop: 12, padding: 0, background: '#ffffff', borderRadius: 'var(--radius-xs, 4px)' }}
+              >
+                <rect width={qr.size} height={qr.size} fill="#ffffff" />
+                <path d={qr.d} fill="#12161c" />
+              </svg>
+            )}
             {grouped && (
               <p className="bc-mono" style={{ marginTop: 10, fontSize: 13, letterSpacing: '0.04em', wordBreak: 'break-all' }} aria-label="Authenticator key">
                 {grouped}

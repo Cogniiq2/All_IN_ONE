@@ -60,8 +60,21 @@ instances, so a resend after a failure is recognised by n8n) and the visitor's `
 | Supabase not configured, or `PGRST202` / `PGRST205` / `42883` / `42P01` (schema not deployed) | the n8n path exactly as before (uuid reference, not shown); one log line `enquiry.ledger_unavailable` with the code only |
 | any other error | n8n is still attempted, same responses; one log line `enquiry.ledger_failed` with the code only |
 
-No application sender drains `enquiry_ack` / `enquiry_notify` yet; until one does, n8n remains the
-notification path and those rows stay `queued`.
+**Who mails the team — `BOLAGIO_ENQUIRY_NOTIFY_VIA`** (`lib/enquiry/notify-via.ts`, default `n8n`).
+Exactly one path notifies the team for one enquiry; never both by default.
+
+| Setting | What happens |
+|---|---|
+| `n8n` (default, unset, anything but `app`) | Today's behaviour, unchanged: n8n is called and mails the team. The ledger records `details.notify_via = 'n8n'` and `bolagio_enquiry_record` writes both deliveries as `skipped`, so the application sender never sends a second staff email (nor a guest acknowledgement). |
+| `app` | When the ledger **recorded** the enquiry, n8n is **not** called: the visitor gets `delivered` (or `duplicate`) with the `ENQ-` reference, and the application sender (`lib/email/enquiry-sender.ts`, scheduler job `mail.outbox`) sends the guest acknowledgement and the team notification (Reply-To = the enquirer) from the ledger. When the ledger could not record it (`unavailable` / `failed`), n8n is the fallback so no lead is lost. |
+
+With `app`, the sender only sends once the core transport works (`BOLAGIO_MAIL_TRANSPORT=resend`,
+`RESEND_API_KEY`, `BOLAGIO_MAIL_FROM`, and outside production `BOLAGIO_MAIL_ALLOWED_RECIPIENTS`);
+until then the rows wait as `queued` and Control's Automation Center says why. Without
+`BOLAGIO_MAIL_NOTIFY` only acknowledgements are sent. Edge case: if the ledger write committed but
+its answer was lost (`failed`), the n8n fallback and the application sender can both notify the team
+once — a rare duplicate, never a lost lead. Rows recorded before the setting existed are settled
+`skipped` by the sender, never sent late.
 
 - Redirects are never followed (`redirect:'manual'`; every 3xx is a failure), so the
   bearer token can never be forwarded to another host. No `cache` option (workerd).
