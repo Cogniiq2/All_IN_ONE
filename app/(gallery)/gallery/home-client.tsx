@@ -18,10 +18,10 @@ import { useEffect, useState } from 'react';
 import type { WorkCardVM } from '@/lib/gallery/view';
 import { GALLERY, type Artist } from '@/lib/gallery/content';
 import { G } from '@/lib/gallery/copy';
-import { catalogueNumber, formatDimensions, formatOpening, formatPrice, paragraphs } from '@/lib/gallery/format';
+import { catalogueNumber, formatDimensions, formatOpened, formatOpening, formatPrice, hasOpened } from '@/lib/gallery/format';
 import { hang } from '@/lib/gallery/hang';
 import { GalleryHeader } from '@/components/gallery/header';
-import { Arrow, ArtworkImg, useG, useReveals } from '@/components/gallery/primitives';
+import { Arrow, ArtworkImg, PortraitImg, useG, useReveals } from '@/components/gallery/primitives';
 import { EnquiryPanel } from '@/components/gallery/enquiry-panel';
 import { AvailabilityMark } from '@/components/gallery/availability';
 
@@ -68,7 +68,12 @@ export function GalleryHome({ works, artist, exhibitionTitle: titleText, basePat
   const exhibitionTitle = titleText ? tr(titleText) : undefined;
   // The facade shows a real painting once one is exhibited: the first on the wall.
   const lead = works.find((w) => w.image) ?? null;
-  const opening = GALLERY.exhibition.opens ? formatOpening(GALLERY.exhibition.opens, locale) : null;
+  // Before the opening it is announced with its hour; once it has happened it is recorded, without one.
+  const opens = GALLERY.exhibition.opens;
+  const opened = opens ? hasOpened(opens) : false;
+  const opening = opens && !opened ? formatOpening(opens, locale) : null;
+  const openedOn = opens && opened ? formatOpened(opens, locale) : null;
+  const profile = !preview && artist?.profilePath ? artist.profilePath : null;
   const hanging = hang(works);
   const venue = GALLERY.venue;
 
@@ -94,7 +99,11 @@ export function GalleryHome({ works, artist, exhibitionTitle: titleText, basePat
           <div className="g-hero-mid">
             <div className="g-hero-label">
               <span className="g-label g-label--quiet">{tr(G.hero.painting)} · {tr(G.hero.originals)}</span>
-              {artist && <span className="g-hero-artist">{artist.name}</span>}
+              {artist && (profile ? (
+                <Link href={profile} className="g-hero-artist g-hero-artist-link" aria-label={`${artist.name} — ${tr(G.hero.artistPortrait)}`}>{artist.name}</Link>
+              ) : (
+                <span className="g-hero-artist">{artist.name}</span>
+              ))}
               <span className="g-small">
                 {hasWorks ? (
                   <><span className="g-num" style={{ color: 'var(--g-ink)' }}>{works.length}</span> {tr(G.hero.works)} · Bayreuth</>
@@ -105,6 +114,7 @@ export function GalleryHome({ works, artist, exhibitionTitle: titleText, basePat
               {opening && !preview && (
                 <span className="g-small g-hero-opening"><span className="g-label g-label--quiet">{tr(G.hero.opening)}</span> {opening}</span>
               )}
+              {openedOn && !preview && <span className="g-small g-hero-opening">{openedOn}</span>}
               <a href="#ausstellung" className="g-link g-label" style={{ justifySelf: 'start' }}>
                 {tr(G.hero.toExhibition)}
                 <Arrow />
@@ -145,6 +155,12 @@ export function GalleryHome({ works, artist, exhibitionTitle: titleText, basePat
               <p className="g-lead" data-reveal>{tr(preview ? G.preview.introLead : G.intro.lead)}</p>
               {stories && <p className="g-intro-stories" data-reveal style={{ ['--i' as string]: 1 }}>{tr(G.intro.stories)}</p>}
               <p className="g-small" data-reveal style={{ ['--i' as string]: stories ? 2 : 1 }}>{tr(G.intro.service)}</p>
+              {profile && (
+                <Link href={profile} className="g-link g-label g-intro-story" data-reveal style={{ ['--i' as string]: stories ? 3 : 2 }}>
+                  {tr(G.intro.story)}
+                  <Arrow />
+                </Link>
+              )}
             </div>
           </div>
         </section>
@@ -232,40 +248,60 @@ export function GalleryHome({ works, artist, exhibitionTitle: titleText, basePat
           </section>
         )}
 
-        {/* ── The artist ──────────────────────────────────────────────── */}
+        {/* ── The artist — a two-page spread: name and facts left, his gaze turned towards them ── */}
         {artist && (
-          <section id="kuenstler" className="g-section g-frame" aria-labelledby="g-artist-h" style={{ scrollMarginTop: 'var(--g-header)' }}>
+          <section id="kuenstler" className="g-section g-frame g-spread" data-portrait={artist.portrait ? 'true' : undefined} aria-labelledby="g-artist-h" style={{ scrollMarginTop: 'var(--g-header)' }}>
             <div className="g-section-head" data-reveal>
               <span className="g-num">III</span>
               <span className="g-label">{tr(G.artist.label)}</span>
             </div>
-            <h2 id="g-artist-h" className="g-artist-name" data-reveal>
-              <ArtistName name={artist.name} />
-            </h2>
-            {artist.profession && <p className="g-artist-profession" data-reveal style={{ ['--i' as string]: 1 }}>{tr(artist.profession)}</p>}
-            <div className="g-artist-body">
-              <dl className="g-artist-facts g-specs" data-reveal>
-                {artist.discipline && (
-                  <div><dt>{tr(G.artist.discipline)}</dt><dd>{tr(artist.discipline)}</dd></div>
+            <div className="g-spread-grid" data-reveal="spread">
+              <div className="g-spread-text">
+                <span className="g-spread-rule" aria-hidden="true" />
+                <h2 id="g-artist-h" className="g-artist-name g-spread-name">
+                  <ArtistName name={artist.name} masked />
+                </h2>
+                {artist.born?.year || artist.livesAndWorks ? (
+                  <p className="g-spread-facts">
+                    {artist.born?.year && (
+                      <span><span className="g-label g-label--quiet">{tr(G.artist.born)}</span> <span className="g-fact-value">{artist.born.year}</span></span>
+                    )}
+                    {artist.born?.year && artist.livesAndWorks && <span className="g-spread-sep" aria-hidden="true">·</span>}
+                    {artist.livesAndWorks && (
+                      <span><span className="g-label g-label--quiet">{tr(G.artist.livesAndWorks)}</span> <span className="g-fact-value">{artist.livesAndWorks}</span></span>
+                    )}
+                  </p>
+                ) : (
+                  artist.discipline && <p className="g-spread-facts"><span className="g-label g-label--quiet">{tr(G.artist.discipline)}</span> <span className="g-fact-value">{tr(artist.discipline)}</span></p>
+                )}
+                {artist.profession && <p className="g-artist-profession">{tr(artist.profession)}</p>}
+                {artist.recognition && (
+                  <p className="g-spread-quote" lang={locale === 'en' && artist.recognition.en ? 'en' : 'de'}>{tr(artist.recognition)}</p>
                 )}
                 {hasWorks && (
-                  <div><dt>{tr(G.artist.inExhibition)}</dt><dd className="g-num">{works.length}</dd></div>
+                  <p className="g-small g-spread-count">
+                    <a href="#werke"><span className="g-num">{works.length}</span> {tr(works.length === 1 ? G.artist.workInExhibition : G.artist.worksInExhibition)}</a>
+                  </p>
                 )}
-                {artist.born?.year && (
-                  <div><dt>*</dt><dd>{artist.born.year}{artist.born.place ? `, ${artist.born.place}` : ''}</dd></div>
+                {artist.profilePath && !preview && (
+                  <div className="g-spread-links">
+                    <Link href={artist.profilePath} className="g-link g-spread-primary">
+                      {tr(G.artist.explore)}
+                      <Arrow />
+                    </Link>
+                    <Link href={`${artist.profilePath}/archiv`} className="g-link g-label g-label--quiet">
+                      {tr(G.artist.record)}
+                    </Link>
+                  </div>
                 )}
-                {artist.livesAndWorks && (
-                  <div><dt>—</dt><dd>{artist.livesAndWorks}</dd></div>
-                )}
-              </dl>
+              </div>
               {artist.portrait && (
-                // eslint-disable-next-line @next/next/no-img-element -- images are unoptimized site-wide; the exact intrinsic size is set
-                <div className="g-artist-portrait" data-reveal="mask"><img src={artist.portrait.src} width={artist.portrait.width} height={artist.portrait.height} alt={tr(artist.portrait.alt)} loading="lazy" style={{ width: '100%', height: 'auto' }} /></div>
-              )}
-              {artist.biography && (
-                <div className="g-artist-bio g-prose" data-reveal>
-                  {paragraphs(tr(artist.biography)).map((p) => <p key={p.slice(0, 24)}>{p}</p>)}
-                </div>
+                <figure className="g-spread-portrait">
+                  <span className="g-spread-portrait-frame">
+                    <PortraitImg portrait={artist.portrait} alt={tr(artist.portrait.alt)} sizes="(max-width: 860px) 92vw, 46vw" className="g-spread-portrait-img" />
+                  </span>
+                  {artist.portrait.credit && <figcaption className="g-small">{artist.portrait.credit}</figcaption>}
+                </figure>
               )}
             </div>
           </section>
@@ -326,14 +362,25 @@ function orientation(a: number): 'panorama' | 'landscape' | 'portrait' | 'square
   return a >= 2 ? 'panorama' : a > 1.15 ? 'landscape' : a < 0.87 ? 'portrait' : 'square';
 }
 
-/** "Milan Marin" → the surname set in italic: one typographic gesture, applied to every artist. */
-function ArtistName({ name }: { name: string }) {
+/**
+ * "Milan Marin" → the surname set in italic: one typographic gesture, applied to every artist.
+ * `masked`: each name in its own line mask, for the spread's rise.
+ */
+function ArtistName({ name, masked = false }: { name: string; masked?: boolean }) {
   const parts = name.trim().split(/\s+/);
   if (parts.length < 2) return <>{name}</>;
   const last = parts.pop();
+  if (!masked) {
+    return (
+      <>
+        {parts.join(' ')} <em>{last}</em>
+      </>
+    );
+  }
   return (
     <>
-      {parts.join(' ')} <em>{last}</em>
+      <span className="g-mask g-spread-first"><span>{parts.join(' ')}</span></span>{' '}
+      <span className="g-mask g-spread-last"><span><em>{last}</em></span></span>
     </>
   );
 }
