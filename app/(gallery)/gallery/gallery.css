@@ -1056,23 +1056,41 @@ a:hover > .g-arrow .g-arrow-head, button:hover > .g-arrow .g-arrow-head, .g-work
 .g-tragovi-venue .g-num { font-size: 15px; }
 .g-tragovi-venue .g-link { min-height: 44px; }
 .g-tragovi-lead { max-width: 32em; }
-/* Staged: the word holds still while the line is drawn through 2002, 2003 … and seven years on to 2010. */
-@media (min-width: 1024px) and (min-height: 680px) and (prefers-reduced-motion: no-preference) {
-  .g-story[data-stage='on'] .g-tragovi-track { height: 230vh; }
-  .g-story[data-stage='on'] .g-tragovi-stage { position: sticky; top: var(--g-header); min-height: calc(100vh - var(--g-header)); }
-  .g-story[data-stage='on'] .g-tragovi-mark { opacity: 0.25; transition: opacity 260ms var(--g-ease-arrive); }
-  .g-story[data-stage='on'] .g-tragovi-venues { grid-template-areas: 'v'; }
-  .g-story[data-stage='on'] .g-tragovi-venue { grid-area: v; opacity: 0; }
-  .g-story[data-stage='on'] .g-tragovi-track:not([data-step]) .g-tragovi-venue[data-i='0'],
-  .g-story[data-stage='on'] [data-step='0'] .g-tragovi-venue[data-i='0'],
-  .g-story[data-stage='on'] [data-step='1'] .g-tragovi-venue[data-i='1'],
-  .g-story[data-stage='on'] [data-step='2'] .g-tragovi-venue[data-i='2'] { opacity: 1; }
-  .g-story[data-stage='on'] :is([data-step='0'], [data-step='1'], [data-step='2']) .g-tragovi-mark[data-i='0'],
-  .g-story[data-stage='on'] :is([data-step='1'], [data-step='2']) .g-tragovi-mark[data-i='1'],
-  .g-story[data-stage='on'] [data-step='2'] .g-tragovi-mark[data-i='2'] { opacity: 1; }
+/* Staged: the word holds still while the line is drawn through 2002, 2003 … and seven years on to 2010.
+   The gate is TRAGOVI_QUERY (components/gallery/trace.tsx): desktop, and phones / tablets held upright.
+   The section carries data-staged only while it matches, reduced motion included. */
+.g-tragovi[data-staged] .g-tragovi-track { height: 230vh; }
+.g-tragovi[data-staged] .g-tragovi-stage { position: sticky; top: var(--g-header); min-height: calc(100vh - var(--g-header)); }
+.g-tragovi[data-staged] .g-tragovi-mark { opacity: 0.25; transition: opacity 260ms var(--g-ease-arrive); }
+.g-tragovi[data-staged] .g-tragovi-venues { grid-template-areas: 'v'; }
+.g-tragovi[data-staged] .g-tragovi-venue { grid-area: v; opacity: 0; }
+.g-tragovi[data-staged] .g-tragovi-track:not([data-step]) .g-tragovi-venue[data-i='0'],
+.g-tragovi[data-staged] [data-step='0'] .g-tragovi-venue[data-i='0'],
+.g-tragovi[data-staged] [data-step='1'] .g-tragovi-venue[data-i='1'],
+.g-tragovi[data-staged] [data-step='2'] .g-tragovi-venue[data-i='2'] { opacity: 1; }
+.g-tragovi[data-staged] :is([data-step='0'], [data-step='1'], [data-step='2']) .g-tragovi-mark[data-i='0'],
+.g-tragovi[data-staged] :is([data-step='1'], [data-step='2']) .g-tragovi-mark[data-i='1'],
+.g-tragovi[data-staged] [data-step='2'] .g-tragovi-mark[data-i='2'] { opacity: 1; }
+/* Phones and tablets: a longer passage (each step gets a full thumb-flick), and the small
+   viewport unit so the stage does not jump when the address bar folds away. */
+@media (max-width: 1023px) {
+  .g-tragovi[data-staged] .g-tragovi-track { height: 260vh; height: 260svh; }
+  .g-tragovi[data-staged] .g-tragovi-stage { min-height: calc(100vh - var(--g-header)); min-height: calc(100svh - var(--g-header)); }
+  /* Upright screens: the word carries the stage as it does on a wide one — it takes the measure,
+     the gloss goes beneath it, and the venue reads as a line, not a caption. */
+  .g-tragovi[data-staged] .g-tragovi-stage { gap: 26px; }
+  .g-tragovi[data-staged] .g-tragovi-word { flex-direction: column; align-items: flex-start; gap: 14px; font-size: min(28vw, 11rem); }
+  .g-tragovi[data-staged] .g-tragovi-word > span:first-child { margin-left: -0.04em; }
+  .g-tragovi[data-staged] .g-tragovi-venue { font-size: clamp(1.3rem, 2.6vw, 1.6rem); }
+  .g-tragovi[data-staged] .g-tragovi-venue .g-num { font-size: 16px; }
 }
-/* Without staging the venues are simply listed; on narrow screens the line keeps only its ticks. */
-@media (max-width: 720px) { .g-tragovi-mark .g-num { display: none; } .g-tragovi-line { height: 24px; } }
+@media (max-width: 720px) {
+  .g-tragovi-mark .g-num { display: none; }
+  .g-tragovi-line { height: 24px; }
+  /* Staged, the years are what the line is about: they stay, a size smaller (2002 and 2003 sit 40 px apart at 360 px). */
+  .g-tragovi[data-staged] .g-tragovi-mark .g-num { display: block; top: 20px; font-size: 13px; }
+  .g-tragovi[data-staged] .g-tragovi-line { height: 44px; }
+}
 
 /* Detail and whole */
 .g-juxta { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--g-gutter); row-gap: 28px; padding-top: clamp(48px, 7vw, 112px); align-items: end; }

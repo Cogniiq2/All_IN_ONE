@@ -90,17 +90,26 @@ export function Trace({ kind, className }: { kind: TraceKind; className?: string
 /** Where the scroll-tied choreography runs: wide, tall enough, motion welcome. Mirrors the CSS. */
 export const STAGE_QUERY = '(min-width: 1024px) and (min-height: 680px) and (prefers-reduced-motion: no-preference)';
 
+/**
+ * The Tragovi sequence also runs on phones and tablets held upright: it needs
+ * height for its sticky stage, not width. Landscape phones (under 560 px tall)
+ * and reduced motion keep the plain list.
+ */
+export const TRAGOVI_QUERY =
+  '(prefers-reduced-motion: no-preference) and (min-width: 1024px) and (min-height: 680px), ' +
+  '(prefers-reduced-motion: no-preference) and (max-width: 1023px) and (min-height: 560px)';
+
 /** True once mounted in a viewport where the staged choreography runs; follows resizes and zoom. */
-export function useStage(): boolean {
+export function useStage(query: string = STAGE_QUERY): boolean {
   const [on, setOn] = useState(false);
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia(STAGE_QUERY);
+    const mq = window.matchMedia(query);
     const update = () => setOn(mq.matches);
     update();
     mq.addEventListener?.('change', update);
     return () => mq.removeEventListener?.('change', update);
-  }, []);
+  }, [query]);
   return on;
 }
 
@@ -132,6 +141,7 @@ export function useScrollProgress<T extends HTMLElement>(
     let top = 0;
     let height = 0;
     let vh = window.innerHeight;
+    let vw = window.innerWidth;
     let frame = 0;
     let lastStep = -1;
     let active = false;
@@ -140,7 +150,13 @@ export function useScrollProgress<T extends HTMLElement>(
       const r = el.getBoundingClientRect();
       top = r.top + window.scrollY;
       height = r.height;
-      vh = window.innerHeight;
+      // A phone's address bar collapsing changes the height by ~50–120 px mid-scroll;
+      // following it would make the progress twitch. Only a real change (rotation, a new
+      // window size) moves the reference height.
+      if (window.innerWidth !== vw || Math.abs(window.innerHeight - vh) > 160) {
+        vh = window.innerHeight;
+        vw = window.innerWidth;
+      }
     };
     const apply = () => {
       frame = 0;

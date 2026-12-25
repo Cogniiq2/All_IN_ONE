@@ -11,7 +11,7 @@ import { GalleryHeader, type HeaderSection } from '@/components/gallery/header';
 import { EnquiryPanel } from '@/components/gallery/enquiry-panel';
 import { Arrow, ArtworkImg, PortraitImg, useG, useReveals } from '@/components/gallery/primitives';
 import { EntryText } from '@/components/gallery/register-entry';
-import { Trace, useScrollProgress, useStage } from '@/components/gallery/trace';
+import { Trace, TRAGOVI_QUERY, useScrollProgress, useStage } from '@/components/gallery/trace';
 
 const ARTIST_PATH = '/gallery/milan-marin';
 const ARCHIVE_PATH = `${ARTIST_PATH}/archiv`;
@@ -118,7 +118,7 @@ export function ArtistStory({ vm }: { vm: ArtistPageVM }) {
 
         <Biography vm={vm} tr={tr} locale={locale} stage={stage} />
         <Early vm={vm} tr={tr} />
-        <Tragovi vm={vm} tr={tr} stage={stage} />
+        <Tragovi vm={vm} tr={tr} />
         <Bodies vm={vm} tr={tr} />
         <Curatorial vm={vm} tr={tr} />
         <Bayreuth tr={tr} stage={stage} onEnquire={() => setAsking(true)} />
@@ -286,8 +286,10 @@ function Entry({ e, tr, i = 0 }: { e: RegisterEntry; tr: Tr; i?: number }) {
 }
 
 /* ── Tragovi: three dates on one line ─────────────────────────────────── */
-function Tragovi({ vm, tr, stage }: { vm: ArtistPageVM; tr: Tr; stage: boolean }) {
+function Tragovi({ vm, tr }: { vm: ArtistPageVM; tr: Tr }) {
   const { rows, work, detail } = vm.tragovi;
+  // Its own gate: the sequence needs height for the sticky stage, not width — phones held upright run it too.
+  const stage = useStage(TRAGOVI_QUERY);
   const first = rows[0].year;
   const span = Math.max(1, rows[rows.length - 1].year - first);
   // Each date sits where it falls in time: 2002 and 2003 close together, 2010 at the far end.
@@ -301,7 +303,7 @@ function Tragovi({ vm, tr, stage }: { vm: ArtistPageVM; tr: Tr; stage: boolean }
   const gloss = rows[0].title?.gloss;
 
   return (
-    <section id="tragovi" className="g-section g-tragovi" aria-labelledby="g-tragovi-h" style={{ scrollMarginTop: 'var(--g-header)' }}>
+    <section id="tragovi" className="g-section g-tragovi" data-staged={stage ? 'on' : undefined} aria-labelledby="g-tragovi-h" style={{ scrollMarginTop: 'var(--g-header)' }}>
       <div ref={track} className="g-tragovi-track">
         <div className="g-tragovi-stage g-frame">
           <p className="g-label g-label--quiet">{tr(G.artistPage.tragoviLabel)}</p>
