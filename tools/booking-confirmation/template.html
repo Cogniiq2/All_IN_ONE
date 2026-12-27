@@ -254,7 +254,7 @@ function update() {
     ? 'Ihr Apartment bereiten wir wie gewohnt persönlich für Sie vor. Wenn wir Ihnen vorab einen Wunsch erfüllen können, sind wir gern für Sie da, heute und bei jedem weiteren Besuch.'
     : 'Ihr Apartment gehört unserer Familie und wird für Ihren Aufenthalt persönlich vorbereitet. Teilen Sie uns gern kurz mit, wann Sie voraussichtlich ankommen.');
   set('sign', back ? 'Herzlichst, Ihr BoLaGio Team' : 'Ihr BoLaGio Team');
-  set('greeting', (back ? 'Willkommen zurück, ' : 'Herzlich willkommen, ') + (v.guest || '…') + '.').className = v.guest.length > 18 ? 'long' : '';
+  set('greeting', (back ? 'Willkommen zurück, ' : 'Herzlich willkommen, ') + (v.guest.length > 18 ? v.guest : v.guest.replace(/ /g, '\u00a0') || '…') + '.').className = v.guest.length > 18 ? 'long' : '';
   set('checkIn', longDate(v.checkIn)); set('checkInNote', fmt(v.checkIn, { weekday: 'long' }) + ', Check-in ab ' + v.checkInTime + ' Uhr');
   set('checkOut', longDate(v.checkOut)); set('checkOutNote', fmt(v.checkOut, { weekday: 'long' }) + ', Check-out bis ' + v.checkOutTime + ' Uhr');
   set('nights', nights === 1 ? '1 Nacht' : Math.max(nights, 0) + ' Nächte');
