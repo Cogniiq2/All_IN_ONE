@@ -1,0 +1,14 @@
+{
+  "guest": "Vorname Nachname",
+  "reference": "BLG-ABC234",
+  "issued": "2027-01-10",
+  "bookingStatus": "confirmed",
+  "unit": "schulstrasse-ii",
+  "checkIn": "2027-02-05",
+  "checkOut": "2027-02-08",
+  "checkInTime": "14:00",
+  "checkOutTime": "11:00",
+  "lodging": "645,00",
+  "cleaning": "50,00",
+  "paymentStatus": "pending"
+}

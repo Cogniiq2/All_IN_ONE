@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>BoLaGio Buchungsbestätigung</title>
+<style>
+@font-face{font-family:"Playfair Display";src:url("{{asset:playfair-display-400.woff2}}") format("woff2");font-weight:400}
+@font-face{font-family:"Playfair Display";src:url("{{asset:playfair-display-500.woff2}}") format("woff2");font-weight:500}
+@font-face{font-family:"Inter";src:url("{{asset:inter-400.woff2}}") format("woff2");font-weight:400}
+@font-face{font-family:"Inter";src:url("{{asset:inter-500.woff2}}") format("woff2");font-weight:500}
+@font-face{font-family:"Inter";src:url("{{asset:inter-600.woff2}}") format("woff2");font-weight:600}
+/* Tokens: app/globals.css of the live website */
+:root{--background:hsl(38 24% 97%);--foreground:hsl(218 22% 9%);--muted-foreground:hsl(218 10% 34%);--border:hsl(34 16% 86%);--stone:hsl(34 12% 78%);--champagne:hsl(38 44% 74%);--champagne-dark:hsl(34 44% 38%);--serif:"Playfair Display",Georgia,serif;--sans:"Inter",system-ui,sans-serif}
+@page{size:A4;margin:0}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-family:var(--sans);color:var(--foreground);background:#dedad3;font-variant-numeric:lining-nums}
+
+/* ── The A4 sheet ─────────────────────────────────── */
+.sheet{position:relative;width:210mm;height:297mm;background:var(--background);padding:17mm 20mm 12mm;overflow:hidden;display:flex;flex-direction:column;font-size:9.2pt;line-height:1.6}
+.eyebrow{font-size:6.9pt;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--champagne-dark);line-height:1.4}
+.muted{color:var(--muted-foreground)}
+.head{display:flex;justify-content:space-between;align-items:flex-start}
+.logo img{display:block;width:47mm;height:auto}
+.logo span{display:block;margin-top:1.6mm;font-size:7pt;font-weight:500;letter-spacing:.19em;text-transform:uppercase;color:var(--muted-foreground);line-height:1}
+.ref{text-align:right}
+.ref strong{display:block;margin-top:1.3mm;font-family:var(--serif);font-weight:500;font-size:14.5pt;line-height:1.15;letter-spacing:.02em}
+.ref small{display:block;margin-top:1.2mm;font-size:7.8pt;color:var(--muted-foreground)}
+
+.welcome{display:grid;grid-template-columns:86mm 1fr;column-gap:8mm;align-items:end;margin-top:9mm}
+.welcome h1{font-family:var(--serif);font-weight:500;font-size:28pt;line-height:1.12;letter-spacing:-.022em;margin:3mm 0 5mm;overflow-wrap:anywhere}
+.welcome h1.long{font-size:21pt}
+.welcome p+p{margin-top:2.6mm}
+.welcome .sign{font-family:var(--serif);font-size:11pt;margin-top:4mm}
+.welcome img{display:block;width:76mm;height:auto;mix-blend-mode:multiply;justify-self:end}
+
+.stay{display:grid;grid-template-columns:1fr 34mm 1fr;align-items:center;margin-top:8mm;padding:6mm 0;border-top:.35mm solid var(--foreground);border-bottom:.2mm solid var(--border)}
+.stay .date{font-family:var(--serif);font-weight:500;font-size:17.5pt;line-height:1.2;letter-spacing:-.012em;margin:1.6mm 0 1mm;white-space:nowrap}
+.stay .out{text-align:right}
+.nights{text-align:center;font-size:8.2pt;color:var(--muted-foreground);display:flex;align-items:center;gap:2.6mm;white-space:nowrap}
+.nights::before,.nights::after{content:"";flex:1;height:.2mm;background:var(--champagne)}
+
+.cols{display:grid;grid-template-columns:70mm 1fr;column-gap:14mm;margin-top:7mm}
+.cols h2{font-family:var(--serif);font-weight:500;font-size:14.5pt;line-height:1.25;letter-spacing:-.012em;margin:2mm 0 .6mm}
+.block+.block{margin-top:5.4mm}
+.block address{font-style:normal;margin-top:2.4mm}
+.status{display:grid;grid-template-columns:19mm 1fr;row-gap:1mm;margin-top:2mm}
+.status dd{font-weight:500}
+table{width:100%;border-collapse:collapse;margin-top:1.2mm}
+td{padding:2.5mm 0;border-bottom:.2mm solid var(--border);vertical-align:baseline}
+td:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums lining-nums}
+td small{font-size:7.8pt;color:var(--muted-foreground);margin-left:1.5mm}
+tr.total td{border-bottom:0;padding:4mm 0 0;font-family:var(--serif);font-weight:500;font-size:13pt;line-height:1.2}
+tr.total td:last-child{font-size:19pt;letter-spacing:-.012em}
+.tax{font-size:7.8pt;color:var(--muted-foreground);margin-top:.8mm}
+.pay{margin-top:5.4mm}
+.pay b{font-weight:600}
+.pay p{font-size:8.2pt;line-height:1.55;color:var(--muted-foreground);margin-top:.5mm}
+
+.foot{margin-top:auto}
+.contact{display:grid;grid-template-columns:auto auto auto;justify-content:space-between;align-items:baseline;border-top:.35mm solid var(--foreground);padding:3.6mm 0}
+.contact a{color:inherit;text-decoration:none}
+.contact .eyebrow{margin-right:2.4mm}
+.legal{border-top:.2mm solid var(--border);padding-top:3mm;font-size:7pt;line-height:1.65;color:var(--muted-foreground);display:flex;justify-content:space-between;gap:10mm}
+.legal div:last-child{text-align:right}
+.draft{display:none}
+.invalid .draft{display:block;position:absolute;left:0;right:0;top:0;background:#9b2222;color:#fff;text-align:center;font-weight:600;font-size:8pt;padding:1.5mm}
+
+/* ── The form around it (never printed) ───────────── */
+.app{display:grid;grid-template-columns:380px 1fr;min-height:100vh}
+.panel{background:#fff;padding:28px 26px 40px;height:100vh;overflow:auto;position:sticky;top:0;font-size:14px;line-height:1.45}
+.panel h2{font-family:var(--serif);font-weight:500;font-size:22px;margin-bottom:4px}
+.panel fieldset{border:0;border-top:1px solid var(--border);margin-top:18px;padding-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
+.panel legend{float:left;grid-column:1/-1;font-weight:600;width:100%}
+.panel label{display:block;font-size:12.5px;color:var(--muted-foreground)}
+.panel .wide{grid-column:1/-1}
+.panel input:not([type=checkbox]),.panel select{display:block;width:100%;margin-top:3px;padding:8px 9px;font:14px var(--sans);color:var(--foreground);border:1px solid var(--stone);border-radius:6px;background:#fff}
+.panel .check{display:flex;gap:8px;align-items:flex-start}
+.panel button{font:500 14px var(--sans);padding:11px 16px;border-radius:10px;border:1px solid var(--foreground);background:#fff;color:var(--foreground);cursor:pointer}
+.panel button.main{background:var(--foreground);color:#fff;width:100%;margin-top:20px}
+.panel button:disabled{opacity:.4;cursor:not-allowed}
+.panel :focus-visible{outline:2px solid var(--champagne-dark);outline-offset:2px}
+#errors{color:#9b2222;margin-top:14px;font-size:13px;list-style:none}
+.stage{padding:32px;overflow:auto}
+.stage .sheet{margin:0 auto;box-shadow:0 8px 40px rgb(20 20 20/.16)}
+@media(max-width:1100px){.app{display:block}.panel{height:auto;position:static}}
+.render .panel{display:none}.render .app{display:block}.render .stage{padding:0;overflow:visible}.render .stage .sheet{box-shadow:none}
+@media print{body{background:none}.panel{display:none}.app{display:block;min-height:0}.stage{padding:0;overflow:visible}.stage .sheet{box-shadow:none;margin:0}}
+</style>
+</head>
+<body>
+<div class="app">
+<form class="panel" id="form" autocomplete="off">
+  <h2>Buchungsbestätigung</h2>
+  <p class="muted">Ausfüllen, Vorschau prüfen, als PDF sichern. Alle Eingaben bleiben auf diesem Gerät.</p>
+  <fieldset><legend>Gast und Buchung</legend>
+    <label class="wide">Name des Gastes<input name="guest" required></label>
+    <label>Buchungsnummer<input name="reference" required></label>
+    <label>Ausgestellt am<input name="issued" type="date" required></label>
+    <label class="wide">Buchungsstatus<select name="bookingStatus"><option value="confirmed">Bestätigt</option><option value="reserved">Reserviert</option></select></label>
+  </fieldset>
+  <fieldset><legend>Aufenthalt</legend>
+    <label class="wide">Apartment<select name="unit"></select></label>
+    <label>Anreise<input name="checkIn" type="date" required></label>
+    <label>Abreise<input name="checkOut" type="date" required></label>
+    <label>Check-in ab<input name="checkInTime" type="time" required></label>
+    <label>Check-out bis<input name="checkOutTime" type="time" required></label>
+  </fieldset>
+  <fieldset><legend>Preise in Euro, inkl. Steuern</legend>
+    <label>Übernachtung gesamt<input name="lodging" inputmode="decimal" required></label>
+    <label>Endreinigung<input name="cleaning" inputmode="decimal"></label>
+    <label>Weitere Position<input name="extraLabel"></label>
+    <label>Betrag<input name="extra" inputmode="decimal"></label>
+  </fieldset>
+  <fieldset><legend>Zahlung über Stripe</legend>
+    <label class="wide">Zahlungsstatus<select name="paymentStatus"><option value="pending">Zahlungsbestätigung ausstehend</option><option value="paid">Vollständig bezahlt</option></select></label>
+    <label class="wide paid">Stripe-Zahlungs-ID (pi_…)<input name="stripeId"></label>
+    <label class="paid">Eingegangener Betrag<input name="stripeAmount" inputmode="decimal"></label>
+    <label class="paid">Bezahlt am<input name="paidOn" type="date"></label>
+    <label class="wide check paid"><input name="stripeVerified" type="checkbox"><span>Ich habe die Zahlung im Stripe-Dashboard geprüft: Status „Erfolgreich“, nicht erstattet, kein Testmodus.</span></label>
+  </fieldset>
+  <ul id="errors" role="alert"></ul>
+  <button class="main" type="button" id="print">Als PDF sichern</button>
+  <p class="muted" style="margin-top:10px;font-size:12.5px">Im Druckdialog: Ziel „Als PDF speichern“, A4, Ränder „Keine“, Kopf- und Fußzeilen aus.</p>
+</form>
+
+<main class="stage">
+<article class="sheet" id="sheet">
+  <div class="draft">Entwurf – Angaben unvollständig, nicht versenden</div>
+  <header class="head">
+    <div class="logo"><img src="{{asset:wordmark.png}}" alt="BoLaGio"><span>Bayreuth</span></div>
+    <div class="ref"><div class="eyebrow">Buchungsnummer</div><strong data-f="reference"></strong><small>Ausgestellt am <span data-f="issued"></span></small></div>
+  </header>
+
+  <section class="welcome">
+    <div>
+      <div class="eyebrow">Buchungsbestätigung</div>
+      <h1 data-f="greeting"></h1>
+      <p>Vielen Dank für Ihre Direktbuchung bei BoLaGio Residences. Wir freuen uns sehr darauf, Sie in Bayreuth zu begrüßen.</p>
+      <p>Ihr Apartment gehört unserer Familie und wird für Ihren Aufenthalt persönlich vorbereitet. Teilen Sie uns gern kurz mit, wann Sie voraussichtlich ankommen.</p>
+      <p class="sign">Ihr BoLaGio Team</p>
+    </div>
+    <img src="{{asset:schulstrasse-1.webp}}" alt="Architekturzeichnung des Hauses Schulstraße 1 in Bayreuth">
+  </section>
+
+  <section class="stay">
+    <div><div class="eyebrow">Anreise</div><div class="date" data-f="checkIn"></div><div class="muted" data-f="checkInNote"></div></div>
+    <div class="nights" data-f="nights"></div>
+    <div class="out"><div class="eyebrow">Abreise</div><div class="date" data-f="checkOut"></div><div class="muted" data-f="checkOutNote"></div></div>
+  </section>
+
+  <section class="cols">
+    <div>
+      <div class="block"><div class="eyebrow">Ihr Apartment</div><h2 data-f="unitName"></h2><div class="muted" data-f="unitType"></div><address data-f="unitAddress"></address></div>
+      <div class="block"><div class="eyebrow">Status</div><dl class="status"><dt class="muted">Buchung</dt><dd data-f="bookingStatus"></dd><dt class="muted">Zahlung</dt><dd data-f="paymentStatus"></dd></dl></div>
+    </div>
+    <div>
+      <div class="eyebrow">Preisübersicht</div>
+      <table><tbody id="lines"></tbody></table>
+      <p class="tax">inklusive Steuern</p>
+      <div class="pay"><b data-f="payTitle"></b><p data-f="payText"></p></div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <div class="contact">
+      <div><span class="eyebrow">Telefon</span><a href="tel:+491601832917">+49 160 1832917</a></div>
+      <div><span class="eyebrow">E-Mail</span><a href="mailto:info@bolagio-residences.de">info@bolagio-residences.de</a></div>
+      <div><span class="eyebrow">Web</span><a href="https://bolagio-residences.de">bolagio-residences.de</a></div>
+    </div>
+    <div class="legal">
+      <div>BoLaGio GmbH · Harburgerstraße 5 · 95444 Bayreuth<br>Geschäftsführerin: Dr. Milica Popovic</div>
+      <div>Sitz Bayreuth · Amtsgericht Bayreuth, HRB 8783 · USt-IdNr. DE466656055<br>Diese Buchungsbestätigung ist keine Rechnung.</div>
+    </div>
+  </footer>
+</article>
+</main>
+</div>
+
+<script type="application/json" id="booking">{{booking}}</script>
+<script>
+'use strict';
+// Names as confirmed by the owners (lib/content/apartments.ts on the live website).
+const UNITS = {
+  'schulstrasse-i':  { name: 'Design - Apartment I',  type: 'Premium Penthouse mit Dachterrasse', address: ['Schulstraße 1', '95444 Bayreuth'] },
+  'schulstrasse-ii': { name: 'Design - Apartment II', type: 'Premium Wohnung mit Terrasse',       address: ['Schulstraße 1', '95444 Bayreuth'] },
+};
+const form = document.getElementById('form'), sheet = document.getElementById('sheet');
+const $ = (n) => form.elements[n];
+$('unit').add(new Option('Bitte wählen', ''));
+for (const [k, u] of Object.entries(UNITS)) $('unit').add(new Option(u.name + ' · ' + u.type, k));
+
+// Same scheme as lib/booking/reference.ts: no characters that are misheard or misread.
+function newReference() {
+  const A = '23456789ABCDEFGHJKMNPQRSTVWXYZ'; let out = '';
+  while (out.length < 6) for (const b of crypto.getRandomValues(new Uint8Array(6))) if (b < 240 && out.length < 6) out += A[b % 30];
+  return 'BLG-' + out;
+}
+const localToday = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+/** "1.250,50", "1250,5", "1250.50" → cents; NaN if it is not an amount. */
+function cents(v) {
+  let s = String(v ?? '').replace(/[\s€]/g, ''); if (!s) return 0;
+  if (s.includes(',') || /^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  return /^\d+(\.\d{1,2})?$/.test(s) ? Math.round(parseFloat(s) * 100) : NaN;
+}
+const euro = (c) => (Number.isFinite(c) ? c / 100 : 0).toLocaleString('de-DE', { minimumFractionDigits: 2 }) + '\u00a0€';
+const day = (iso) => { const d = new Date(iso + 'T00:00:00Z'); return isNaN(d) ? null : d; };
+const fmt = (iso, o) => { const d = day(iso); return d ? d.toLocaleDateString('de-DE', { timeZone: 'UTC', ...o }) : '–'; };
+const longDate = (iso) => fmt(iso, { day: 'numeric', month: 'long', year: 'numeric' });
+const set = (k, v) => { const e = sheet.querySelector('[data-f="' + k + '"]'); e.textContent = v; return e; };
+
+function update() {
+  const v = Object.fromEntries([...form.elements].filter((e) => e.name).map((e) => [e.name, e.type === 'checkbox' ? e.checked : e.value.trim()]));
+  const errors = [];
+  const nights = day(v.checkIn) && day(v.checkOut) ? Math.round((day(v.checkOut) - day(v.checkIn)) / 864e5) : 0;
+  const lines = [['Übernachtung', nights === 1 ? '1 Nacht' : nights + ' Nächte', cents(v.lodging)]];
+  if (v.cleaning) lines.push(['Endreinigung', '', cents(v.cleaning)]);
+  if (v.extra) lines.push([v.extraLabel || 'Weitere Position', '', cents(v.extra)]);
+  const total = lines.reduce((s, l) => s + l[2], 0);
+
+  if (!v.guest) errors.push('Name des Gastes fehlt.');
+  if (!/^BLG-[0-9A-Z]{6}$/.test(v.reference)) errors.push('Buchungsnummer: Format BLG-XXXXXX.');
+  if (!day(v.issued)) errors.push('Ausstellungsdatum fehlt.');
+  if (nights < 1) errors.push('Die Abreise muss nach der Anreise liegen.');
+  if (!v.checkInTime || !v.checkOutTime) errors.push('Check-in- und Check-out-Zeit angeben.');
+  if (!Number.isFinite(total) || !(cents(v.lodging) > 0)) errors.push('Bitte gültige Beträge eingeben, z. B. 215,00.');
+  if (v.extra && !v.extraLabel) errors.push('Bezeichnung der weiteren Position fehlt.');
+
+  // "Bezahlt" is only ever printed with complete evidence of a successful Stripe payment.
+  const wantsPaid = v.paymentStatus === 'paid';
+  const evidence = [];
+  if (wantsPaid) {
+    if (!/^pi_[A-Za-z0-9]{14,}$/.test(v.stripeId)) evidence.push('Stripe-Zahlungs-ID (pi_…) fehlt.');
+    if (!(total > 0) || cents(v.stripeAmount) !== total) evidence.push('Der eingegangene Betrag muss dem Gesamtbetrag entsprechen.');
+    if (!day(v.paidOn) || v.paidOn > localToday()) evidence.push('Gültiges Zahlungsdatum fehlt.');
+    if (v.stripeVerified !== true) evidence.push('Prüfung im Stripe-Dashboard bestätigen.');
+  }
+  errors.push(...evidence);
+  const paid = wantsPaid && evidence.length === 0;
+  form.querySelectorAll('.paid').forEach((e) => { e.style.display = wantsPaid ? '' : 'none'; });
+
+  const u = UNITS[v.unit] ?? { name: '–', type: '', address: [] };
+  if (!UNITS[v.unit]) errors.push('Apartment auswählen.');
+  set('reference', v.reference); set('issued', longDate(v.issued));
+  set('greeting', 'Herzlich willkommen, ' + (v.guest || '…') + '.').className = v.guest.length > 18 ? 'long' : '';
+  set('checkIn', longDate(v.checkIn)); set('checkInNote', fmt(v.checkIn, { weekday: 'long' }) + ', Check-in ab ' + v.checkInTime + ' Uhr');
+  set('checkOut', longDate(v.checkOut)); set('checkOutNote', fmt(v.checkOut, { weekday: 'long' }) + ', Check-out bis ' + v.checkOutTime + ' Uhr');
+  set('nights', nights === 1 ? '1 Nacht' : Math.max(nights, 0) + ' Nächte');
+  set('unitName', u.name); set('unitType', u.type); set('unitAddress', '').append(...u.address.flatMap((l, i) => i ? [document.createElement('br'), l] : [l]));
+  set('bookingStatus', v.bookingStatus === 'reserved' ? 'Reserviert' : 'Bestätigt');
+  set('paymentStatus', paid ? 'Vollständig bezahlt' : 'Bestätigung ausstehend');
+  set('payTitle', 'Zahlungsmethode: Stripe');
+  set('payText', paid
+    ? euro(total) + ' am ' + longDate(v.paidOn) + ' erhalten. Referenz: ' + v.stripeId
+    : 'Die Zahlungsbestätigung steht noch aus. Sobald uns der Zahlungseingang über Stripe vorliegt, weisen wir den Betrag als vollständig bezahlt aus.');
+
+  const body = document.getElementById('lines'); body.replaceChildren();
+  const row = (label, note, amount, cls) => {
+    const tr = body.insertRow(); if (cls) tr.className = cls;
+    const td = tr.insertCell(); td.textContent = label;
+    if (note) { const s = document.createElement('small'); s.textContent = note; td.append(s); }
+    tr.insertCell().textContent = euro(amount);
+  };
+  lines.forEach((l) => row(...l)); row('Gesamtbetrag', '', total, 'total');
+
+  document.title = 'BoLaGio Buchungsbestätigung ' + v.reference;
+  document.getElementById('errors').replaceChildren(...errors.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
+  document.getElementById('print').disabled = errors.length > 0;
+  sheet.classList.toggle('invalid', errors.length > 0);
+  window.bookingErrors = errors;
+}
+
+const data = JSON.parse(document.getElementById('booking').textContent || 'null');
+const init = { reference: newReference(), issued: localToday(), checkInTime: '14:00', checkOutTime: '11:00', unit: '', bookingStatus: 'confirmed', paymentStatus: 'pending', ...(data ?? {}) };
+for (const [k, val] of Object.entries(init)) { const e = $(k); if (!e) continue; if (e.type === 'checkbox') e.checked = val === true; else e.value = val; }
+if (data) document.documentElement.classList.add('render');
+form.addEventListener('input', update);
+document.getElementById('print').addEventListener('click', () => window.print());
+update();
+</script>
+</body>
+</html>
