@@ -54,7 +54,7 @@ td:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-n
 td small{font-size:7.8pt;color:var(--muted-foreground);margin-left:1.5mm}
 tr.total td{border-bottom:0;padding:4mm 0 0;font-family:var(--serif);font-weight:500;font-size:13pt;line-height:1.2}
 tr.total td:last-child{font-size:19pt;letter-spacing:-.012em}
-.tax{font-size:7.8pt;color:var(--muted-foreground);margin-top:.8mm}
+.tax{display:flex;justify-content:space-between;font-size:7.8pt;color:var(--muted-foreground);margin-top:.8mm}
 .pay{margin-top:5.4mm}
 .pay b{font-weight:600}
 .pay p{font-size:8.2pt;line-height:1.55;color:var(--muted-foreground);margin-top:.5mm}
@@ -99,6 +99,7 @@ tr.total td:last-child{font-size:19pt;letter-spacing:-.012em}
     <label class="wide">Name des Gastes<input name="guest" required></label>
     <label>Buchungsnummer<input name="reference" required></label>
     <label>Ausgestellt am<input name="issued" type="date" required></label>
+    <label class="wide">Ansprache<select name="guestType"><option value="new">Neuer Gast</option><option value="returning">Stammgast</option></select></label>
     <label class="wide">Buchungsstatus<select name="bookingStatus"><option value="confirmed">Bestätigt</option><option value="reserved">Reserviert</option></select></label>
   </fieldset>
   <fieldset><legend>Aufenthalt</legend>
@@ -116,10 +117,10 @@ tr.total td:last-child{font-size:19pt;letter-spacing:-.012em}
   </fieldset>
   <fieldset><legend>Zahlung über Stripe</legend>
     <label class="wide">Zahlungsstatus<select name="paymentStatus"><option value="pending">Zahlungsbestätigung ausstehend</option><option value="paid">Vollständig bezahlt</option></select></label>
-    <label class="wide paid">Stripe-Zahlungs-ID (pi_…)<input name="stripeId"></label>
+    <label class="wide paid">Stripe-Zahlungs-ID (pi_…), optional<input name="stripeId"></label>
     <label class="paid">Eingegangener Betrag<input name="stripeAmount" inputmode="decimal"></label>
-    <label class="paid">Bezahlt am<input name="paidOn" type="date"></label>
-    <label class="wide check paid"><input name="stripeVerified" type="checkbox"><span>Ich habe die Zahlung im Stripe-Dashboard geprüft: Status „Erfolgreich“, nicht erstattet, kein Testmodus.</span></label>
+    <label class="paid">Bezahlt am, optional<input name="paidOn" type="date"></label>
+    <label class="wide check paid"><input name="stripeVerified" type="checkbox"><span>Der Zahlungseingang in Stripe ist geprüft: vollständig, nicht erstattet, kein Testmodus.</span></label>
   </fieldset>
   <ul id="errors" role="alert"></ul>
   <button class="main" type="button" id="print">Als PDF sichern</button>
@@ -136,11 +137,11 @@ tr.total td:last-child{font-size:19pt;letter-spacing:-.012em}
 
   <section class="welcome">
     <div>
-      <div class="eyebrow">Buchungsbestätigung</div>
+      <div class="eyebrow" data-f="docType"></div>
       <h1 data-f="greeting"></h1>
-      <p>Vielen Dank für Ihre Direktbuchung bei BoLaGio Residences. Wir freuen uns sehr darauf, Sie in Bayreuth zu begrüßen.</p>
-      <p>Ihr Apartment gehört unserer Familie und wird für Ihren Aufenthalt persönlich vorbereitet. Teilen Sie uns gern kurz mit, wann Sie voraussichtlich ankommen.</p>
-      <p class="sign">Ihr BoLaGio Team</p>
+      <p data-f="intro"></p>
+      <p data-f="intro2"></p>
+      <p class="sign" data-f="sign"></p>
     </div>
     <img src="{{asset:schulstrasse-1.webp}}" alt="Architekturzeichnung des Hauses Schulstraße 1 in Bayreuth">
   </section>
@@ -159,7 +160,7 @@ tr.total td:last-child{font-size:19pt;letter-spacing:-.012em}
     <div>
       <div class="eyebrow">Preisübersicht</div>
       <table><tbody id="lines"></tbody></table>
-      <p class="tax">inklusive Steuern</p>
+      <p class="tax"><span>inklusive Steuern</span><span id="open"></span></p>
       <div class="pay"><b data-f="payTitle"></b><p data-f="payText"></p></div>
     </div>
   </section>
@@ -172,7 +173,7 @@ tr.total td:last-child{font-size:19pt;letter-spacing:-.012em}
     </div>
     <div class="legal">
       <div>BoLaGio GmbH · Harburgerstraße 5 · 95444 Bayreuth<br>Geschäftsführerin: Dr. Milica Popovic</div>
-      <div>Sitz Bayreuth · Amtsgericht Bayreuth, HRB 8783 · USt-IdNr. DE466656055<br>Diese Buchungsbestätigung ist keine Rechnung.</div>
+      <div>Sitz Bayreuth · Amtsgericht Bayreuth, HRB 8783 · USt-IdNr. DE466656055<br>Dieses Dokument ist keine Rechnung.</div>
     </div>
   </footer>
 </article>
@@ -228,14 +229,14 @@ function update() {
   if (!Number.isFinite(total) || !(cents(v.lodging) > 0)) errors.push('Bitte gültige Beträge eingeben, z. B. 215,00.');
   if (v.extra && !v.extraLabel) errors.push('Bezeichnung der weiteren Position fehlt.');
 
-  // "Bezahlt" is only ever printed with complete evidence of a successful Stripe payment.
+  // "Bezahlt" is only ever printed for the exact total and after a person confirmed the receipt in Stripe.
   const wantsPaid = v.paymentStatus === 'paid';
   const evidence = [];
   if (wantsPaid) {
-    if (!/^pi_[A-Za-z0-9]{14,}$/.test(v.stripeId)) evidence.push('Stripe-Zahlungs-ID (pi_…) fehlt.');
+    if (v.stripeId && !/^pi_[A-Za-z0-9]{14,}$/.test(v.stripeId)) evidence.push('Stripe-Zahlungs-ID: Format pi_….');
     if (!(total > 0) || cents(v.stripeAmount) !== total) evidence.push('Der eingegangene Betrag muss dem Gesamtbetrag entsprechen.');
-    if (!day(v.paidOn) || v.paidOn > localToday()) evidence.push('Gültiges Zahlungsdatum fehlt.');
-    if (v.stripeVerified !== true) evidence.push('Prüfung im Stripe-Dashboard bestätigen.');
+    if (v.paidOn && (!day(v.paidOn) || v.paidOn > localToday())) evidence.push('Das Zahlungsdatum ist ungültig oder liegt in der Zukunft.');
+    if (v.stripeVerified !== true) evidence.push('Geprüften Zahlungseingang in Stripe bestätigen.');
   }
   errors.push(...evidence);
   const paid = wantsPaid && evidence.length === 0;
@@ -244,16 +245,25 @@ function update() {
   const u = UNITS[v.unit] ?? { name: '–', type: '', address: [] };
   if (!UNITS[v.unit]) errors.push('Apartment auswählen.');
   set('reference', v.reference); set('issued', longDate(v.issued));
-  set('greeting', 'Herzlich willkommen, ' + (v.guest || '…') + '.').className = v.guest.length > 18 ? 'long' : '';
+  const back = v.guestType === 'returning';
+  set('docType', paid ? 'Buchungs- und Zahlungsbestätigung' : 'Buchungsbestätigung');
+  set('intro', back
+    ? 'Vielen Dank, dass Sie sich erneut für BoLaGio Residences entschieden haben. Ihre Treue bedeutet uns viel, und wir freuen uns sehr, Sie wieder bei uns zu begrüßen.'
+    : 'Vielen Dank für Ihre Direktbuchung bei BoLaGio Residences. Wir freuen uns sehr darauf, Sie in Bayreuth zu begrüßen.');
+  set('intro2', back
+    ? 'Ihr Apartment bereiten wir wie gewohnt persönlich für Sie vor. Wenn wir Ihnen vorab einen Wunsch erfüllen können, sind wir gern für Sie da, heute und bei jedem weiteren Besuch.'
+    : 'Ihr Apartment gehört unserer Familie und wird für Ihren Aufenthalt persönlich vorbereitet. Teilen Sie uns gern kurz mit, wann Sie voraussichtlich ankommen.');
+  set('sign', back ? 'Herzlichst, Ihr BoLaGio Team' : 'Ihr BoLaGio Team');
+  set('greeting', (back ? 'Willkommen zurück, ' : 'Herzlich willkommen, ') + (v.guest || '…') + '.').className = v.guest.length > 18 ? 'long' : '';
   set('checkIn', longDate(v.checkIn)); set('checkInNote', fmt(v.checkIn, { weekday: 'long' }) + ', Check-in ab ' + v.checkInTime + ' Uhr');
   set('checkOut', longDate(v.checkOut)); set('checkOutNote', fmt(v.checkOut, { weekday: 'long' }) + ', Check-out bis ' + v.checkOutTime + ' Uhr');
   set('nights', nights === 1 ? '1 Nacht' : Math.max(nights, 0) + ' Nächte');
   set('unitName', u.name); set('unitType', u.type); set('unitAddress', '').append(...u.address.flatMap((l, i) => i ? [document.createElement('br'), l] : [l]));
   set('bookingStatus', v.bookingStatus === 'reserved' ? 'Reserviert' : 'Bestätigt');
   set('paymentStatus', paid ? 'Vollständig bezahlt' : 'Bestätigung ausstehend');
-  set('payTitle', 'Zahlungsmethode: Stripe');
+  set('payTitle', paid ? 'Vollständig bezahlt über Stripe' : 'Zahlungsmethode: Stripe');
   set('payText', paid
-    ? euro(total) + ' am ' + longDate(v.paidOn) + ' erhalten. Referenz: ' + v.stripeId
+    ? 'Wir haben Ihre Zahlung über ' + euro(total) + (v.paidOn ? ' am ' + longDate(v.paidOn) : '') + ' vollständig erhalten. Vielen Dank.' + (v.stripeId ? ' Referenz: ' + v.stripeId : '')
     : 'Die Zahlungsbestätigung steht noch aus. Sobald uns der Zahlungseingang über Stripe vorliegt, weisen wir den Betrag als vollständig bezahlt aus.');
 
   const body = document.getElementById('lines'); body.replaceChildren();
@@ -265,7 +275,8 @@ function update() {
   };
   lines.forEach((l) => row(...l)); row('Gesamtbetrag', '', total, 'total');
 
-  document.title = 'BoLaGio Buchungsbestätigung ' + v.reference;
+  document.getElementById('open').textContent = paid ? 'Offener Betrag: ' + euro(0) : '';
+  document.title = 'BoLaGio ' + (paid ? 'Buchungs- und Zahlungsbestätigung ' : 'Buchungsbestätigung ') + v.reference;
   document.getElementById('errors').replaceChildren(...errors.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
   document.getElementById('print').disabled = errors.length > 0;
   sheet.classList.toggle('invalid', errors.length > 0);
@@ -273,7 +284,7 @@ function update() {
 }
 
 const data = JSON.parse(document.getElementById('booking').textContent || 'null');
-const init = { reference: newReference(), issued: localToday(), checkInTime: '14:00', checkOutTime: '11:00', unit: '', bookingStatus: 'confirmed', paymentStatus: 'pending', ...(data ?? {}) };
+const init = { reference: newReference(), issued: localToday(), checkInTime: '14:00', checkOutTime: '11:00', unit: '', guestType: 'new', bookingStatus: 'confirmed', paymentStatus: 'pending', ...(data ?? {}) };
 for (const [k, val] of Object.entries(init)) { const e = $(k); if (!e) continue; if (e.type === 'checkbox') e.checked = val === true; else e.value = val; }
 if (data) document.documentElement.classList.add('render');
 form.addEventListener('input', update);

@@ -11,7 +11,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, extname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, 'out');
@@ -35,15 +35,14 @@ if (input) {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
-    const tmp = join(out, '.render.html');
-    writeFileSync(tmp, withBooking(booking));
-    await page.goto(pathToFileURL(tmp).href);
+    await page.setContent(withBooking(booking), { waitUntil: 'load' });
     await page.evaluate(() => document.fonts.ready);
     const errors = await page.evaluate(() => window.bookingErrors);
     if (errors.length) throw new Error('Nicht erstellt:\n- ' + errors.join('\n- '));
     const overflow = await page.evaluate(() => { const s = document.getElementById('sheet'); return s.scrollHeight > s.clientHeight + 1; });
     if (overflow) throw new Error('Nicht erstellt: Der Inhalt passt nicht auf eine A4-Seite.');
-    const pdf = join(out, `BoLaGio-Buchungsbestaetigung-${booking.reference}.pdf`);
+    const kind = booking.paymentStatus === 'paid' ? 'Buchungs-und-Zahlungsbestaetigung' : 'Buchungsbestaetigung';
+    const pdf = join(out, `BoLaGio-${kind}-${booking.reference}.pdf`);
     await page.pdf({ path: pdf, preferCSSPageSize: true, printBackground: true, tagged: true });
     console.log(pdf);
   } finally {
