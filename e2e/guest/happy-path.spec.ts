@@ -5,7 +5,7 @@
  */
 
 import { expect, test } from '@playwright/test';
-import { approveAndReturn, buyerCancels, createOrder, driveToPayment, dueNow, installFakePayPal, intent, isolateClient, lapseHold, reconcile, resetAll, sims, sql, sweepLapsed, waitForIntent } from '../support';
+import { approveAndReturn, buyerCancels, createOrder, driveToPayment, dueNow, installFakePayPal, intent, isolateClient, lapseHold, reconcile, resetAll, sims, sql, sweepLapsed, sync, waitForIntent } from '../support';
 
 test.beforeEach(async ({ page }) => {
   await resetAll();
@@ -41,6 +41,18 @@ test('G01 · a guest books, pays and sees "bestätigt" only once the server conf
   expect(calls.filter((c: any) => /capture$/.test(c.path)).length).toBe(1);
   // One payment attempt, bound to that order, closed by the capture itself.
   expect(sql(`select string_agg(a.provider || ':' || a.provider_object_id || ':' || a.state, ',') from bolagio_payment_attempts a join bolagio_booking_intents i on i.id = a.intent_id where i.reference='${reference}'`)).toBe(`paypal:${orderId}:captured`);
+});
+
+test('G01b · Schulstraße II, once opened, books its OWN Beds24 room — never the other apartment', async ({ page }) => {
+  sql(`update bolagio_units set is_bookable = true where slug = 'schulstrasse-ii'`);
+  await sync();
+  const reference = await driveToPayment(page, { slug: 'schulstrasse-ii' });
+  await approveAndReturn(page, await createOrder(page), true);
+  await expect(page.getByRole('heading', { name: 'Ihre Buchung ist bestätigt' })).toBeVisible();
+  await waitForIntent(reference, (r) => r.status === 'confirmed');
+  const rooms = (await sims.beds24.state()).bookings.map((b: { propertyId: number; roomId: number; status: string }) => `${b.propertyId}/${b.roomId}/${b.status}`);
+  expect(rooms).toEqual(['354658/731146/confirmed']);
+  expect(sql(`select string_agg(distinct u.slug, ',') from bolagio_booking_intents i join bolagio_units u on u.id = i.unit_id`)).toBe('schulstrasse-ii');
 });
 
 test('G02 · the same journey in English records the locale and renders English copy', async ({ page }) => {

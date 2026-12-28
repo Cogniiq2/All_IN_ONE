@@ -33,6 +33,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
 import {
+  BookingRequestError,
   capturePayment,
   createPaymentOrder,
   fetchPaymentConfig,
@@ -175,7 +176,8 @@ export function PayPalButton({ reference, onSettled, onCancel, onError, onBusy }
       } catch (cause) {
         if (!active) return;
         setState('failed');
-        handlers.current.onError(cause);
+        // The buttons never rendered, so nothing could be approved or charged.
+        handlers.current.onError(cause instanceof BookingRequestError ? cause : new BookingRequestError('payment_handoff_failed'));
       }
     })();
 

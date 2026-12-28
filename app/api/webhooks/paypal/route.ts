@@ -1,19 +1,9 @@
 /**
  * POST /api/webhooks/paypal
  *
- * The FALLBACK PayPal ingress. The primary one is the Supabase Edge Function
- * at `supabase/functions/paypal-webhook`, and the reason it is primary is in
- * that file's header: payment notifications must not depend on the website
- * deployment being healthy.
- *
- * This route exists because a deployment may not have the Edge Function yet,
- * and a repository that only works with a manual deploy step already done is a
- * repository that breaks quietly. Register EXACTLY ONE of the two in the
- * PayPal dashboard — both would work, but two verified copies of the same
- * event is pointless traffic, and only one is the documented path.
- *
- * Both write the same inbox row through the same RPC, so downstream there is
- * exactly one processing path regardless of which received the delivery.
+ * The PayPal ingress: the one URL to register in the PayPal dashboard
+ * (docs/payment-paypal.md §7). `supabase/functions/paypal-webhook` is an
+ * archived earlier variant and is not deployed. Never register both.
  *
  * ── The contract with PayPal ─────────────────────────────────────────────
  * A fast 2xx once the event is durably stored, and a 5xx when it is not.

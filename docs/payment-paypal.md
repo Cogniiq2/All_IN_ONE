@@ -171,10 +171,10 @@ refused without calling PayPal.
 |---|---|
 | `PAYMENT.CAPTURE.COMPLETED` | validate against the quote → `paid` → finalize |
 | `PAYMENT.CAPTURE.PENDING` | `payment_pending`. **Not paid** |
-| `PAYMENT.CAPTURE.DENIED` | `payment_failed`. The hold is **not** released here |
+| `PAYMENT.CAPTURE.DENIED` / `DECLINED` (the Payments v2 name) | `payment_failed`. The hold is **not** released here |
 | `PAYMENT.CAPTURE.REFUNDED` / `REVERSED` | recorded, outbox event, escalated. The booking is **not** changed |
 | `CHECKOUT.ORDER.APPROVED` | `awaiting_payment` |
-| `CUSTOMER.DISPUTE.CREATED` | severity-1 job. Nothing automated |
+| `CUSTOMER.DISPUTE.CREATED` / `UPDATED` / `RESOLVED` | recorded with its stage and outcome; severity-1 job. Nothing automated |
 
 A refund does not cancel a reservation — a partial refund for a shortened stay
 is perfectly normal. It is recorded and escalated.
@@ -205,10 +205,13 @@ genuine event whose signature we mishandled must not retry forever.
 2. Add a webhook pointing at the Worker route (the only ingress — see § 2):
    * staging: `https://bolagio-staging.popovic-lazar0603.workers.dev/api/webhooks/paypal`
    * production (live app, later): `https://bolagio-residences.de/api/webhooks/paypal`
-3. Subscribe to: `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.DENIED`,
-   `PAYMENT.CAPTURE.PENDING`, `PAYMENT.CAPTURE.REFUNDED`,
-   `PAYMENT.CAPTURE.REVERSED`, `CHECKOUT.ORDER.APPROVED`,
-   `CUSTOMER.DISPUTE.CREATED`.
+3. Subscribe to these ten (`HANDLED_EVENT_TYPES` in
+   `lib/payments/paypal/types.ts`; the credential check compares the dashboard
+   with that list): `CHECKOUT.ORDER.APPROVED`, `PAYMENT.CAPTURE.COMPLETED`,
+   `PAYMENT.CAPTURE.PENDING`, `PAYMENT.CAPTURE.DENIED`,
+   `PAYMENT.CAPTURE.DECLINED`, `PAYMENT.CAPTURE.REFUNDED`,
+   `PAYMENT.CAPTURE.REVERSED`, `CUSTOMER.DISPUTE.CREATED`,
+   `CUSTOMER.DISPUTE.UPDATED`, `CUSTOMER.DISPUTE.RESOLVED`.
 4. Store the **webhook id** as a Worker secret, never in chat or in git:
    `npx wrangler secret put PAYPAL_WEBHOOK_ID --env staging` (and `--env production`
    with the live app's own webhook id, later).
@@ -255,7 +258,7 @@ Every item in `docs/direct-booking-production-readiness.md`, plus:
 1. A **separate** live app in the PayPal dashboard. Never reuse sandbox
    credentials.
 2. A **separate** live webhook, and its own `PAYPAL_WEBHOOK_ID`.
-3. `PAYPAL_MODE=live` in **both** secret stores, at the same time.
+3. `PAYPAL_MODE=live` in `wrangler.jsonc` (`env.production.vars`), a reviewed commit.
 4. One real low-value transaction, end to end, including a refund.
 5. Confirm that PayPal's own account settings do not auto-refund or auto-void
    anything on a schedule.

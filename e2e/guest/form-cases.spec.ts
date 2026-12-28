@@ -3,8 +3,8 @@
  * guest who abandons a held booking and starts over.
  */
 
-import { expect, test } from '@playwright/test';
-import { createOrder, driveToPayment, fillContact, futureStay, installFakePayPal, intent, isolateClient, next, openBooking, pickDates, resetAll, sql, sync } from '../support';
+import { expect, test, type Page } from '@playwright/test';
+import { createOrder, driveToPayment, fillContact, futureStay, installFakePayPal, isolateClient, next, openBooking, pickDates, resetAll, sql, sync, waitForIntent } from '../support';
 
 test.beforeEach(async ({ page }) => {
   await resetAll();
@@ -29,8 +29,8 @@ test('G18 · contact validation stops the guest before any request: bad email, n
 test('G19 · the party-size stepper clamps at the residence maximum and never below one', async ({ page }) => {
   const max = Number(sql(`select coalesce(max_guests, 4) from bolagio_units where slug='schulstrasse-i'`));
   await openBooking(page);
-  const more = page.getByRole('button', { name: 'Mehr' });
-  const fewer = page.getByRole('button', { name: 'Weniger' });
+  const more = page.getByRole('button', { name: 'Mehr', exact: true });
+  const fewer = page.getByRole('button', { name: 'Weniger', exact: true });
   for (let i = 0; i < max + 2; i += 1) {
     if (await more.isDisabled()) break;
     await more.click();
@@ -44,25 +44,32 @@ test('G19 · the party-size stepper clamps at the residence maximum and never be
   await expect(page.getByRole('button', { name: 'Weiter' })).toBeEnabled();
 });
 
-test('G20 · a guest abandons a held booking and starts again for the same nights: their own hold blocks them; the first hold stands', async ({ page }) => {
+test('G20 · a guest abandons a held booking and starts again: their own nights are free to them, and only to them', async ({ page, browser }) => {
   const stay = futureStay(68, 2);
   const first = await driveToPayment(page, { stay });
   await createOrder(page);
-  await page.keyboard.press('Escape');
   await sync();
+
+  /** Is the arrival day shown as taken in this browser? */
+  const takenIn = async (p: Page) => {
+    await openBooking(p);
+    await next(p);
+    await expect(p.getByRole('heading', { name: 'Wann möchten Sie kommen?' })).toBeVisible();
+    const [y, m, d] = stay.arrival.split('-');
+    const day = p.getByRole('button', { name: new RegExp(`^${d}\\.${m}\\.${y}`) });
+    for (let i = 0; i < 4 && !(await day.count()); i += 1) await p.getByRole('button', { name: 'Nächster Monat' }).click();
+    return /belegt/.test((await day.getAttribute('aria-label')) ?? '');
+  };
+
+  // Somebody else: the nights are held.
+  const other = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+  expect(await takenIn(await other.newPage())).toBe(true);
+  await other.close();
+
+  // The same guest, after closing the dialog and reloading: their hold is given back first.
+  await page.keyboard.press('Escape');
   await page.reload();
-  await openBooking(page);
-  await next(page);
-  await expect(page.getByRole('heading', { name: 'Wann möchten Sie kommen?' })).toBeVisible();
-  const [y, m, d] = stay.arrival.split('-');
-  let shownTaken = false;
-  for (let i = 0; i < 4; i += 1) {
-    if (await page.getByRole('button', { name: `${d}.${m}.${y} — belegt`, exact: true }).count()) { shownTaken = true; break; }
-    await page.getByRole('button', { name: 'Nächster Monat' }).click();
-  }
-  expect(shownTaken).toBe(true);
-  const row = intent(first)!;
-  expect(row.status).toBe('payment_session_created');
-  expect(row.payment_order_id).toBeTruthy();
-  expect(sql(`select count(*) from bolagio_booking_intents`)).toBe('1');
+  expect(await takenIn(page)).toBe(false);
+  await waitForIntent(first, (r) => r.status === 'released');
+  expect(sql(`select count(*) from bolagio_booking_intents where payment_status = 'paid'`)).toBe('0');
 });

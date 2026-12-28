@@ -268,7 +268,9 @@ function stateFromEventType(eventType: string, status: PayPalCaptureStatus | und
       // Trust the resource's own status over the event name where they differ;
       // the event name is a routing label, the status is the fact.
       return status ? stateFromCaptureStatus(status) : 'paid';
+    // Two names in PayPal's reference for one fact: DENIED (v1), DECLINED (v2).
     case 'PAYMENT.CAPTURE.DENIED':
+    case 'PAYMENT.CAPTURE.DECLINED':
       return 'denied';
     case 'PAYMENT.CAPTURE.PENDING':
       return 'capture_pending';

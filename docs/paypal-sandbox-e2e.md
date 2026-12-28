@@ -6,26 +6,28 @@ deployment; nothing in this repository can run it unattended.
 
 ## 0. Preconditions
 
-* A **staging** Supabase project with all five migrations applied and verified.
+* The **staging** Supabase project with every migration up to
+  `20261228120000` applied and verified (`docs/supabase-migration-runbook.md`).
 * A staging worker (`wrangler deploy --env staging`) with:
   `APP_ENV=staging`, `BEDS24_MODE=live`, `BEDS24_REFRESH_TOKEN`,
   `PAYPAL_MODE=sandbox`, sandbox `PAYPAL_CLIENT_ID/SECRET`,
   `PAYPAL_WEBHOOK_ID` (below), `BOOKING_SYNC_SECRET`, `N8N_INTERNAL_SECRET`,
   `ADMIN_SESSION_SECRET`, `SUPABASE_*`.
-* The Edge Function deployed to the staging project with the same four PayPal
-  values: `supabase functions deploy paypal-webhook --no-verify-jwt`.
+* No Supabase Edge Function: the Worker route `/api/webhooks/paypal` is the only
+  PayPal ingress.
 * `node --experimental-strip-types scripts/check-env.mjs .env.staging` exits 0
   with `DIRECT_BOOKING_ENABLED=true`.
-* The Beds24 unit used is Schulstraße I on a date ≥ 60 days out, and the
+* The Beds24 unit and dates are the ones the owners have approved for this run
+  (`docs/staging-live-test.md` §2; the code accepts no others), and the
   controlled Beds24 validation (`docs/beds24-contract.md` §4) has passed.
   **This run creates real Beds24 holds on the real account** (the test
   property has no sandbox). Every hold is released by the flow or by hand.
-* `bolagio_units.is_bookable = true` for `schulstrasse-i` **in staging only**.
+* `bolagio_units.is_bookable = true` for that unit, **in staging only**.
 
 ## 1. Dashboard
 
 1. Developer Dashboard → Sandbox → Apps → create "BoLaGio staging". Copy id and secret.
-2. Webhooks → add `https://<staging project>.supabase.co/functions/v1/paypal-webhook`, events: `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.DENIED`, `PAYMENT.CAPTURE.PENDING`, `PAYMENT.CAPTURE.REFUNDED`, `PAYMENT.CAPTURE.REVERSED`, `CHECKOUT.ORDER.APPROVED`, `CUSTOMER.DISPUTE.CREATED`. Copy the webhook id into **both** stores.
+2. Webhooks → add `https://bolagio-staging.popovic-lazar0603.workers.dev/api/webhooks/paypal` with the ten events of `docs/payment-paypal.md` §7. Store the webhook id as the Worker secret `PAYPAL_WEBHOOK_ID`.
 3. Sandbox → Accounts → a personal buyer account with a balance; note its login.
 
 ## 2. The scripted cases
@@ -44,7 +46,7 @@ Run each from the staging site; observe with the admin (Payments, the booking pa
 | 8 | Declined instrument | buyer with the "decline" test card | `payment_failed`, `denied`; retry with a good funding source on the **same** order → `paid` (`denied → paid`) |
 | 9 | Duplicate webhook | Dashboard → Webhooks → resend the COMPLETED event twice | `duplicate: true`; no state change |
 | 10 | Reordered webhooks | resend `CHECKOUT.ORDER.APPROVED` after `COMPLETED` | refused by compare-and-set; booking stays `confirmed` |
-| 11 | Tampered webhook | `curl` the Edge Function with a copied body and wrong `paypal-transmission-sig` | row with `verification='failed'`, never processed; 200 returned |
+| 11 | Tampered webhook | `curl` the webhook route with a copied body and wrong `paypal-transmission-sig` | row with `verification='failed'`, never processed; 200 returned |
 | 12 | Wrong amount | temporarily change `quoted_total_cents` on a `hold_created` row by one cent, then pay | `manual_review`, `PAYMENT_AMOUNT_MISMATCH`, severity-1 job, no confirmation, no refund |
 | 13 | Capture timeout | set an unreachable proxy for the worker's egress during capture (or block `api-m.sandbox.paypal.com` in the WAF for one minute) | `payment_status='unknown'`, no release; a pass reads the order and applies the capture |
 | 14 | Finalization fails | set `BEDS24_CONFIRMED_STATUS=nonsense` for one attempt | `paid_unfinalized` / `finalization_failed`, `booking.paid_unfinalized` in the outbox, hold intact; fix the value, one pass → `confirmed` |

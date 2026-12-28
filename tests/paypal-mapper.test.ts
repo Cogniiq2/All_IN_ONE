@@ -209,6 +209,8 @@ describe('mapWebhookEvent', () => {
   it('maps the failure and refund events', () => {
     const at = (type: string) => mapWebhookEvent({ ...capture, id: type, event_type: type })!.state;
     expect(at('PAYMENT.CAPTURE.DENIED')).toBe('denied');
+    // The Payments v2 name for the same thing; PayPal documents both.
+    expect(at('PAYMENT.CAPTURE.DECLINED')).toBe('denied');
     expect(at('PAYMENT.CAPTURE.REFUNDED')).toBe('refunded');
     // Was `refunded`: a bank taking the money back then settled the refund an
     // operator had decided, and the guest's refund was never made (R-01).

@@ -31,19 +31,12 @@ import 'server-only';
 
 import { appEnvironment } from '@/lib/config/environment';
 import { paypalConfig } from '@/lib/booking/config';
+import { HANDLED_EVENT_TYPES } from '@/lib/payments/paypal/types';
 
 export type CheckVerdict = 'pass' | 'fail' | 'not_configured';
 
-/** The PayPal webhook events `lib/payments/paypal/mapper.ts` acts on. */
-export const PAYPAL_WEBHOOK_EVENTS = [
-  'CHECKOUT.ORDER.APPROVED',
-  'PAYMENT.CAPTURE.COMPLETED',
-  'PAYMENT.CAPTURE.PENDING',
-  'PAYMENT.CAPTURE.DENIED',
-  'PAYMENT.CAPTURE.REFUNDED',
-  'PAYMENT.CAPTURE.REVERSED',
-  'CUSTOMER.DISPUTE.CREATED',
-] as const;
+/** The PayPal webhook events `lib/payments/paypal/mapper.ts` acts on: the list to subscribe to. */
+export const PAYPAL_WEBHOOK_EVENTS = HANDLED_EVENT_TYPES;
 
 export const PAYPAL_WEBHOOK_PATH = '/api/webhooks/paypal';
 

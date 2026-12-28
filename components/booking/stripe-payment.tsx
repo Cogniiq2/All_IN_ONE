@@ -44,7 +44,7 @@ import type {
   StripePaymentElement,
 } from '@stripe/stripe-js';
 import { useI18n } from '@/lib/i18n';
-import { capturePayment, createPaymentOrder, fetchPaymentConfig, formatMoney } from '@/lib/booking/client';
+import { BookingRequestError, capturePayment, createPaymentOrder, fetchPaymentConfig, formatMoney } from '@/lib/booking/client';
 import { CtaButton } from '@/components/ui-kit/cta';
 
 export interface StripePaymentProps {
@@ -254,13 +254,15 @@ export function StripePayment({ reference, onSettled, onError, onBusy }: StripeP
         payment.on('loaderror', () => {
           if (!active.current) return;
           setState('failed');
-          handlers.current.onError(new Error('stripe_js_element_failed'));
+          handlers.current.onError(new BookingRequestError('payment_handoff_failed'));
         });
         payment.mount(paymentHost.current);
       } catch (cause) {
         if (!active.current) return;
         setState('failed');
-        handlers.current.onError(cause);
+        // Nothing was confirmed yet, so a form that did not load charged nothing.
+        // The server's own refusals keep their own wording.
+        handlers.current.onError(cause instanceof BookingRequestError ? cause : new BookingRequestError('payment_handoff_failed'));
       }
     })();
 
