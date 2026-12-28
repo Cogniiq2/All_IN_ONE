@@ -27,7 +27,7 @@ Exit 1 on any `refuse` finding. Findings name variables, never values.
 | `DIRECT_BOOKING_ENABLED` | may be `true` for dev | **refused** | `true` for the sandbox E2E; live Beds24 writes only from an administrator-unlocked browser (`lib/booking/tester.ts`, `docs/staging-live-test.md`) | `true` only after `docs/production-readiness.md` |
 | `COMMERCIAL_POLICY_ENABLED` | optional | off | `true` — reads the policy table; prices nothing until an owner puts a version in force | `false` until the owners approve (D-20) |
 | Admin data | fixtures (`ADMIN_DEV_FIXTURES`) or Supabase | preview demo (`ADMIN_PREVIEW_DEMO`) | Supabase | Supabase |
-| Guest messages | none | none | none (outbox only) | via n8n |
+| Guest messages (`BOLAGIO_GUEST_MAIL`) | off | off | off; `app` only with an allow-list of recipients | off until the owners switch it to `app` |
 
 ## 2. Contradictions the gate refuses
 
@@ -58,40 +58,13 @@ Warnings (surfaced, no behaviour change): `APP_ENV_ASSUMED`,
 
 ## 3. Secret matrix
 
-Every secret is set with `wrangler secret put <NAME> --env <env>` (Cloudflare)
-and, where marked, `supabase secrets set` on the Edge Function of the matching
-Supabase project. **Two stores; a value in one is not a value in the other.**
-Nothing below may be `NEXT_PUBLIC_`.
+**The full list, per environment, is generated:
+[`docs/release/configuration-matrix.md`](release/configuration-matrix.md).** A test
+fails when the code reads a variable that is not in it. Every secret is set with
+`wrangler secret put <NAME> --env <env>`; there is one store, the Worker. (The
+Supabase Edge Function store is not used: PayPal's webhook is a Worker route.)
 
-| Variable | Kind | Cloudflare | Supabase Edge Fn | Notes |
-|---|---|---|---|---|
-| `APP_ENV` | var | ✓ (in `wrangler.jsonc`) | — | |
-| `BEDS24_MODE` | var | ✓ | — | |
-| `BEDS24_REFRESH_TOKEN` | secret | ✓ | — | per account |
-| `BEDS24_WEBHOOK_SECRET` | secret | ✓ | — | |
-| `BEDS24_CONFIRMED_STATUS` | var | ✓ | — | default `confirmed`; unproven live |
-| `SUPABASE_URL` | var | ✓ | auto | **per environment's project** |
-| `SUPABASE_SERVICE_ROLE_KEY` | secret | ✓ | auto | |
-| `SUPABASE_ANON_KEY` | secret | ✓ | — | admin sign-in only |
-| `PAYPAL_MODE` | var | ✓ | ✓ | must match in both stores |
-| `PAYPAL_CLIENT_ID` | var | ✓ | ✓ | public by nature |
-| `PAYPAL_CLIENT_SECRET` | secret | ✓ | ✓ | |
-| `PAYPAL_WEBHOOK_ID` | secret | ✓ | ✓ | one webhook per environment |
-| `N8N_INTERNAL_SECRET` | secret | ✓ | — | |
-| `BOOKING_SYNC_SECRET` | secret | ✓ | — | scheduler → sync + reconcile |
-| `ADMIN_SESSION_SECRET` | secret | ✓ | — | ≥ 32 chars |
-| `ADMIN_PREVIEW_*` | secret | preview only | — | |
-| `DIRECT_BOOKING_ENABLED` | var | ✓ | — | |
-| `COMMERCIAL_POLICY_ENABLED` | var | optional | — | default off; the first of two switches for the direct / member advantage (the second is an active, owner-approved version) — docs/booking-platform/adr-002-commercial-pricing.md |
-| `BOOKING_*_MINUTES/SECONDS` | var | optional | — | clamped defaults |
-| `OPERATOR_PAID_CANCELLATION_ENABLED` | var | optional | — | default off; `admin` role may then authorise the cancellation of a paid booking (warned on every environment) |
-| `PAYMENT_REFUND_EXECUTION_ENABLED` | var | optional | — | default off; **refused on production** until the sandbox refund validation is recorded |
-| `MESSAGING_CONTACT_EMAIL` / `MESSAGING_CONTACT_PHONE` | var | ✓ | — | rendered into guest messages; a template missing them fails safely (nothing is sent) |
-| `MESSAGING_TEST_COMPLETIONS_ALLOWED` | var | local / staging only | — | **refused on production** |
-| `BOOKING_TEST_TERMS` | var | local / staging only | — | sandbox checkout texts labelled "TEST"; **refused on preview and production** |
-| `PRIVILEGES_UNSUBSCRIBE_SECRET` | secret | ✓ before any marketing | — | ≥ 32 chars; signs unsubscribe links. Without it no marketing audience can be read |
-| `PAYPAL_SIMULATOR_URL`, `BEDS24_API_BASE_URL` (non-Beds24), `PROVIDER_TIMEOUT_MS` | var | **local only** | — | ignored and refused elsewhere (`PROVIDER_OVERRIDE_OUTSIDE_LOCAL`) |
-| `INVOICE_*` | var | optional | — | see `docs/invoicing.md`; absence blocks invoicing, never defaults a rate |
+`node scripts/release-preflight.mjs <dotenv> [--paid]` reports what is missing or
+contradictory for the site, or for paid booking, without printing a value.
 
-Rotation: rotate a secret in **both** stores in one change window; the
-PayPal webhook id is per-webhook, so a new webhook means a new id in both.
+Rotation: the PayPal webhook id is per webhook, so a new webhook means a new id.

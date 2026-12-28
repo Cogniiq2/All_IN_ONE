@@ -10,11 +10,13 @@
 #   GET  /api/booking/availability?unit=schulstrasse-i → 200, JSON
 #   POST /api/booking/reconcile {"limit":25} with x-bolagio-signature → 200
 #        (this runs ordinary maintenance and writes a `reconcile` heartbeat)
-#   GET  /api/internal/health (HMAC)             → schedulers[] contains reconcile
+#   POST /api/booking/holds/sweep                → 200, writes a `hold_sweep` heartbeat
+#   GET  /api/internal/health (HMAC v2)          → schedulers[] contains both
 #
-# Needs curl, openssl, node. Prints names and codes, never secret values.
+# Needs curl, node. Prints names and codes, never secret values.
 # ════════════════════════════════════════════════════════════════════════════
 set -euo pipefail
+. "$(dirname "$0")/sign.sh"
 
 : "${STAGING_BASE_URL:?STAGING_BASE_URL is required}"
 : "${BOOKING_SYNC_SECRET:?BOOKING_SYNC_SECRET is required}"
@@ -49,17 +51,21 @@ node -e '
   try { const b = JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); console.log("   report keys: " + Object.keys(b).join(", ")); } catch { console.log("   (report body not JSON)"); }
 ' "$TMP/body"
 
-echo "── heartbeat visible through /api/internal/health"
-TS="$(date +%s)"
-SIG="$(printf 'v1:%s:' "$TS" | openssl dgst -sha256 -hmac "$N8N_INTERNAL_SECRET" -hex | sed 's/^.* //')"
-expect_code "GET /api/internal/health" "$BASE/api/internal/health" 200 \
-  -H "x-bolagio-timestamp: $TS" -H "x-bolagio-signature: v1=$SIG"
+echo "── hold sweep (releases only holds whose lease and grace are over)"
+expect_code "POST /api/booking/holds/sweep" "$BASE/api/booking/holds/sweep" 200 \
+  -X POST -H 'content-type: application/json' -H "x-bolagio-signature: $BOOKING_SYNC_SECRET" -d '{}'
+
+echo "── heartbeats visible through /api/internal/health"
+SIGNED=(); while IFS= read -r line; do SIGNED+=("$line"); done < <(signed_get_headers /api/internal/health)
+expect_code "GET /api/internal/health" "$BASE/api/internal/health" 200 "${SIGNED[@]}"
 node -e '
   const b = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-  const s = (b.schedulers ?? []).find((x) => x.job === "reconcile");
-  if (!s) { console.log("   FAIL: no reconcile heartbeat in schedulers[]"); process.exit(3); }
-  console.log(`   scheduler reconcile: ok=${s.ok} age=${s.ageSeconds}s`);
-  if (s.ageSeconds > 300) { console.log("   FAIL: reconcile heartbeat older than 5 minutes — the POST above did not record one"); process.exit(3); }
+  for (const job of ["reconcile", "hold_sweep"]) {
+    const s = (b.schedulers ?? []).find((x) => x.job === job);
+    if (!s) { console.log(`   FAIL: no ${job} heartbeat in schedulers[]`); process.exit(3); }
+    console.log(`   scheduler ${job}: ok=${s.ok} age=${s.ageSeconds}s`);
+    if (s.ageSeconds > 300) { console.log(`   FAIL: ${job} heartbeat older than 5 minutes — the POST above did not record one`); process.exit(3); }
+  }
 ' "$TMP/body" || fail=1
 
 [ "$fail" = "0" ] && echo "smoke test: OK" || { echo "smoke test: FAILED"; exit 1; }
