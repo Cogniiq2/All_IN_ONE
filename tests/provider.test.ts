@@ -114,6 +114,13 @@ describe('offer mapping', () => {
   const expires = '2026-09-20T12:00:00Z';
   const room = (offers: unknown[], roomId = 2002) => ({ data: [{ roomId, propertyId: 1001, offers }] }) as never;
 
+  it.each([
+    ['an unreadable mandatory fee', { price: '420.00', fees: [{ name: 'Cleaning', amount: 'on request' }] }],
+    ['a price of zero', { price: 0 }],
+  ])('refuses %s rather than selling too cheaply', (_what, offer) => {
+    expect(() => mapOffer(room([{ offerId: 2, offerName: '2 Schlafzimmer', currency: 'EUR', ...offer }]), request, expires)).toThrowError(ProviderError);
+  });
+
   it('prices the stay from the package offer and totals provider fees', () => {
     const quote = mapOffer(
       room([{ offerId: 2, offerName: '2 Schlafzimmer', price: '420.00', currency: 'EUR', fees: [{ name: 'Cleaning', amount: 45 }] }]),

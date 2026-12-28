@@ -1,19 +1,24 @@
-# Guest messaging — the delivery ledger and the internal endpoint
+# Guest messaging
 
-How a guest message is rendered, claimed, transported and recorded exactly
-once, on top of an outbox that delivers at least once. Sources: section 3 of
-`supabase/migrations/20260921120000_platform_completion.sql`,
-`lib/messaging/*.ts`, `app/api/internal/messages/route.ts`,
-`n8n/workflows/bolagio-guest-message.json`, `n8n/README.md`, and the tests in
-§8. The outbox itself and the HMAC are specified in
-`docs/n8n-booking-contract.md`.
+How a booking guest is written to: who sends, when, what is checked, and what
+happens when it fails. Sources: `lib/messaging/*.ts`, `lib/ops/jobs.ts`
+(`mail.outbox`), migrations `20260921120000` §3, `20261217120000` (delivery
+states) and `20261228120000` (payment, cancellation and refund messages).
 
-The split, from `lib/messaging/deliveries.ts`: **the backend renders; the
-automation platform transports.** n8n never sees a template, never decides
-whether a message is due, and cannot make the ledger say "sent" without a
-transport saying so.
+## Who sends
 
----
+| `BOLAGIO_GUEST_MAIL` | Guest messages | n8n |
+|---|---|---|
+| empty (default) | none is sent; the events wait in the outbox | staff events only (W1 claims `audience: "ops"`) |
+| `app` | the application, through Resend, in the scheduler job `mail.outbox` | `prepare` is refused with 409; an unfiltered claim is served staff events only |
+
+One owner per message, decided in `lib/messaging/owner.ts`. The n8n
+guest-message workflows are retired (`n8n/retired/README.md`).
+
+**Before switching it on** (owner decision): the sender domain is verified, the
+templates are approved, migration `20261228120000` is applied, and `mail.outbox`
+runs every five minutes. Events older than their limit (§4) are dropped, so a
+late switch-on does not write to past guests.
 
 ## 1. The delivery ledger — `bolagio_message_deliveries`
 
@@ -25,12 +30,12 @@ destination is kept masked and hashed.
 | `id` | uuid | the `deliveryId` the endpoint hands out |
 | `intent_id` | uuid → `bolagio_booking_intents`, cascade delete | the booking |
 | `reference` | text, not null | booking reference |
-| `kind` | text, check | one of `booking_confirmation`, `prearrival`, `checkin`, `checkout`, `review_request` |
+| `kind` | text, check | a message kind (§4), or `enquiry_ack` / `enquiry_notify` (docs/website-enquiry.md) |
 | `sequence` | smallint ≥ 1, default 1 | a deliberate resend is a **new row** with the next sequence, never a rewrite of the row that recorded the first send |
 | `dedupe_key` | text, **unique** | `<reference>:<kind>:<sequence>` |
 | `channel` | `email` (default), `sms`, `none` | only `email` is produced today |
 | `locale` | text, default `de` | `de` or `en`, from the guest |
-| `template_id`, `template_version` | text | which wording went out (e.g. `booking_confirmation.de`, `1`); `unrendered` when rendering failed |
+| `template_id`, `template_version` | text | which wording went out (e.g. `booking_confirmation.de`, `5`); `unrendered` when rendering failed |
 | `destination_masked` | text | e.g. `a***@example.com` (first character of the local part) |
 | `destination_hash` | text | SHA-256 hex of the trimmed, lower-cased address |
 | `status` | check | `pending`, `sending`, `sent`, `failed`, `skipped`, `suppressed` |
@@ -38,7 +43,7 @@ destination is kept masked and hashed.
 | `attempts` / `max_attempts` | smallint, 0 / 5 | claims made / budget |
 | `claim_expires_at` | timestamptz | the lease held by the current `sending` claim |
 | `next_attempt_at` | timestamptz | backoff after a retryable failure |
-| `provider`, `provider_message_id` | text (≤60 / ≤200) | what the transport reported (`smtp`, `test`, `disabled`, `renderer`) |
+| `provider`, `provider_message_id` | text (≤60 / ≤200) | what the transport reported (`resend`, `renderer`; `smtp`, `test`, `disabled` from an external transport) |
 | `last_error` | text ≤400 | the transport's or renderer's error; the suppression reason |
 | `outbox_event_id` | uuid | the outbox event that triggered the prepare, when n8n passed one |
 | `sent_at`, `failed_at`, `requeued_at`, `requeued_by` | | timestamps and the requeueing operator |
@@ -55,7 +60,7 @@ executable by `service_role` only.
 |---|---|---|
 | `pending` | insert; `bolagio_requeue_message_delivery` | waiting for a claim |
 | `sending` | `bolagio_begin_message_delivery` | a worker holds the lease (`claim_expires_at`) |
-| `sent` | complete `sent` | a transport reported delivery; `provider`, `provider_message_id`, `sent_at` set |
+| `sent` | complete `sent` | the provider **accepted** the message. Not delivered: that is `delivery_state`, set only from Resend's signed webhook; `provider`, `provider_message_id`, `sent_at` set |
 | `failed` | complete `failed` | `failed_at`, `last_error`; `retryable` and `next_attempt_at` decide what happens next |
 | `skipped` | complete `skipped` | the transport chose not to send (n8n's `disabled` transport). Final for this (booking, kind, sequence) |
 | `suppressed` | complete `suppressed`, or `bolagio_suppress_message_deliveries` | must not go out (the stay ended). Final |
@@ -72,7 +77,7 @@ serialises to contain "Guten Tag") and `tests/integration/admin-ops.test.ts`
 
 ## 2. The exactly-once model
 
-The outbox pump is at-least-once: a lease that lapses, a second worker or a
+The outbox is at-least-once: a lease that lapses, a second worker or a
 re-run redelivers the same event. The ledger turns that into one **effect**:
 
 1. `bolagio_begin_message_delivery(reference, kind, …, sequence, lease_seconds)`
@@ -103,8 +108,8 @@ workers claiming concurrently are serialised by the row lock: one gets
 `claimed`, the other `in_progress` (`tests/sql/race-delivery.sh`).
 
 `prepareGuestMessage()` adds one outcome of its own, **before** touching the
-ledger: `suppressed` with a `reason` when the booking is not `confirmed` or
-has no guest e-mail. No ledger row is created in that case. (A ledger row that
+ledger: `suppressed` with a `reason` when the message is no longer true of
+the booking (§4), or the booking has no guest e-mail. No ledger row is created in that case. (A ledger row that
 was suppressed by a cancellation comes back from the claim as
 `already_sent` with `status: "suppressed"`.)
 
@@ -112,7 +117,11 @@ was suppressed by a cancellation comes back from the claim as
 
 ## 3. `POST /api/internal/messages`
 
-`app/api/internal/messages/route.ts`. Node runtime, `force-dynamic`.
+`app/api/internal/messages/route.ts`. Node runtime, `force-dynamic`. For an
+external transport only: with `BOLAGIO_GUEST_MAIL=app` every `prepare` answers
+**409** `{ "error": "guest_mail_owned_by_app" }`. It serves the five stay
+kinds; payment, cancellation and refund messages are sent by the application
+or not at all.
 
 ### Authentication
 
@@ -200,60 +209,40 @@ reporting it; render for a booking that is not confirmed.
 
 ---
 
-## 4. Templates
+## 4. The messages
 
-`lib/messaging/templates.ts` — data only, import-safe anywhere.
+| Event | Message | Sent only while | Dropped after |
+|---|---|---|---|
+| `booking.confirmed` | `booking_confirmation` | `confirmed`, payment `paid`, **Beds24 read back** (`beds24_verified_at`), stay not over | 7 days |
+| `guest.payment_received` (10 min after the capture) | `payment_received` | paid and still not confirmed | 24 h |
+| `guest.payment_failed` | `payment_failed` | the hold ended on a **declined** payment | 24 h |
+| `guest.hold_expired` | `hold_expired` | the hold ended on a payment the guest had **approved** and nobody captured | 24 h |
+| `guest.cancellation_confirmed` | `cancellation_confirmed` | `cancelled`, and it had been paid or confirmed | 7 days |
+| `guest.refund_completed` | `refund_completed` | the provider reported the refund complete; one message per refund, with its amount | 7 days |
+| `guest.prearrival_ready` | `prearrival` | `confirmed`, arrival today or later | 14 days |
+| `guest.checkin_ready` | `checkin` | `confirmed`, arrival not past | 24 h |
+| `guest.checkout_ready` | `checkout` | `confirmed`, departure not past | 2 days |
+| `review.requested` | `review_request` | **never**: no legal basis recorded (`lib/legal/messaging.ts`) | |
 
-| Kind | Trigger event (see `docs/n8n-booking-contract.md` §5) | Template ids | Version | Required variables |
-|---|---|---|---|---|
-| `booking_confirmation` | `booking.confirmed` | `booking_confirmation.de`, `.en` | 1 | core + `nights`, `totalAmount`, `checkInTime`, `checkOutTime` |
-| `prearrival` | `guest.prearrival_ready` | `prearrival.de`, `.en` | 1 | core + `checkInTime`, `contactPhone` |
-| `checkin` | `guest.checkin_ready` | `checkin.de`, `.en` | 1 | core + `checkInTime`, `contactPhone` |
-| `checkout` | `guest.checkout_ready` | `checkout.de`, `.en` | 1 | core + `checkOutTime` |
-| `review_request` | `review.requested` | `review_request.de`, `.en` | 1 | core |
+* A guest who opened a checkout and left receives **nothing**: that would be an
+  abandoned-checkout mail. `payment_failed` and `hold_expired` are also
+  withheld when the same guest has meanwhile booked overlapping nights in the
+  same apartment.
+* "While" is judged twice: when the event is written, and again from the
+  booking as it is just before sending (`refusalFor`).
+* The confirmation carries reference, dates, times, guests, bedroom setup,
+  amount paid, how, balance due, contracting party, and the cancellation and
+  withdrawal texts **in the versions this guest accepted**. If those cannot be
+  read the message is refused, not sent without them. It makes no statement on
+  VAT: that wording needs the tax adviser (`docs/legal/tax-brief.md`).
+* The cancellation message repeats the accepted cancellation terms and says
+  whether a refund follows, was already made, or is not due.
+* German and English, HTML and plain text, from `lib/email/layout`. Everything a
+  guest typed is escaped. Previews: `/admin/system/emails`.
+* Never contained: access codes, door instructions, Wi-Fi passwords.
 
-Core = `firstName`, `reference`, `unitName`, `checkInDate`, `checkOutDate`,
-`brandName`, `contactEmail`. The full variable set additionally has
-`lastName`, `adults`, `children`, `siteUrl`, `daysUntilArrival`. Locale is
-`en` when the guest's locale is `en`, otherwise `de` (`toMessageLocale`).
-`id` and `version` are written to the ledger with every claim; changing copy
-means bumping `version`.
-
-Deliberately absent from every template: access codes, door instructions,
-Wi-Fi passwords, cleaner names, review links — facts this repository does not
-hold.
-
-### Rendering (`lib/messaging/render.ts`)
-
-Three enforced rules: every required variable present and non-empty (a
-number must be finite, a string non-blank); every `{{placeholder}}` names a
-known variable; the output contains no `{{`. A violation throws
-`TemplateRenderError` with code `template_missing`, `variable_missing`,
-`variable_unknown` or `unresolved_placeholder` — never a message with a hole.
-
-### Fail-safe on a render failure
-
-In `prepareGuestMessage`, a `TemplateRenderError` is a configuration fault:
-the ledger slot is still claimed (`template_version = 'unrendered'`) and
-immediately completed as **`failed`, `provider = renderer`, `retryable =
-false`**; the response is `not_retryable` with the error as `reason`.
-Nothing leaves. The row shows on the Control automations board as "failed,
-needs a person"; after the cause is fixed an operator requeues it (§7).
-
-### Variables and their sources
-
-| Variable | Source |
-|---|---|
-| `firstName`, `lastName` | the intent's guest |
-| `unitName` | `lib/content/apartments.ts` name in the locale, else the unit's `displayName`, else the slug |
-| `checkInDate`, `checkOutDate` | `formatDateOrDash` of the stay |
-| `checkInTime`, `checkOutTime` | `bolagio_units.check_in_time` / `check_out_time` |
-| `nights` | `nightsBetween` |
-| `totalAmount` | `paid_amount_cents` (else the quoted total) in `paid_currency` (else `currency`), formatted `de-DE` or `en-GB` |
-| `brandName`, `siteUrl` | `lib/content/brand.ts` |
-| `contactEmail` | `MESSAGING_CONTACT_EMAIL`, else `contact.email` from the brand file — which is deliberately `null` until a real address is verified. Without the variable **every** template fails to render (all require it) |
-| `contactPhone` | `MESSAGING_CONTACT_PHONE`, else `contact.phone` from the brand file |
-| `daysUntilArrival` | not supplied by `prepareGuestMessage` today; no template requires it |
+`payment_pending`, `refund_initiated` and `refund_failed` exist as layouts and
+are not sent. Changing copy means raising the template version.
 
 ---
 
@@ -273,136 +262,56 @@ cancellation and delivered after it sends nothing. See
 
 ---
 
-## 6. What n8n does
+## 6. The application's sender
 
-Workflow **BoLaGio · Guest Message** (`n8n/workflows/bolagio-guest-message.json`),
-a sub-workflow called by the Outbox Event Pump with `kind`, `reference` and
-`eventId` in the item, for all five kinds:
+`drainGuestMail` (`lib/messaging/guest-sender.ts`), at most 20 events and nine
+seconds per run:
 
-```
-Prepare message      resolve BOLAGIO_MESSAGING_TRANSPORT (throws on an unknown value, BEFORE claiming)
-                     signed POST /api/internal/messages {action:'prepare', kind, reference, eventId}
-Claimed?             outcome === 'claimed'
-  yes → Messaging transport (Switch)
-          disabled → Skip                 completion {skipped, provider 'disabled'}
-          test     → Simulate send        completion {sent, provider 'test', providerMessageId 'test-<deliveryId>'}
-          smtp     → Send e-mail (SMTP)   Send Email v2.1, credential "BoLaGio SMTP", from BOLAGIO_MAIL_FROM,
-                     → Record SMTP result to message.to; on error → {failed, retryable}; recipient rejected
-                                          → {failed, retryable:false}; else {sent, providerMessageId}
-        → Complete delivery               signed POST {action:'complete', deliveryId, outcome, provider, …}
-                                          ok = outcome !== 'failed'
-  no  → Acknowledge without sending       already_sent / suppressed / in_progress / backoff / not_retryable → ok:true
-                                          unknown_reference (or anything else) → ok:false
-Return result                             {eventId, ok, error?, outcome, sent}
-```
+1. `bolagio_settle_unconfirmed_deliveries()` closes sends whose outcome was
+   never recorded and is past the provider's idempotency window (Resend: 24 h).
+   They become `failed`, not retryable: a person decides.
+2. `bolagio_claim_outbox_events_for` leases the events (`FOR UPDATE SKIP LOCKED`).
+3. The booking is checked, the message rendered, the ledger slot claimed.
+4. Resend is called with the **delivery id as idempotency key**, so a retry after
+   a lost answer returns the first message.
+5. Accepted → `sent`, event acknowledged. Temporary failure → backoff in the
+   ledger, event deferred without using up its attempts
+   (`bolagio_defer_outbox_event`). Refused or attempts used up → dead, in Control.
 
-The pump acks the outbox event when `ok` is true and fails it (retry with
-backoff, dead-letter after 8) when false. A `failed` delivery is therefore
-both a `complete(failed)` in the ledger and a failed outbox event; the next
-pump attempt asks the ledger again and receives `backoff` or a fresh claim.
-The guest's address exists only in the `message` object between *Prepare*
-and the send node; error texts pass through `redact()`, which masks e-mail
-addresses and caps length.
+Outside production `BOLAGIO_MAIL_ALLOWED_RECIPIENTS` is mandatory; any other
+address is recorded as `skipped` and not written to.
 
-A `prepare` that returns a non-2xx status makes the Code node throw
-(`bolagioExpect`), so the sub-workflow errors, the Execute Workflow node
-continues with an `error` item, and the pump fails the event.
+| Name | Purpose |
+|---|---|
+| `BOLAGIO_GUEST_MAIL` | the owner switch above |
+| `BOLAGIO_MAIL_TRANSPORT`, `RESEND_API_KEY`, `BOLAGIO_MAIL_FROM`, `BOLAGIO_MAIL_REPLY_TO` | the core mail transport (`lib/email/config.ts`) |
+| `BOLAGIO_RESEND_WEBHOOK_SECRET` | delivery, bounce and complaint events |
+| `BOLAGIO_MAIL_ALLOWED_RECIPIENTS` | allow-list; required outside production |
+| `MESSAGING_CONTACT_EMAIL`, `MESSAGING_CONTACT_PHONE` | contact lines and reply-to; else the brand file |
 
-### Configuration (names only — `n8n/README.md` §5, `n8n/credentials-matrix.md`)
+## 7. When something goes wrong
 
-| Name | Where | Purpose |
+| In Control | Meaning | Do |
 |---|---|---|
-| `BOLAGIO_SITE_URL` | n8n env | backend base URL |
-| `BOLAGIO_N8N_INTERNAL_SECRET` | n8n env | HMAC secret; must equal `N8N_INTERNAL_SECRET` on the worker |
-| `BOLAGIO_MESSAGING_TRANSPORT` | n8n env | `disabled` (default) / `test` / `smtp` |
-| `BOLAGIO_MAIL_FROM` | n8n env | sender address for guest mail |
-| `BoLaGio SMTP` | n8n credential store (type SMTP, name exact) | the SMTP account used by the Send Email node |
-| `N8N_INTERNAL_SECRET`, `N8N_REPLAY_WINDOW_SECONDS` | worker env | verification side |
-| `MESSAGING_CONTACT_EMAIL`, `MESSAGING_CONTACT_PHONE` | worker env | template contact variables (§4) |
-| `MESSAGING_TEST_COMPLETIONS_ALLOWED` | worker env | see below |
+| Retrying | temporary failure, will be tried again | nothing |
+| Failed, "outcome was never recorded" | the worker stopped between sending and recording | look the delivery id up in Resend; requeue only if it is not there |
+| Failed, "requires …" | the message cannot be rendered (usually missing approved terms) | fix the cause, then requeue |
+| Bounced / complained / suppressed | from the signed webhook | contact the guest another way; do not requeue to the same address |
 
-n8n needs `$env` access in Code nodes and `NODE_FUNCTION_ALLOW_BUILTIN`
-including `crypto` (`n8n/README.md` §3).
+**Requeue** (Control → Automations, role operator or admin, audited) re-opens
+the delivery *and* its outbox event since `20261228120000`; the booking is still
+checked again before anything leaves. Health: `MESSAGE_DELIVERY_FAILED` (HIGH)
+and `MESSAGE_DELIVERY_BACKLOG` (MEDIUM, older than one hour).
 
-### Test transport rules
-
-`testCompletionsAllowed()` in `lib/booking/config.ts` decides whether a
-`complete` with `outcome: sent, provider: test` is believed:
-
-| `APP_ENV` | Believed? |
-|---|---|
-| `production` | never |
-| `staging` | only when `MESSAGING_TEST_COMPLETIONS_ALLOWED=true` |
-| `local`, `preview` | yes |
-
-Elsewhere it is recorded as a non-retryable failure and the response carries
-`refused: "test_completion_refused"` (§3). `validateEnvironment()` refuses
-the configuration `MESSAGING_TEST_COMPLETIONS_ALLOWED=true` on production
-outright (finding `TEST_MESSAGING_ON_PRODUCTION`).
-
-A `skipped` (transport `disabled`) completion is final for that (booking,
-kind, sequence): switching the transport on later does not send the skipped
-message (`n8n/test-mode.md`). A deliberate resend is a `prepare` with the next
-`sequence`; nothing in the workflows or in Control issues one today.
-
----
-
-## 7. Operator requeue in BoLaGio Control
-
-Page **Automations** (`app/(admin)/admin/(control)/automations/page.tsx`),
-board built by `buildAutomationsBoard` (`lib/admin/automations.ts`):
-
-| Group | Rows |
-|---|---|
-| Failed deliveries ("exhausted or non-retryable") | `failed` with `retryable = false` or `attempts ≥ max_attempts` |
-| Retrying | `failed`, retryable, inside the budget |
-| Waiting | `pending` or `sending` |
-| Recent deliveries | `sent`, `skipped`, `suppressed`, newest 30 |
-
-Only rows in the first group show **Requeue delivery** →
-`requeueDeliveryAction` (`lib/admin/actions.ts`): capability
-`requeue_automation` (roles `operator`, `admin`; a preview session and
-fixture mode are refused), uuid check, then
-`bolagio_requeue_message_delivery(id, actor)`. The function moves a **`failed`**
-row (any failed row, not only exhausted ones) back to `pending`, sets
-`retryable = true`, clears `next_attempt_at` and `claim_expires_at`, raises
-`max_attempts` to at least `attempts + 3`, and records `requeued_at` /
-`requeued_by`; `attempts` is kept. Any other status returns `false`
-("Not requeueable in its current state"). The action is audited as
-`delivery.requeue`.
-
-The requeued row is picked up on the **next delivery of the same outbox
-event** — the requeue does not itself emit or requeue an event. If the outbox
-event was dead-lettered (`exhausted`), the operator also presses **Requeue
-event** (`bolagio_requeue_outbox_event`, `exhausted` rows only;
-`docs/n8n-booking-contract.md` §3.4). If the event was already acknowledged
-(for example after a `failed, retryable` completion the pump failed and then
-exhausted, or after a render failure that the pump acked as
-`not_retryable`), no automatic path re-delivers it; that gap is not defined in
-code.
-
-Health: `MESSAGE_DELIVERY_FAILED` (HIGH) when any delivery is stuck;
-`MESSAGE_DELIVERY_BACKLOG` (MEDIUM) when the oldest waiting row is older than
-one hour (`lib/ops/alerts.ts`).
-
----
+There is no local suppression list. Resend keeps its own and answers
+`suppressed`; adding a second one here would let the two disagree.
 
 ## 8. Tests
 
-| What | File : test |
-|---|---|
-| one claim per (booking, kind); `in_progress` for a concurrent worker; `already_sent` on redelivery; one row; no body stored; masked destination | `tests/integration/messaging.test.ts` : `prepares a rendered confirmation once, then reports already_sent — exactly one send per booking` |
-| 401 without a signature, no body | `tests/integration/messaging.test.ts` : `refuses an unsigned request with 401 and no body` |
-| backoff after a retryable failure; attempt 2; `not_retryable` after `retryable: false` | `tests/integration/messaging.test.ts` : `a failed send is retried after its backoff, and a non-retryable one needs an operator` |
-| suppression on cancellation; no `sending` row afterwards | `tests/integration/messaging.test.ts` : `a cancelled booking suppresses every pending guest message and refuses new ones` |
-| render failure → `not_retryable`, `failed:false`, nothing sent (missing `MESSAGING_CONTACT_EMAIL`) | `tests/integration/messaging.test.ts` : `a template that cannot render sends nothing and records a non-retryable failure` |
-| test transport believed locally, refused on staging (`test_completion_refused`, `failed:false`) | `tests/integration/messaging.test.ts` : `a test transport may report sent locally, but not where a real guest could exist` |
-| English template for an `en` guest | `tests/integration/messaging.test.ts` : `renders English for an English-speaking guest` |
-| claim → prepare → complete → ack; second ack false; `outbox_event_id` stored; event payload carries no e-mail; `n8n:last_ack` observed | `tests/integration/messaging.test.ts` : `claim → prepare → complete → ack, with the event acknowledged exactly once` |
-| ledger at the database: unknown reference, claim, `in_progress`, stale completion ignored, `already_sent` with provider id, separate slot per kind, backoff, `not_retryable`, requeue, suppression leaves `sent` untouched, lapsed lease reclaimed as attempt 2, sequence 2 is its own row | `tests/sql/completion.sql` §3 "The delivery ledger" |
-| two concurrent claims → one row, one attempt | `tests/sql/race-delivery.sh` |
-| stuck / retrying / waiting / recent grouping; counts; error truncation to 300; no body field | `tests/admin-automations.test.ts` : `separates what needs a person from what the pump will retry`, `counts by outcome`, `truncates errors and never carries a message body` |
-| every expected integration signal, "never observed" | `tests/admin-automations.test.ts` : `lists every expected signal as never observed when the table is empty`, `marks only what was observed…`, `every signal the code emits is one the board expects` |
-| Control board lists a stuck delivery; requeue once; a sent row cannot be requeued; DTO carries the masked address only | `tests/integration/admin-ops.test.ts` : `lists a failed delivery as stuck, requeues it once, and refuses to requeue a sent one` |
-| only an `exhausted` outbox event is requeued | `tests/integration/admin-ops.test.ts` : `requeues only a dead-lettered outbox event` |
-| workflow structure and byte-identical build | `tests/n8n-workflows.test.ts` |
+`tests/integration/guest-mail.test.ts` (whole flow with a local mail capture:
+content, order, retry, lost answer, requeue, two runs at once, one owner),
+`tests/integration/messaging.test.ts` (ledger and external endpoint),
+`tests/guest-mail-sender.test.ts` (switch and configuration),
+`tests/email/messaging.test.ts` (templates, escaping, missing facts),
+`tests/legal-messaging.test.ts` (terms evidence), `tests/sql/race-delivery.sh`
+(two claims at once). Real inbox delivery is **not** proven by any of them.

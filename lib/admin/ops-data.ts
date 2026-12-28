@@ -92,6 +92,7 @@ import { previewDigest, previewHealthCards, previewHeartbeats } from '@/lib/ops/
 import * as demo from '@/lib/admin/dev/ops-fixtures';
 import { coreEmailConfig } from '@/lib/email/config';
 import { enquirySenderState } from '@/lib/email/enquiry-sender';
+import { guestSenderState } from '@/lib/messaging/guest-sender';
 import { enquiryNotifyVia } from '@/lib/enquiry/notify-via';
 import { stripeConfig } from '@/lib/booking/config';
 
@@ -434,6 +435,8 @@ export interface MailSenderFigures {
   reason: string | null;
   /** BOLAGIO_MAIL_NOTIFY unset: only guest acknowledgements are sent. */
   ackOnly: boolean;
+  /** Booking guests (BOLAGIO_GUEST_MAIL): null when the application writes to them, else why not. */
+  guestMailOff: string | null;
   queued: number;
   retrying: number;
   dead: number;
@@ -473,6 +476,7 @@ const ENQUIRY_KINDS = ['enquiry_ack', 'enquiry_notify'];
 async function mailSenderFigures(now: Date): Promise<MailSenderFigures> {
   const config = coreEmailConfig();
   const sender = enquirySenderState(config);
+  const guest = guestSenderState(config);
   const since = new Date(now.getTime() - 24 * 60 * 60_000).toISOString();
   const t = () => core().from('bolagio_message_deliveries');
   const [queued, retrying, dead, accepted, last] = await Promise.all([
@@ -487,6 +491,7 @@ async function mailSenderFigures(now: Date): Promise<MailSenderFigures> {
     sender: sender.state,
     reason: sender.state === 'ready' ? null : sender.reason,
     ackOnly: sender.ackOnly,
+    guestMailOff: guest.state === 'ready' ? null : guest.reason,
     queued,
     retrying,
     dead,
@@ -621,7 +626,7 @@ export async function loadAutomationCenter(now: Date = new Date()): Promise<Auto
   let pages: LoadState<PageFigures>;
   if (coreSide === 'demo') {
     const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
-    mailSender = loaded({ via: 'app', sender: 'ready', reason: null, ackOnly: false, queued: 2, retrying: 1, dead: 1, accepted24h: 14, lastAcceptedAt: ago(12) }, true, now);
+    mailSender = loaded({ via: 'app', sender: 'ready', reason: null, ackOnly: false, guestMailOff: 'BOLAGIO_GUEST_MAIL is not app', queued: 2, retrying: 1, dead: 1, accepted24h: 14, lastAcceptedAt: ago(12) }, true, now);
     fees = loaded({ stripeConfigured: true, verified: 9, pending: 1, gaveUp: 0, lastVerifiedAt: ago(40) }, true, now);
     pages = loaded({ lastPagedAt: ago(25), openUrgent: 1, openUrgentPaged: 1 }, true, now);
   } else if (coreSide === 'unknown') {

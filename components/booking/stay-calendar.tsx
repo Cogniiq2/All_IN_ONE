@@ -139,7 +139,9 @@ export function StayCalendar({
     const day = byDate.get(date);
 
     if (pickingDeparture) {
-      if (date <= arrival!) return true; // restarts the range; always allowed
+      if (date === arrival) return true;
+      // Restarts the range, so it must be a possible arrival like any other.
+      if (date < arrival!) return !sourced || !day || day.canCheckIn;
       if (earliestDeparture && date < earliestDeparture) return false;
       if (firstBlockedAfterArrival && date > firstBlockedAfterArrival) return false;
       // Unsourced: nothing is known, so nothing is refused beyond the past.
@@ -206,7 +208,7 @@ export function StayCalendar({
                 type="button"
                 disabled={disabled}
                 onClick={() => pick(date)}
-                aria-label={ariaLabel(date, { past, taken, isArrival, isDeparture, inRange, sourced }, de)}
+                aria-label={ariaLabel(date, { past, taken, disabled, isArrival, isDeparture, inRange, sourced }, de)}
                 aria-pressed={edge || inRange}
                 className="relative flex h-10 items-center justify-center text-[13px] transition-colors
                            disabled:cursor-not-allowed"
@@ -278,6 +280,12 @@ export function StayCalendar({
           <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
+
+      <p className="sr-only" role="status">
+        {loading
+          ? de ? 'Verfügbarkeit wird geladen.' : 'Loading availability.'
+          : `${MONTHS[locale][cursor.month]} ${cursor.year}. ${pickingDeparture ? (de ? 'Bitte Abreise wählen.' : 'Please choose your departure.') : ''}`}
+      </p>
 
       <div className="flex gap-6">
         {Array.from({ length: months }, (_, i) => renderMonth(i))}
@@ -357,7 +365,7 @@ function Legend({ de, minStay }: { de: boolean; minStay?: number }) {
 /** What a screen reader hears. Colour and strikethrough are never the only signal. */
 function ariaLabel(
   date: string,
-  state: { past: boolean; taken: boolean; isArrival: boolean; isDeparture: boolean; inRange: boolean; sourced: boolean },
+  state: { past: boolean; taken: boolean; disabled: boolean; isArrival: boolean; isDeparture: boolean; inRange: boolean; sourced: boolean },
   de: boolean
 ): string {
   const [y, m, d] = date.split('-');
@@ -367,6 +375,8 @@ function ariaLabel(
   if (state.inRange) return `${printed} — ${de ? 'im gewählten Zeitraum' : 'within your stay'}`;
   if (state.past) return `${printed} — ${de ? 'vergangen' : 'in the past'}`;
   if (state.taken) return `${printed} — ${de ? 'belegt' : 'reserved'}`;
+  // Free, but not as this end of the stay: no arrivals that day, or below the minimum stay.
+  if (state.disabled) return `${printed} — ${de ? 'nicht wählbar' : 'not selectable'}`;
   // Without a connected calendar a night is only selectable, not known to be free.
   if (!state.sourced) return `${printed} — ${de ? 'wählbar, Verfügbarkeit auf Anfrage' : 'selectable, availability on request'}`;
   return `${printed} — ${de ? 'frei' : 'available'}`;

@@ -43,6 +43,7 @@ import {
   createIntent,
   findExpiredHolds,
   findIntentByIdempotencyKey,
+  findIntentByReference,
   findUnitBySlug,
   listBookableUnits,
   OverlappingHoldError,
@@ -60,8 +61,10 @@ import {
   validateStayShape,
   type StayRequest,
 } from '@/lib/booking/stay-rules';
-import { isHoldExpired, isQuoteExpired } from '@/lib/booking/state-machine';
-import { reservesInventory } from '@/lib/booking/states';
+import { isQuoteExpired } from '@/lib/booking/state-machine';
+import { isPaidSide, isPayable } from '@/lib/booking/states';
+import { holdRemainingMs, MIN_AUTHORISATION_WINDOW_MS, withdrawOpenPayment } from '@/lib/booking/payments';
+import { getRentalUnit } from '@/lib/content/apartments';
 import type {
   AvailabilityCalendar,
   BedroomPackage,
@@ -483,6 +486,12 @@ export interface StartBookingInput extends StayRequest {
   /** Distinguishes a deliberate retry from a double-click. Never an amount. */
   attemptId?: string;
   /**
+   * The hold this guest made a moment ago and is now changing. Released first,
+   * so their own nights are not what refuses the change. Only an unpaid hold is
+   * ever touched.
+   */
+  replacesReference?: string;
+  /**
    * The term versions the guest was SHOWN when they pressed the button. They
    * must equal the versions in force now; otherwise the guest sees the
    * current ones and presses again. Stored on the intent as evidence.
@@ -536,27 +545,51 @@ export async function startBooking(
 
   const guest = normaliseGuest(input.guest);
 
-  const idempotencyKey = await bookingIdempotencyKey({
-    unitSlug: unit.slug,
-    checkIn: input.checkIn,
-    checkOut: input.checkOut,
-    adults: input.adults,
-    children: input.children,
-    bedroomPackage: input.bedroomPackage,
-    email: guest.email,
-    attemptId: input.attemptId,
-  });
+  // A second press of the same button finds the first attempt. If it still
+  // holds the nights, that hold IS the answer — creating another would be the
+  // duplicate booking this whole mechanism exists to prevent. One that has
+  // ended is stepped over: its successor has a key of its own, derived from it,
+  // so two presses at once still land on one row.
+  let existing: IntentRecord | null = null;
+  let idempotencyKey = '';
+  let after: string | undefined;
+  for (let step = 0; ; step += 1) {
+    idempotencyKey = await bookingIdempotencyKey({
+      unitSlug: unit.slug,
+      checkIn: input.checkIn,
+      checkOut: input.checkOut,
+      adults: input.adults,
+      children: input.children,
+      bedroomPackage: input.bedroomPackage,
+      email: guest.email,
+      firstName: guest.firstName,
+      lastName: guest.lastName,
+      phone: guest.phone,
+      terms: JSON.stringify(versionsOfTerms(terms)),
+      attemptId: input.attemptId,
+      after,
+    });
+    existing = await findIntentByIdempotencyKey(idempotencyKey);
+    if (!existing) break;
+    // Too little of the hold left to pay in counts as ended, unless the guest
+    // has already authorised the payment.
+    const needed = existing.paymentStatus === 'approved' ? 0 : MIN_AUTHORISATION_WINDOW_MS;
+    if (isPaidSide(existing.status) || (isPayable(existing.status) && holdRemainingMs(existing.holdExpiresAt) > needed)) {
+      logger.info('intent.create', { reference: existing.reference, outcome: 'idempotent-replay' });
+      return {
+        intent: toView(existing),
+        quote: { ...quoteFromIntent(existing, input.bedroomPackage), terms },
+      };
+    }
+    if (canStillBeQuoted(existing.status)) break;
+    if (isPayable(existing.status)) await withdrawUnpaidHold(existing, logger);
+    if (step >= MAX_CHAINED_ATTEMPTS) throw new BookingError('rate_limited');
+    after = existing.reference;
+  }
 
-  // A second press of the same button finds the first attempt. If it already
-  // holds inventory, that hold IS the answer — creating another would be the
-  // duplicate booking this whole mechanism exists to prevent.
-  const existing = await findIntentByIdempotencyKey(idempotencyKey);
-  if (existing && existing.beds24BookingId && reservesInventory(existing.status)) {
-    logger.info('intent.create', { reference: existing.reference, outcome: 'idempotent-replay' });
-    return {
-      intent: toView(existing),
-      quote: { ...quoteFromIntent(existing, input.bedroomPackage), terms },
-    };
+  if (input.replacesReference && input.replacesReference !== after) {
+    const previous = await findIntentByReference(input.replacesReference);
+    if (previous && isPayable(previous.status)) await withdrawUnpaidHold(previous, logger);
   }
 
   const quote = await getQuote(
@@ -663,6 +696,43 @@ export async function startBooking(
     // Whatever happened, the nights changed or were found taken: the next look must be live.
     forgetLiveCalendar(unit.id);
   }
+}
+
+/**
+ * The guest changed something, or started over: free the nights they held.
+ * Anything paid, uncertain or already ended is left exactly as it is.
+ */
+export async function releaseOwnHold(reference: string, logger: BookingLogger): Promise<void> {
+  const intent = await findIntentByReference(reference);
+  if (!intent || !isPayable(intent.status)) return;
+  try {
+    await withdrawUnpaidHold(intent, logger);
+  } catch (cause) {
+    if (!(cause instanceof BookingError)) throw cause;
+    logger.info('intent.create', { reference, outcome: 'replacement_refused', errorCode: cause.code });
+  }
+}
+
+/** Presses of one button that may each find the previous booking ended. */
+const MAX_CHAINED_ATTEMPTS = 10;
+
+/** Nothing was reserved yet, or the reservation was refused: the row may be quoted again. */
+function canStillBeQuoted(status: IntentRecord['status']): boolean {
+  return status === 'draft' || status === 'quoted' || status === 'quote_expired' || status === 'unavailable' || status === 'hold_failed';
+}
+
+/**
+ * Give an unpaid hold back because its guest is booking something else instead.
+ *
+ * The open payment is withdrawn first, with the same care as when a guest
+ * switches method: anything captured or uncertain refuses the change
+ * (`pending_verification`) and leaves the hold as it is.
+ */
+async function withdrawUnpaidHold(intent: IntentRecord, logger: BookingLogger): Promise<void> {
+  const withdrawn = await withdrawOpenPayment(intent, logger);
+  const result = await releaseHoldSaga(withdrawn, 'replaced_by_guest', logger);
+  if (result.intent && intent.unitId) forgetLiveCalendar(intent.unitId);
+  logger.info('intent.create', { reference: intent.reference, outcome: `replaced_${result.outcome}` });
 }
 
 /**
@@ -938,6 +1008,9 @@ async function requireBookableUnit(slug: string): Promise<BookableUnit> {
   }
   const unit = await findUnitBySlug(slug);
   if (!unit || !unit.isBookable || !unit.providerRef) throw new BookingError('not_bookable');
+  // Two switches must agree: the database row and the published residence. An
+  // apartment still in preparation cannot be sold by one stray flag.
+  if (getRentalUnit(slug)?.status !== 'available') throw new BookingError('not_bookable');
   return unit;
 }
 

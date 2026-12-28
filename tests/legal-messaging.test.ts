@@ -17,12 +17,13 @@ vi.mock('@/lib/supabase/server', () => ({ supabaseAdmin: () => { throw new Error
 vi.mock('@/lib/booking/repository', () => ({
   findIntentByReference: async () => ({
     id: 'i1', reference: 'BLG-AAAAAA', status: 'confirmed', paymentStatus: 'paid', beds24VerifiedAt: '2026-10-01T10:00:00Z', unitSlug: 'schulstrasse-i',
-    checkIn: '2027-03-10', checkOut: '2027-03-12', adults: 2, children: 0, currency: 'EUR',
+    paymentProvider: 'stripe', checkIn: '2099-03-10', checkOut: '2099-03-12', adults: 2, children: 0, currency: 'EUR',
     quotedTotalCents: 32000, paidAmountCents: 32000, paidCurrency: 'EUR',
     guest: { firstName: 'Ada', lastName: 'Lovelace', email: 'ada@example.com', phone: '1', locale: 'de' },
   }),
   findUnitBySlug: async () => ({ id: 'u', slug: 'schulstrasse-i', displayName: 'Schulstraße I', timezone: 'Europe/Berlin', checkInTime: '15:00', checkOutTime: '11:00' }),
   readTermsEvidence: async () => null,
+  readGuestMailFacts: async () => ({ bedroomPackage: 'one_bedroom', externalRefundedCents: 0 }),
 }));
 vi.mock('@/lib/booking/commands', () => ({
   // A render refusal is RECORDED in the ledger (claimed, then failed as not
@@ -38,7 +39,7 @@ import { SITE_URL } from '@/lib/content/brand';
 
 const BASE = {
   firstName: 'Ada', reference: 'BLG-AAAAAA', unitName: 'Schulstraße I', checkInDate: '10.03.2027', checkOutDate: '12.03.2027',
-  brandName: 'BoLaGio', contactEmail: 'info@example.org', nights: 2, totalAmount: '320,00 €', checkInTime: '15:00', checkOutTime: '11:00',
+  brandName: 'BoLaGio', contactEmail: 'info@example.org', nights: 2, adults: 2, children: 0, totalAmount: '320,00 €', paidVia: 'per PayPal', balanceDue: '0,00 €', checkInTime: '15:00', checkOutTime: '11:00',
 };
 const TERMS = {
   contractingParty: 'BoLaGio GmbH, X 1, 95444 Bayreuth', cancellationPolicy: 'Storno-Text', withdrawalNotice: 'Kein Widerrufsrecht',

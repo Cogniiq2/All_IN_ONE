@@ -65,14 +65,15 @@ export function isBookingReference(value: unknown): value is string {
  * The idempotency key for a booking attempt.
  *
  * Derived from what actually identifies the attempt — the unit, the dates, the
- * party and the guest's email — rather than from a client-supplied token
+ * party, the guest's contact details and the terms they accepted — rather than from a client-supplied token
  * alone. A double-clicked button, a retried fetch, a page refresh and a
  * duplicated n8n callback all produce the same key, and the unique index on
  * `idempotency_key` turns the second one into a no-op instead of a second
  * Beds24 booking.
  *
- * The email is hashed with everything else and never stored in the key in
- * clear; the key ends up in logs.
+ * Name and phone are part of it: a corrected number is a different booking to
+ * make, not a replay of the one with the wrong number. The details are hashed
+ * with everything else and never stored in the key in clear; the key ends up in logs.
  */
 export async function bookingIdempotencyKey(input: {
   unitSlug: string;
@@ -86,6 +87,13 @@ export async function bookingIdempotencyKey(input: {
    */
   bedroomPackage: BedroomPackage;
   email: string;
+  firstName?: string;
+  lastName?: string;
+  phone?: string;
+  /** The terms versions accepted, as one string. */
+  terms?: string;
+  /** The ended booking this one follows, so its key is not met again. */
+  after?: string;
   /** A client-supplied attempt id, so a deliberate retry can be distinguished. */
   attemptId?: string;
 }): Promise<string> {
@@ -98,6 +106,11 @@ export async function bookingIdempotencyKey(input: {
     input.bedroomPackage,
     input.email.trim().toLowerCase(),
     input.attemptId ?? '',
+    input.firstName ?? '',
+    input.lastName ?? '',
+    input.phone ?? '',
+    input.terms ?? '',
+    input.after ?? '',
   ].join('|');
 
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(material));

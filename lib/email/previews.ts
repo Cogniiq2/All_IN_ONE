@@ -59,7 +59,7 @@ import {
 import { calendarUrl, ticketPageUrl } from '@/lib/atelier/ticket-link';
 import { renderMessageEmail } from '@/lib/messaging/email';
 import { LIFECYCLE_KINDS, renderLifecycleEmail, type LifecycleInput, type LifecycleKind } from '@/lib/messaging/lifecycle';
-import { MESSAGE_KINDS, type MessageKind } from '@/lib/messaging/templates';
+import { GUEST_LIFECYCLE_KINDS, MESSAGE_KINDS, type MessageKind } from '@/lib/messaging/templates';
 import type { MessageVariables } from '@/lib/messaging/render';
 
 export interface EmailPreviewRender {
@@ -329,12 +329,15 @@ function stayVariables(l: EmailLocale): MessageVariables {
     unitName: 'Beispiel-Residenz',
     checkInDate: l === 'de' ? '10.03.2027' : '10 March 2027',
     checkOutDate: l === 'de' ? '12.03.2027' : '12 March 2027',
-    checkInTime: '15:00',
+    checkInTime: '14:00',
     checkOutTime: '11:00',
     nights: 2,
     adults: 2,
     children: 0,
     totalAmount: l === 'de' ? '320,00 €' : '€320.00',
+    paidVia: l === 'de' ? 'per PayPal' : 'via PayPal',
+    balanceDue: l === 'de' ? '0,00 €' : '€0.00',
+    offerName: l === 'de' ? '1 Schlafzimmer' : '1 bedroom',
     brandName: 'BoLaGio',
     contactEmail: 'kontakt@example.invalid',
     contactPhone: '+49 000 0000000',
@@ -364,6 +367,8 @@ const MESSAGE_NAMES: Record<MessageKind, Localized> = {
 
 const LIFECYCLE_NAMES: Record<LifecycleKind, Localized> = {
   payment_pending: { de: 'Zahlung ausstehend (Reservierung gehalten)', en: 'Payment pending (hold)' },
+  payment_received: { de: 'Zahlung eingegangen, Bestätigung verzögert', en: 'Payment received, confirmation delayed' },
+  payment_failed: { de: 'Zahlung abgelehnt', en: 'Payment declined' },
   hold_expired: { de: 'Reservierung abgelaufen', en: 'Hold expired' },
   cancellation_confirmed: { de: 'Stornierung bestätigt', en: 'Cancellation confirmed' },
   refund_initiated: { de: 'Erstattung veranlasst', en: 'Refund initiated' },
@@ -409,7 +414,9 @@ const RESIDENCES: EmailPreview[] = [
       id: `residences.lifecycle.${kind}`,
       division: 'residences',
       audience: 'guest',
-      name: { de: `${LIFECYCLE_NAMES[kind].de} · noch nicht registriert`, en: `${LIFECYCLE_NAMES[kind].en} · not yet registered` },
+      name: (GUEST_LIFECYCLE_KINDS as readonly string[]).includes(kind)
+        ? LIFECYCLE_NAMES[kind]
+        : { de: `${LIFECYCLE_NAMES[kind].de} · nur Entwurf`, en: `${LIFECYCLE_NAMES[kind].en} · layout only` },
       locales: BOTH,
       render: (l) => {
         const m = renderLifecycleEmail(kind, l, lifecycleInput(l));

@@ -332,6 +332,9 @@ export async function acquireHold(
         beds24Status: booking.status,
         beds24VerifiedAt: new Date().toISOString(),
         holdExpiresAt,
+        // The price was read again, live, just before this hold. It stands as
+        // long as the nights do; a shorter one would strand a paying guest.
+        quoteExpiresAt: holdExpiresAt,
         lockExpiresAt: null,
         providerSnapshot: booking.snapshot,
         reconciliationState: 'ok',
@@ -427,6 +430,11 @@ async function verifyHold(
   // The bedroom setup is part of what was sold. A booking on the other offer
   // is the wrong product even on the right room and dates.
   if (subject.offerId !== undefined && subject.offerId !== expectedOfferId) mismatches.push('offer');
+
+  // Fewer guests than booked would be turned away at the door.
+  if (subject.adults !== undefined && subject.adults !== intent.adults) mismatches.push('adults');
+  if (subject.children !== undefined && subject.children !== intent.children) mismatches.push('children');
+  if (subject.status === 'cancelled') mismatches.push('status');
 
   if (mismatches.length > 0) {
     return {

@@ -27,7 +27,6 @@
  * ══════════════════════════════════════════════════════════════════════════
  */
 
-import { PAYMENT_ENABLED } from '@/lib/content/brand';
 import { clampGuestsFor, FALLBACK_MAX_GUESTS, MIN_GUESTS } from '@/lib/booking/occupancy';
 
 export { MIN_GUESTS };
@@ -54,29 +53,19 @@ export interface StayQuery {
   guests?: number;
 }
 
-/**
- * Whether a stay can be completed on the website end to end.
- *
- * Payment is the portfolio-wide half of the answer and lives in `brand.ts`.
- * The other half — whether THIS residence has live availability — is per unit
- * and comes back on the availability response as `unsourced`. Both are
- * required, and the booking dialog reads them together.
- */
-export function canBookOnline(): boolean {
-  return PAYMENT_ENABLED;
-}
-
 /** Normalises a `<input type="date">` value to `YYYY-MM-DD` or undefined. */
 export function toIsoDate(value: string | undefined | null): string | undefined {
   if (!value) return undefined;
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
 }
 
-/** Today as `YYYY-MM-DD` in the visitor's own timezone, for date `min`s. */
-export function todayIso(): string {
-  const now = new Date();
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 10);
+/**
+ * Today as `YYYY-MM-DD` in Bayreuth, for date `min`s. The calendar belongs to
+ * the apartment: a guest in New York or Tokyo sees the arrival days the server
+ * will accept, not those of their own clock.
+ */
+export function todayIso(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
 /** The night after `date`, used as the minimum departure. */

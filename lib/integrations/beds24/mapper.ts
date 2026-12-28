@@ -203,7 +203,7 @@ export function mapOffer(
   const { offer, offerId } = resolution;
   // A price that cannot be read makes the offer unusable rather than free.
   const accommodationCents = toCents(offer.price);
-  if (accommodationCents === undefined) {
+  if (accommodationCents === undefined || accommodationCents <= 0) {
     throw new ProviderError('unavailable', 'Beds24 offer carried no readable price');
   }
 
@@ -222,7 +222,10 @@ export function mapOffer(
   let totalCents = accommodationCents;
   for (const fee of offer.fees ?? []) {
     const cents = toCents(fee.amount);
-    if (cents === undefined || cents === 0) continue;
+    // A mandatory charge we cannot read must stop the sale: leaving it out
+    // would show, and charge, a total that is too low.
+    if (cents === undefined) throw new ProviderError('unavailable', 'Beds24 offer carried an unreadable fee');
+    if (cents === 0) continue;
     const name = typeof fee.name === 'string' && fee.name.trim() !== '' ? fee.name.trim() : 'Zusatzleistung';
     components.push({
       code: `fee:${name.toLowerCase().replace(/\W+/g, '-')}`,

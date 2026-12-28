@@ -26,6 +26,7 @@ import { BookingError } from '@/lib/booking/service';
 import { isBookingReference } from '@/lib/booking/reference';
 import { verifyN8nSignature } from '@/lib/n8n/signing';
 import { completeGuestMessage, prepareGuestMessage } from '@/lib/messaging/deliveries';
+import { guestMailOwner } from '@/lib/messaging/owner';
 import { isMessageKind } from '@/lib/messaging/templates';
 import { observeIntegration } from '@/lib/booking/commands';
 
@@ -59,6 +60,11 @@ export async function POST(request: NextRequest) {
 
     switch (body.action) {
       case 'prepare': {
+        if (guestMailOwner() === 'app') {
+          // The application sends guest mail itself: one owner per message.
+          logger.warn('n8n.request', { outcome: 'guest_mail_owned_by_app' });
+          return bookingJson({ error: 'guest_mail_owned_by_app' }, logger, 409);
+        }
         if (!isMessageKind(body.kind) || !isBookingReference(body.reference)) throw new BookingError('invalid_input');
         const eventId = typeof body.eventId === 'string' && UUID.test(body.eventId) ? body.eventId : null;
         const sequence = typeof body.sequence === 'number' && Number.isInteger(body.sequence) && body.sequence >= 1 && body.sequence <= 20 ? body.sequence : 1;

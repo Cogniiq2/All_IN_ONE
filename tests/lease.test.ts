@@ -14,12 +14,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 /* ── Mocks ─────────────────────────────────────────────────────────────── */
 
 let uncertainOperations: unknown[] = [];
+let captureOperation: { outcome: string } | null = null;
 let unprocessedEvents: unknown[] = [];
 let eventQueryFails = false;
 const queued: Array<{ reason: string }> = [];
 
 vi.mock('@/lib/ops/external-operations', () => ({
   findUncertainOperations: async () => uncertainOperations,
+  findOperation: async () => captureOperation,
+  operationKey: { paymentCapture: (provider: string, order: string) => `${provider}:capture:${order}` },
 }));
 
 vi.mock('@/lib/booking/commands', () => ({
@@ -109,6 +112,7 @@ function intent(overrides: Partial<IntentRecord> = {}): IntentRecord {
 
 beforeEach(() => {
   uncertainOperations = [];
+  captureOperation = null;
   unprocessedEvents = [];
   eventQueryFails = false;
   queued.length = 0;
@@ -151,6 +155,16 @@ describe('releasing', () => {
 });
 
 describe('refusing to release', () => {
+  it('refuses while a capture succeeded that the booking does not show', async () => {
+    const unrecorded = intent({ paymentStatus: 'order_created', paymentProvider: 'paypal', paymentOrderId: 'O-1' });
+    for (const outcome of ['succeeded', 'reconciled']) {
+      captureOperation = { outcome };
+      expect((await evaluateLease(unrecorded, logger, NOW)).action, outcome).toBe('hold');
+    }
+    captureOperation = { outcome: 'failed' };
+    expect((await evaluateLease(unrecorded, logger, NOW)).action).toBe('release');
+  });
+
   it('refuses for anything on the paid side, however old the lease', async () => {
     for (const status of [
       'paid', 'finalizing', 'confirmed', 'paid_unfinalized', 'finalization_failed',

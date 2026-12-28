@@ -67,6 +67,7 @@ vi.mock('@/lib/booking/payment-attempts', async () => ({
 }));
 vi.mock('@/lib/ops/external-operations', async () => ({
   ...(await vi.importActual<object>('@/lib/ops/external-operations')),
+  findOperation: async () => null,
   findUncertainOperations: async (id: string) => (h.uncertain.has(id) ? [{ id: 'op' }] : []),
 }));
 

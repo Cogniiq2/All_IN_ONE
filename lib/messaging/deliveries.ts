@@ -2,14 +2,14 @@ import 'server-only';
 
 /**
  * ══════════════════════════════════════════════════════════════════════════
- * MESSAGE DELIVERIES — prepare and complete, for the automation platform.
+ * MESSAGE DELIVERIES — prepare and complete one guest message.
  *
- * The backend renders; the automation platform transports. That split is
- * what keeps the template engine, the variable validation and the
- * exactly-once ledger in one tested place, and leaves n8n with one job:
- * hand a finished message to SMTP and report back.
+ * Used by the application's own sender (lib/messaging/guest-sender.ts) and,
+ * while BOLAGIO_GUEST_MAIL is not `app`, by an external transport through
+ * /api/internal/messages. Rendering, the state check and the exactly-once
+ * ledger live here, whoever carries the message.
  *
- *   prepare   context → still confirmed? → render → claim the ledger slot
+ *   prepare   context → still true? → render → claim the ledger slot
  *             → the message, or a reason nothing should be sent
  *   complete  the transport's verdict → the ledger
  *
@@ -19,6 +19,11 @@ import 'server-only';
  * `already_sent` or `in_progress` and must ack without sending. The ledger
  * row is written BEFORE the message leaves this server, so a crash between
  * the two leaves a lease that lapses, not a second email.
+ *
+ * ── Checked at the last moment ───────────────────────────────────────────
+ * An event says a message was due when it was written. `refusalFor` asks
+ * again, from the booking as it is NOW: a cancelled stay gets no arrival
+ * mail, a confirmed one no "confirmation is delayed".
  *
  * ── PII ──────────────────────────────────────────────────────────────────
  * The rendered message carries the guest's name and email — it has to, to
@@ -31,7 +36,7 @@ import { beginMessageDelivery, completeMessageDelivery, type DeliveryClaim } fro
 import { messagingContact, testCompletionsAllowed } from '@/lib/booking/config';
 import { formatDateOrDash } from '@/lib/booking/date-format';
 import type { BookingLogger } from '@/lib/booking/logger';
-import { findIntentByReference, findUnitBySlug, readTermsEvidence } from '@/lib/booking/repository';
+import { findIntentByReference, findUnitBySlug, guestRebookedStay, readGuestMailFacts, readTermsEvidence, type IntentRecord } from '@/lib/booking/repository';
 import { cancellationPolicyByVersion, withdrawalNoticeByVersion } from '@/lib/legal/booking-terms';
 import { REVIEW_REQUEST_BASIS } from '@/lib/legal/messaging';
 import { contractingPartyLine } from '@/lib/legal/company';
@@ -39,8 +44,9 @@ import { nightsBetween } from '@/lib/booking/stay-rules';
 import { brand, contact, SITE_URL } from '@/lib/content/brand';
 import { getRentalUnit } from '@/lib/content/apartments';
 import { TemplateRenderError } from '@/lib/messaging/render';
-import { renderMessageEmail, type RenderedMessageEmail } from '@/lib/messaging/email';
-import { toMessageLocale, type MessageKind } from '@/lib/messaging/templates';
+import { renderMessageEmail } from '@/lib/messaging/email';
+import { renderLifecycleEmail } from '@/lib/messaging/lifecycle';
+import { isMessageKind, MESSAGE_EMAIL_COPY, toMessageLocale, type GuestLifecycleKind, type GuestMailKind, type MessageLocale } from '@/lib/messaging/templates';
 
 export interface PreparedMessage {
   channel: 'email';
@@ -82,13 +88,6 @@ function money(cents: number | null, currency: string, locale: 'de' | 'en'): str
 }
 
 /**
- * Prepare a guest message: the rendered content and a claimed ledger slot,
- * or the reason nothing should be sent.
- *
- * `sequence` > 1 is a deliberate resend (an operator's decision), which gets
- * its own ledger row rather than overwriting the record of the first send.
- */
-/**
  * The contract-term variables for a booking confirmation, by stored version.
  *
  * Never "the current policy": a guest who booked under version 1 gets version
@@ -115,118 +114,194 @@ async function contractTermsFor(intentId: string, logger: BookingLogger): Promis
   }
 }
 
-/** Whole days from the property's today to the arrival date; never negative. */
-function daysUntil(checkIn: string, timezone: string): number {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+/** Today's date on the property's calendar. */
+function propertyToday(timezone: string, now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-  const today = `${get('year')}-${get('month')}-${get('day')}`;
-  return Math.max(0, nightsBetween(today, checkIn) ?? 0);
+  return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
-export async function prepareGuestMessage(
-  input: { kind: MessageKind; reference: string; outboxEventId?: string | null; sequence?: number },
-  logger: BookingLogger
-): Promise<PrepareOutcome> {
-  const intent = await findIntentByReference(input.reference);
-  if (!intent) return { outcome: 'unknown_reference' };
+/** Paid, and Beds24 has not been read back as confirmed yet. */
+const AWAITING_CONFIRMATION: readonly string[] = ['paid', 'finalizing', 'paid_unfinalized', 'finalization_failed'];
+const ENDED_UNPAID: readonly string[] = ['expired', 'releasing', 'released', 'release_failed'];
+
+/**
+ * Why this message must not go out, judged on the booking as it is now; null
+ * when it may. The reason is for operators and the log.
+ */
+async function refusalFor(kind: GuestMailKind, intent: IntentRecord, today: string): Promise<string | null> {
+  switch (kind) {
+    case 'payment_received':
+      if (intent.paymentStatus !== 'paid') return `payment is ${intent.paymentStatus}, not paid`;
+      return AWAITING_CONFIRMATION.includes(intent.status) ? null : `booking is ${intent.status}`;
+    case 'payment_failed':
+    case 'hold_expired': {
+      const expected = kind === 'payment_failed' ? 'denied' : 'cancelled';
+      if (!ENDED_UNPAID.includes(intent.status)) return `booking is ${intent.status}`;
+      if (intent.paymentStatus !== expected) return `payment is ${intent.paymentStatus}, not ${expected}`;
+      return (await guestRebookedStay(intent)) ? 'the guest has booked these nights again' : null;
+    }
+    case 'cancellation_confirmed':
+      return intent.status === 'cancelled' ? null : `booking is ${intent.status}`;
+    case 'refund_completed':
+      return intent.refundState === 'completed' ? null : `refund is ${intent.refundState}`;
+  }
 
   // The stay must still be a stay. An event emitted before a cancellation is
   // not a reason to write to a guest whose booking has ended.
-  if (intent.status !== 'confirmed') {
-    logger.info('message.delivery', { reference: input.reference, eventType: input.kind, outcome: 'suppressed', status: intent.status });
-    return { outcome: 'suppressed', reason: `booking is ${intent.status}` };
-  }
-  if (!intent.guest?.email) {
-    return { outcome: 'suppressed', reason: 'booking has no guest email' };
-  }
+  if (intent.status !== 'confirmed') return `booking is ${intent.status}`;
   // The confirmation states two facts, so both are checked at the moment it
   // would go out, not only inferred from the status: the money was captured,
   // and Beds24 itself was read back holding the confirmed reservation.
-  if (input.kind === 'booking_confirmation') {
-    if (intent.paymentStatus !== 'paid') {
-      logger.info('message.delivery', { reference: input.reference, eventType: input.kind, outcome: 'suppressed', status: intent.paymentStatus });
-      return { outcome: 'suppressed', reason: `payment is ${intent.paymentStatus}, not paid` };
-    }
-    if (!intent.beds24VerifiedAt) {
-      logger.info('message.delivery', { reference: input.reference, eventType: input.kind, outcome: 'suppressed', status: 'beds24_unverified' });
-      return { outcome: 'suppressed', reason: 'the Beds24 confirmation has not been verified' };
-    }
+  if (kind === 'booking_confirmation') {
+    if (intent.paymentStatus !== 'paid') return `payment is ${intent.paymentStatus}, not paid`;
+    if (!intent.beds24VerifiedAt) return 'the Beds24 confirmation has not been verified';
   }
-
+  // Late is worse than never for these: an arrival message after the arrival.
+  if (kind === 'prearrival' && intent.checkIn < today) return 'the arrival date has passed';
+  if (kind === 'checkin' && intent.checkIn < today) return 'the arrival day has passed';
+  if ((kind === 'checkout' || kind === 'booking_confirmation') && intent.checkOut < today) return 'the stay is over';
   // A feedback request is advertising in German law. Nothing leaves until a
   // legal basis is recorded — see lib/legal/messaging.ts.
-  if (input.kind === 'review_request' && !REVIEW_REQUEST_BASIS) {
-    logger.info('message.delivery', { reference: input.reference, eventType: input.kind, outcome: 'suppressed' });
-    return { outcome: 'suppressed', reason: 'review_request has no confirmed legal basis (lib/legal/messaging.ts)' };
+  if (kind === 'review_request' && !REVIEW_REQUEST_BASIS) return 'review_request has no confirmed legal basis (lib/legal/messaging.ts)';
+  return null;
+}
+
+export interface PrepareInput {
+  kind: GuestMailKind;
+  reference: string;
+  outboxEventId?: string | null;
+  sequence?: number;
+  /** refund_completed: the amount of THIS refund, from the event that reported it. */
+  refundCents?: number;
+}
+
+interface RenderedGuestMail { templateId: string; templateVersion: string; subject: string; html: string; text: string }
+
+async function renderGuestMail(input: PrepareInput, intent: IntentRecord, locale: MessageLocale, logger: BookingLogger): Promise<RenderedGuestMail> {
+  const guest = intent.guest!;
+  const unit = await findUnitBySlug(intent.unitSlug);
+  const content = getRentalUnit(intent.unitSlug);
+  const unitName = content?.name[locale] ?? unit?.displayName ?? intent.unitSlug;
+  const currency = intent.paidCurrency ?? intent.currency;
+  const facts = await readGuestMailFacts(intent.id);
+
+  if (!isMessageKind(input.kind)) {
+    return renderLifecycleEmail(input.kind, locale, {
+      firstName: guest.firstName,
+      reference: intent.reference,
+      unitName,
+      checkInDate: formatDateOrDash(intent.checkIn),
+      checkOutDate: formatDateOrDash(intent.checkOut),
+      amount: money(intent.paidAmountCents, currency, locale),
+      siteUrl: SITE_URL,
+      ...lifecycleFacts(input.kind, input, intent, facts.externalRefundedCents, locale),
+      ...(input.kind === 'cancellation_confirmed' ? { cancellationPolicy: (await contractTermsFor(intent.id, logger)).cancellationPolicy } : {}),
+    });
   }
 
   // The confirmation carries the contract terms the guest was SHOWN, looked up
   // by the versions stored at checkout. Unreadable evidence leaves them
   // undefined, and the template — which requires them — refuses to render.
   const contractTerms = input.kind === 'booking_confirmation' ? await contractTermsFor(intent.id, logger) : {};
+  const offer = facts.bedroomPackage === 'one_bedroom' || facts.bedroomPackage === 'two_bedroom' ? MESSAGE_EMAIL_COPY.offers[facts.bedroomPackage][locale] : undefined;
+  return renderMessageEmail(input.kind, locale, {
+    firstName: guest.firstName,
+    lastName: guest.lastName,
+    reference: intent.reference,
+    unitName,
+    checkInDate: formatDateOrDash(intent.checkIn),
+    checkOutDate: formatDateOrDash(intent.checkOut),
+    checkInTime: unit?.checkInTime,
+    checkOutTime: unit?.checkOutTime,
+    nights: nightsBetween(intent.checkIn, intent.checkOut),
+    adults: intent.adults,
+    children: intent.children,
+    totalAmount: money(intent.paidAmountCents, currency, locale),
+    paidVia: intent.paymentProvider ? MESSAGE_EMAIL_COPY.paidVia[intent.paymentProvider]?.[locale] : undefined,
+    balanceDue: intent.quotedTotalCents !== null && intent.paidAmountCents !== null
+      ? money(Math.max(0, intent.quotedTotalCents - intent.paidAmountCents), currency, locale)
+      : undefined,
+    offerName: offer,
+    brandName: brand.name,
+    // From configuration, never invented: an environment override
+    // (messagingContact) wins, else the official company address in the
+    // brand file. A template that needs one and finds none refuses to render.
+    contactEmail: messagingContact().email ?? contact.email ?? undefined,
+    contactPhone: messagingContact().phone ?? contact.phone,
+    siteUrl: SITE_URL,
+    daysUntilArrival: Math.max(0, nightsBetween(propertyToday(unit?.timezone ?? 'Europe/Berlin'), intent.checkIn) ?? 0),
+    ...contractTerms,
+  });
+}
+
+/** The facts each lifecycle message states. Absent ones make the renderer refuse. */
+function lifecycleFacts(kind: GuestLifecycleKind, input: PrepareInput, intent: IntentRecord, externalRefundedCents: number, locale: MessageLocale) {
+  const amount = (cents: number | null | undefined) => (cents ? money(cents, intent.paidCurrency ?? intent.currency, locale) : undefined);
+  switch (kind) {
+    case 'payment_failed':
+    case 'hold_expired':
+      // Both states are only ever written from the provider's own answer.
+      return { noChargeConfirmed: true };
+    case 'refund_completed':
+      return { refundAmount: amount(input.refundCents) };
+    case 'cancellation_confirmed':
+      if (intent.refundState === 'completed') return { refundDecision: 'made' as const, refundAmount: amount(intent.refundedAmountCents) };
+      if (intent.refundState === 'required' || intent.refundState === 'pending' || intent.refundState === 'unknown' || intent.refundState === 'failed') {
+        return { refundDecision: 'refund' as const, refundAmount: amount(intent.refundRequiredCents) };
+      }
+      // "No refund" would be false where one was made at the provider.
+      if (externalRefundedCents > 0) return { refundDecision: 'made' as const, refundAmount: amount(externalRefundedCents) };
+      return { refundDecision: 'none' as const };
+    default:
+      return {};
+  }
+}
+
+/**
+ * Prepare a guest message: the rendered content and a claimed ledger slot,
+ * or the reason nothing should be sent.
+ *
+ * `sequence` > 1 is a deliberate resend (an operator's decision), which gets
+ * its own ledger row rather than overwriting the record of the first send.
+ */
+export async function prepareGuestMessage(input: PrepareInput, logger: BookingLogger): Promise<PrepareOutcome> {
+  const intent = await findIntentByReference(input.reference);
+  if (!intent) return { outcome: 'unknown_reference' };
 
   const unit = await findUnitBySlug(intent.unitSlug);
-  const content = getRentalUnit(intent.unitSlug);
-  const locale = toMessageLocale(intent.guest.locale);
+  const refusal = !intent.guest?.email ? 'booking has no guest email' : await refusalFor(input.kind, intent, propertyToday(unit?.timezone ?? 'Europe/Berlin'));
+  if (refusal || !intent.guest) {
+    logger.info('message.delivery', { reference: input.reference, eventType: input.kind, outcome: 'suppressed', status: intent.status, reason: refusal ?? undefined });
+    return { outcome: 'suppressed', reason: refusal ?? 'booking has no guest email' };
+  }
 
+  const locale = toMessageLocale(intent.guest.locale);
   const replyTo = messagingContact().email ?? contact.email ?? undefined;
-  let rendered: RenderedMessageEmail;
+  const slot = {
+    reference: intent.reference, kind: input.kind, channel: 'email' as const, locale,
+    destinationMasked: maskEmail(intent.guest.email), destinationHash: await sha256Hex(intent.guest.email),
+    outboxEventId: input.outboxEventId ?? null, sequence: input.sequence,
+  };
+
+  let rendered: RenderedGuestMail;
   try {
-    rendered = renderMessageEmail(input.kind, locale, {
-      firstName: intent.guest.firstName,
-      lastName: intent.guest.lastName,
-      reference: intent.reference,
-      unitName: content?.name[locale] ?? unit?.displayName ?? intent.unitSlug,
-      checkInDate: formatDateOrDash(intent.checkIn),
-      checkOutDate: formatDateOrDash(intent.checkOut),
-      checkInTime: unit?.checkInTime,
-      checkOutTime: unit?.checkOutTime,
-      nights: nightsBetween(intent.checkIn, intent.checkOut),
-      adults: intent.adults,
-      children: intent.children,
-      totalAmount: money(intent.paidAmountCents ?? intent.quotedTotalCents, intent.paidCurrency ?? intent.currency, locale),
-      brandName: brand.name,
-      // From configuration, never invented: an environment override
-      // (messagingContact) wins, else the official company address in the
-      // brand file. A template that needs one and finds none refuses to render.
-      contactEmail: messagingContact().email ?? contact.email ?? undefined,
-      contactPhone: messagingContact().phone ?? contact.phone,
-      siteUrl: SITE_URL,
-      daysUntilArrival: daysUntil(intent.checkIn, unit?.timezone ?? 'Europe/Berlin'),
-      ...contractTerms,
-    });
+    rendered = await renderGuestMail(input, intent, locale, logger);
   } catch (cause) {
+    if (!(cause instanceof TemplateRenderError)) throw cause; // a read failed: nothing is claimed, the event is tried again
     // A template that cannot be rendered is a configuration fault, not a
     // reason to send something else. The ledger records the refusal so an
     // operator sees it; nothing leaves.
-    const reason = cause instanceof TemplateRenderError ? cause.message : 'render failed';
     logger.error('message.delivery', cause, { reference: input.reference, eventType: input.kind, outcome: 'render_failed' });
-    const claim = await beginMessageDelivery({
-      reference: intent.reference, kind: input.kind, channel: 'email', locale,
-      templateId: `${input.kind}.${locale}`, templateVersion: 'unrendered',
-      destinationMasked: maskEmail(intent.guest.email), destinationHash: await sha256Hex(intent.guest.email),
-      outboxEventId: input.outboxEventId ?? null, sequence: input.sequence,
-    });
+    const claim = await beginMessageDelivery({ ...slot, templateId: `${input.kind}.${locale}`, templateVersion: 'unrendered' });
     if (claim.outcome === 'claimed') {
-      await completeMessageDelivery({ id: claim.id, outcome: 'failed', provider: 'renderer', error: reason, retryable: false });
-      return { outcome: 'not_retryable', deliveryId: claim.id, reason };
+      await completeMessageDelivery({ id: claim.id, outcome: 'failed', provider: 'renderer', error: cause.message, retryable: false });
+      return { outcome: 'not_retryable', deliveryId: claim.id, reason: cause.message };
     }
     return toOutcome(claim);
   }
 
-  const claim = await beginMessageDelivery({
-    reference: intent.reference,
-    kind: input.kind,
-    channel: 'email',
-    locale,
-    templateId: rendered.templateId,
-    templateVersion: rendered.templateVersion,
-    destinationMasked: maskEmail(intent.guest.email),
-    destinationHash: await sha256Hex(intent.guest.email),
-    outboxEventId: input.outboxEventId ?? null,
-    sequence: input.sequence,
-  });
-
+  const claim = await beginMessageDelivery({ ...slot, templateId: rendered.templateId, templateVersion: rendered.templateVersion });
   if (claim.outcome !== 'claimed') return toOutcome(claim);
 
   logger.info('message.delivery', { reference: input.reference, eventType: input.kind, outcome: 'claimed', attempt: claim.attempt });

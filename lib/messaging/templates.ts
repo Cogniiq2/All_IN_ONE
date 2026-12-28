@@ -19,7 +19,7 @@
  * ── Versioning ──────────────────────────────────────────────────────────
  * `id` and `version` are written to the delivery ledger with every send, so
  * "which wording did this guest receive" is a query, not a guess. Changing
- * copy means bumping `version`. Version 4 (confirmation) / 2 (others): the
+ * copy means bumping `version`. Version 5 (confirmation) / 2 (others): the
  * message is sent as HTML on the shared email layout (lib/messaging/email.ts,
  * copy in MESSAGE_EMAIL_COPY below) with a matching structured text part; the
  * `text` here stays the required-variable contract and the wording reference.
@@ -58,6 +58,11 @@ export const MESSAGE_VARIABLES = [
   'adults',
   'children',
   'totalAmount',
+  // How it was paid and what is still owed, in the message's language.
+  'paidVia',
+  'balanceDue',
+  // The bedroom setup the guest chose, where the booking recorded one.
+  'offerName',
   'brandName',
   'contactEmail',
   'contactPhone',
@@ -102,8 +107,8 @@ export const MESSAGE_TEMPLATES: readonly MessageTemplate[] = [
     id: 'booking_confirmation.de',
     kind: 'booking_confirmation',
     locale: 'de',
-    version: '4',
-    required: [...CORE, 'nights', 'totalAmount', 'checkInTime', 'checkOutTime', ...CONTRACT_TERMS],
+    version: '5',
+    required: [...CORE, 'nights', 'adults', 'children', 'totalAmount', 'paidVia', 'balanceDue', 'checkInTime', 'checkOutTime', ...CONTRACT_TERMS],
     subject: 'Ihre Buchung {{reference}} bei {{brandName}} ist bestätigt',
     text: `Guten Tag {{firstName}},
 
@@ -114,7 +119,9 @@ Unterkunft: {{unitName}}
 Anreise: {{checkInDate}} ab {{checkInTime}} Uhr
 Abreise: {{checkOutDate}} bis {{checkOutTime}} Uhr
 Nächte: {{nights}}
-Gesamtbetrag (per PayPal bezahlt): {{totalAmount}}
+Gäste: {{adults}} Erwachsene, {{children}} Kinder
+Bezahlt ({{paidVia}}): {{totalAmount}}
+Offener Betrag: {{balanceDue}}
 
 Ihr Vertragspartner: {{contractingParty}}
 
@@ -138,8 +145,8 @@ Herzliche Grüße
     id: 'booking_confirmation.en',
     kind: 'booking_confirmation',
     locale: 'en',
-    version: '4',
-    required: [...CORE, 'nights', 'totalAmount', 'checkInTime', 'checkOutTime', ...CONTRACT_TERMS],
+    version: '5',
+    required: [...CORE, 'nights', 'adults', 'children', 'totalAmount', 'paidVia', 'balanceDue', 'checkInTime', 'checkOutTime', ...CONTRACT_TERMS],
     subject: 'Your booking {{reference}} at {{brandName}} is confirmed',
     text: `Dear {{firstName}},
 
@@ -150,7 +157,9 @@ Apartment: {{unitName}}
 Arrival: {{checkInDate}} from {{checkInTime}}
 Departure: {{checkOutDate}} by {{checkOutTime}}
 Nights: {{nights}}
-Total (paid via PayPal): {{totalAmount}}
+Guests: {{adults}} adults, {{children}} children
+Paid ({{paidVia}}): {{totalAmount}}
+Balance due: {{balanceDue}}
 
 Your contracting party: {{contractingParty}}
 
@@ -353,7 +362,9 @@ export const MESSAGE_EMAIL_COPY = {
     departure: { de: 'Abreise', en: 'Departure' },
     nights: { de: 'Nächte', en: 'Nights' },
     guests: { de: 'Gäste', en: 'Guests' },
-    totalPaid: { de: 'Gesamtbetrag', en: 'Total' },
+    totalPaid: { de: 'Bezahlt', en: 'Paid' },
+    balance: { de: 'Offener Betrag', en: 'Balance due' },
+    offer: { de: 'Ausstattung', en: 'Setup' },
     contractingParty: { de: 'Ihr Vertragspartner', en: 'Your contracting party' },
     cancellation: { de: 'Stornierungsbedingungen', en: 'Cancellation terms' },
     withdrawal: { de: 'Widerrufsrecht', en: 'Right of withdrawal' },
@@ -365,7 +376,15 @@ export const MESSAGE_EMAIL_COPY = {
   },
   from: (t: string): Localized => ({ de: `ab ${t} Uhr`, en: `from ${t}` }),
   until: (t: string): Localized => ({ de: `bis ${t} Uhr`, en: `by ${t}` }),
-  paidVia: { de: 'per PayPal bezahlt', en: 'paid via PayPal' },
+  /** By the provider that took the money; a card, Apple Pay or Google Pay all arrive through Stripe. */
+  paidVia: {
+    paypal: { de: 'per PayPal', en: 'via PayPal' },
+    stripe: { de: 'online per Karte oder Wallet', en: 'online by card or wallet' },
+  },
+  offers: {
+    one_bedroom: { de: '1 Schlafzimmer', en: '1 bedroom' },
+    two_bedroom: { de: '2 Schlafzimmer', en: '2 bedrooms' },
+  },
   adults: (n: number, c: number): Localized => ({
     de: `${n} ${n === 1 ? 'Erwachsene/r' : 'Erwachsene'}${c > 0 ? `, ${c} ${c === 1 ? 'Kind' : 'Kinder'}` : ''}`,
     en: `${n} ${n === 1 ? 'adult' : 'adults'}${c > 0 ? `, ${c} ${c === 1 ? 'child' : 'children'}` : ''}`,
@@ -421,21 +440,51 @@ export const MESSAGE_EMAIL_COPY = {
 } as const;
 
 /* ══════════════════════════════════════════════════════════════════════════
- * LIFECYCLE MESSAGES — ready for registration, NOT yet sendable.
+ * LIFECYCLE MESSAGES — about a payment, a cancellation or a refund.
  *
- * `bolagio_message_deliveries.kind` has a CHECK constraint (migration
- * 20260921120000) that admits only MESSAGE_KINDS, and prepareGuestMessage
- * sends only for `confirmed` bookings. These six therefore live outside
- * MESSAGE_KINDS until the ledger admits them (see lib/messaging/lifecycle.ts
- * for exactly what the database and the outbox need).
+ * GUEST_LIFECYCLE_KINDS are sent (the ledger admits them since migration
+ * 20261228120000). `payment_pending`, `refund_initiated` and `refund_failed`
+ * are layouts only: no event asks for them, because the first would chase an
+ * unfinished checkout and the other two add nothing a guest can act on.
  * ══════════════════════════════════════════════════════════════════════════ */
 
-export const LIFECYCLE_KINDS = ['payment_pending', 'hold_expired', 'cancellation_confirmed', 'refund_initiated', 'refund_completed', 'refund_failed'] as const;
+export const GUEST_LIFECYCLE_KINDS = ['payment_received', 'payment_failed', 'hold_expired', 'cancellation_confirmed', 'refund_completed'] as const;
+export type GuestLifecycleKind = (typeof GUEST_LIFECYCLE_KINDS)[number];
+
+/** Every message a booking guest can receive. */
+export type GuestMailKind = MessageKind | GuestLifecycleKind;
+
+export const LIFECYCLE_KINDS = ['payment_pending', 'payment_received', 'payment_failed', 'hold_expired', 'cancellation_confirmed', 'refund_initiated', 'refund_completed', 'refund_failed'] as const;
 export type LifecycleKind = (typeof LIFECYCLE_KINDS)[number];
 
-export const LIFECYCLE_TEMPLATE_VERSION = '1';
+export const LIFECYCLE_TEMPLATE_VERSION = '2';
 
 export const LIFECYCLE_COPY = {
+  payment_received: {
+    subject: (ref: string): Localized => ({ de: `Ihre Zahlung ist eingegangen – ${ref}`, en: `We have received your payment – ${ref}` }),
+    headline: { de: 'Ihre Zahlung ist eingegangen.', en: 'We have received your payment.' },
+    lead: {
+      de: 'Ihre Zahlung ist bei uns eingegangen. Die Bestätigung Ihrer Buchung dauert länger als üblich; wir prüfen das und melden uns bei Ihnen.',
+      en: 'We have received your payment. Confirming your booking is taking longer than usual; we are looking into it and will be in touch.',
+    },
+    noAction: {
+      de: 'Bitte zahlen Sie nicht noch einmal und buchen Sie nicht erneut. Die verbindliche Bestätigung erhalten Sie in einer eigenen E-Mail.',
+      en: 'Please do not pay or book again. You will receive the binding confirmation in a separate email.',
+    },
+  },
+  payment_failed: {
+    subject: (ref: string): Localized => ({ de: `Ihre Zahlung wurde nicht ausgeführt – ${ref}`, en: `Your payment did not go through – ${ref}` }),
+    headline: { de: 'Ihre Zahlung wurde nicht ausgeführt.', en: 'Your payment did not go through.' },
+    lead: {
+      de: 'Ihre Zahlung wurde vom Zahlungsanbieter abgelehnt. Die vorläufige Reservierung ist beendet, es ist keine Buchung zustande gekommen.',
+      en: 'Your payment was declined by the payment provider. The provisional reservation has ended and no booking has been made.',
+    },
+    noCharge: { de: 'Es wurde nichts berechnet.', en: 'Nothing has been charged.' },
+    again: {
+      de: 'Möchten Sie es erneut versuchen, antworten Sie einfach auf diese E-Mail – wir prüfen die Verfügbarkeit gern für Sie.',
+      en: 'If you would like to try again, simply reply to this email – we will gladly check availability for you.',
+    },
+  },
   payment_pending: {
     subject: (ref: string): Localized => ({ de: `Ihre Zahlung ist noch offen – ${ref}`, en: `Your payment is still open – ${ref}` }),
     headline: { de: 'Ihre Zahlung ist noch nicht abgeschlossen.', en: 'Your payment is not complete yet.' },
@@ -471,6 +520,11 @@ export const LIFECYCLE_COPY = {
       de: `Die Erstattung von ${amount} veranlassen wir. Sie erhalten eine Bestätigung, sobald sie durchgeführt ist.`,
       en: `We are arranging the refund of ${amount}. You will receive a confirmation as soon as it has been made.`,
     }),
+    refundMade: (amount: string): Localized => ({
+      de: `Die Erstattung von ${amount} ist bereits durchgeführt.`,
+      en: `The refund of ${amount} has already been made.`,
+    }),
+    termsLabel: { de: 'Vereinbarte Stornierungsbedingungen', en: 'Agreed cancellation terms' },
     noRefund: {
       de: 'Nach den bei der Buchung vereinbarten Stornierungsbedingungen ist keine Erstattung vorgesehen.',
       en: 'Under the cancellation terms agreed at booking, no refund is provided.',

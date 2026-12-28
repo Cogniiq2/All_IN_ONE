@@ -120,8 +120,9 @@ const MESSAGES: Record<BookingErrorCode, Copy> = {
     en: 'We are checking the status of your booking. Please do not try again — nothing is lost, and we will come back to you shortly.',
   },
   unexpected: {
-    de: 'Das hat leider nicht funktioniert. Es wurde nichts abgebucht.',
-    en: 'That did not work. No payment has been taken.',
+    // Says nothing about money: this code also stands for answers we could not read.
+    de: 'Das hat leider nicht funktioniert. Bitte versuchen Sie es erneut oder schreiben Sie uns.',
+    en: 'That did not work. Please try again or write to us.',
   },
 };
 

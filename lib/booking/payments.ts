@@ -106,7 +106,7 @@ export interface OrderHandle {
 export const MIN_AUTHORISATION_WINDOW_MS = 3 * 60_000;
 
 /** Milliseconds of lease left; Infinity when the intent carries no lease. */
-function holdRemainingMs(holdExpiresAt: string | null | undefined, now = Date.now()): number {
+export function holdRemainingMs(holdExpiresAt: string | null | undefined, now = Date.now()): number {
   if (!holdExpiresAt) return Number.POSITIVE_INFINITY;
   const at = Date.parse(holdExpiresAt);
   return Number.isFinite(at) ? at - now : 0;
@@ -143,8 +143,8 @@ export async function createPaymentOrder(
   }
   // The lease is the guest-facing deadline. It closes here, exactly at
   // `hold_expires_at`; the sweep that releases opens only a grace period
-  // later, so the two cannot cross. The quote is checked as well — it is
-  // longer than the hold today, but nothing here may depend on that.
+  // later, so the two cannot cross. The quote is checked as well: taking
+  // the hold extends it to the hold's own end (lib/booking/hold.ts).
   if (isHoldExpired(intent.status, intent.holdExpiresAt)) throw new BookingError('hold_expired');
   if (isQuoteExpired(intent.quoteExpiresAt)) throw new BookingError('quote_expired');
   if (!intent.quotedTotalCents || intent.quotedTotalCents <= 0) {
@@ -524,6 +524,25 @@ async function retireAttempt(
   return intent;
 }
 
+/**
+ * Close whatever payment is open on a hold its guest is giving up. Throws
+ * `pending_verification` when money has moved or may have.
+ */
+export async function withdrawOpenPayment(intent: IntentRecord, logger: BookingLogger): Promise<IntentRecord> {
+  if (intent.paymentStatus === 'unknown' || intent.paymentStatus === 'capture_pending' || intent.paymentStatus === 'paid') {
+    throw new BookingError('pending_verification');
+  }
+  const open = await findOpenAttempt(intent.id);
+  if (!open) return intent;
+  try {
+    return await retireAttempt(intent, open, 'superseded', logger);
+  } catch (cause) {
+    // Captured after all, or not provably withdrawn: either way, not free to change.
+    if (cause instanceof BookingError) throw new BookingError('pending_verification');
+    throw cause;
+  }
+}
+
 /* ── Capture ───────────────────────────────────────────────────────────── */
 
 /**
@@ -568,6 +587,10 @@ export async function capturePaymentOrder(
   // keeps it so if anything ever writes the column another way.
   const attempt = await findAttemptByObject(intent.paymentProvider, intent.paymentOrderId);
   if (!attempt || attempt.state !== 'open') {
+    // Closed because the same capture just landed through another request or
+    // the webhook, after this one read the booking: that is its answer.
+    const now = await requireIntent(reference);
+    if (now.paymentStatus === 'paid' || isPaidSideStatus(now.status)) return { status: now.status, paymentStatus: now.paymentStatus };
     logger.warn('payment.capture', { reference, orderId: intent.paymentOrderId, outcome: 'attempt_not_open' });
     throw new BookingError('invalid_input');
   }
@@ -688,20 +711,28 @@ export async function capturePaymentOrder(
     return { status: 'payment_pending', paymentStatus: captured.state };
   }
 
-  const outcome = await applyCapture(
-    {
-      reference,
-      provider: intent.paymentProvider,
-      orderId: captured.orderId,
-      captureId: captured.captureId,
-      amountCents: captured.captured.amountCents,
-      currency: captured.captured.currency,
-    },
-    logger
-  );
-
-  const after = await requireIntent(reference);
-  return { status: after.status, paymentStatus: after.paymentStatus };
+  // From here on the money has moved. Whatever fails now is ours to repair:
+  // the webhook and the reconciliation pass read the capture from the provider.
+  // The guest is told to wait — never that nothing was charged.
+  try {
+    await applyCapture(
+      {
+        reference,
+        provider: intent.paymentProvider,
+        orderId: captured.orderId,
+        captureId: captured.captureId,
+        amountCents: captured.captured.amountCents,
+        currency: captured.captured.currency,
+      },
+      logger
+    );
+    const after = await requireIntent(reference);
+    return { status: after.status, paymentStatus: after.paymentStatus };
+  } catch (cause) {
+    logger.error('payment.capture', cause, { reference, captureId: captured.captureId, outcome: 'captured_not_recorded' });
+    await queueReconciliation(intent.id, 'PAYMENT_PROVIDER_UNCERTAIN', 1, { orderId: captured.orderId, captureId: captured.captureId }).catch(() => undefined);
+    throw new BookingError('pending_verification');
+  }
 }
 
 /**

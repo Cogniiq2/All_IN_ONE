@@ -254,7 +254,7 @@ type Handler = (request: NextRequest) => Promise<Response>;
 interface Routes { [key: string]: Handler }
 
 async function loadRoutes(): Promise<Routes> {
-  const [stripeWebhook, availability, quote, intent, status, order, capture, config, reconcile, sync, paypalWebhook, beds24Webhook, outbox, booking, health, messages, reservationSync, financeBackfill, holdSweep] = await Promise.all([
+  const [stripeWebhook, availability, quote, intent, status, order, capture, config, reconcile, sync, paypalWebhook, beds24Webhook, outbox, booking, health, messages, reservationSync, financeBackfill, holdSweep, holdRelease] = await Promise.all([
     import('@/app/api/webhooks/stripe/route'),
     import('@/app/api/booking/availability/route'),
     import('@/app/api/booking/quote/route'),
@@ -274,6 +274,7 @@ async function loadRoutes(): Promise<Routes> {
     import('@/app/api/booking/reservations/sync/route'),
     import('@/app/api/booking/finance/backfill/route'),
     import('@/app/api/booking/holds/sweep/route'),
+    import('@/app/api/booking/holds/release/route'),
   ]);
   return {
     'GET /api/booking/availability': availability.GET as Handler,
@@ -286,6 +287,7 @@ async function loadRoutes(): Promise<Routes> {
     'POST /api/booking/reconcile': reconcile.POST as Handler,
     'POST /api/booking/sync': sync.POST as Handler,
     'POST /api/booking/holds/sweep': holdSweep.POST as Handler,
+    'POST /api/booking/holds/release': holdRelease.POST as Handler,
     'POST /api/webhooks/paypal': paypalWebhook.POST as Handler,
     'POST /api/webhooks/stripe': stripeWebhook.POST as Handler,
     'POST /api/webhooks/beds24': beds24Webhook.POST as Handler,

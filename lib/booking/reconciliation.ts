@@ -703,6 +703,13 @@ async function resolveStaleHold(intent: IntentRecord, logger: BookingLogger): Pr
   let decision = await evaluateLease(intent, logger);
   if (decision.action === 'wait') return 'retry';
 
+  if (decision.action === 'hold' && intent.paymentProvider && intent.paymentOrderId && !isPaidSide(intent.status)) {
+    // Captured at the provider, but writing it down failed: read it and record
+    // it now. Without this the guest has paid and nobody confirms the stay.
+    const capture = await findOperation(operationKey.paymentCapture(intent.paymentProvider, intent.paymentOrderId));
+    if (capture?.outcome === 'succeeded' || capture?.outcome === 'reconciled') return resolveUncertainPayment(intent, logger);
+  }
+
   if (decision.action === 'hold' && intent.paymentStatus === 'approved' && intent.paymentOrderId && !isPaidSide(intent.status)) {
     /*
      * Approved at the provider, never captured — the guest closed the tab

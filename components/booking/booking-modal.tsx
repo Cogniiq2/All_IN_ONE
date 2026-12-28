@@ -46,6 +46,7 @@ import { formatDateOrDash } from '@/lib/booking/date-format';
 import { PayPalButton } from '@/components/booking/paypal-button';
 import { StripePayment } from '@/components/booking/stripe-payment';
 import {
+  releaseOwnHold,
   BookingRequestError,
   createBookingIntent,
   fetchAlternatives,
@@ -161,7 +162,13 @@ export function BookingModal() {
   const [status, setStatus] = useState<Status>('idle');
   const [touched, setTouched] = useState(false);
 
-  const [guests, setGuests] = useState(clampGuestsFor(stay.guests, maxGuests) ?? 2);
+  /** Everyone who sleeps here. `children` is how many of them are children. */
+  const [guests, setPartySize] = useState(clampGuestsFor(stay.guests, maxGuests) ?? 2);
+  const [children, setChildren] = useState(0);
+  const setGuests = useCallback((n: number) => {
+    setPartySize(n);
+    setChildren((c) => Math.min(c, Math.max(0, n - 1)));
+  }, []);
   /**
    * The bedroom setup — a separate, explicit choice, never derived from the
    * party size and never pre-selected. Offered only where the residence's data
@@ -212,6 +219,15 @@ export function BookingModal() {
    * index on the server; this is the part the client can usefully contribute.
    */
   const attemptId = useRef<string>('');
+
+  /** Give back the nights this guest held, before anything else is asked for. */
+  const freeOwnHold = useCallback(async () => {
+    const held = readOwnHold();
+    if (!held) return;
+    rememberOwnHold(null);
+    setReference(null);
+    await releaseOwnHold(held);
+  }, []);
 
   /*
    * Bookable needs a connected calendar AND an open launch gate. With the gate
@@ -266,7 +282,8 @@ export function BookingModal() {
     }
     if (wasOpen.current) return;
     wasOpen.current = true;
-    setGuests(clampGuestsFor(stay.guests, maxGuests) ?? 2);
+    setPartySize(clampGuestsFor(stay.guests, maxGuests) ?? 2);
+    setChildren(0);
     setBedroomPackage(undefined);
     setDates({ arrival: stay.arrival, departure: stay.departure });
     setStep(1);
@@ -298,7 +315,9 @@ export function BookingModal() {
     setCalendarLoading(true);
     track('booking_calendar_opened', { unitSlug: unit.slug });
 
-    fetchAvailability(unit.slug, {}, controller.signal)
+    // Their own unpaid nights from a moment ago would show as taken.
+    freeOwnHold()
+      .then(() => fetchAvailability(unit.slug, {}, controller.signal))
       .then(setCalendar)
       .catch((cause) => {
         if (controller.signal.aborted) return;
@@ -312,7 +331,7 @@ export function BookingModal() {
       .finally(() => !controller.signal.aborted && setCalendarLoading(false));
 
     return () => controller.abort();
-  }, [open, unit, upcoming]);
+  }, [open, unit, upcoming, freeOwnHold]);
 
   /**
    * Re-read the calendar quietly: on entering the dates step, every minute
@@ -348,13 +367,13 @@ export function BookingModal() {
       setUnavailable({ checkIn, checkOut, loading: true, alternatives: [] });
       refreshCalendar();
       track('booking_dates_unavailable', { unitSlug: unit.slug });
-      fetchAlternatives({ unitSlug: unit.slug, checkIn, checkOut, adults: guests, children: 0 })
+      fetchAlternatives({ unitSlug: unit.slug, checkIn, checkOut, adults: guests - children, children })
         .then(({ alternatives }) =>
           setUnavailable((u) => (u && u.checkIn === checkIn ? { ...u, loading: false, alternatives } : u))
         )
         .catch(() => setUnavailable((u) => (u && u.checkIn === checkIn ? { ...u, loading: false } : u)));
     },
-    [unit, guests, refreshCalendar]
+    [unit, guests, children, refreshCalendar]
   );
 
   /** Take a suggested stay: its dates, and its apartment if it is another one. Re-quoted live like any choice. */
@@ -396,17 +415,17 @@ export function BookingModal() {
       if (!bedroomPackage || !bedroomPackageFits(bedroomPackage, guests)) return;
       setQuoteLoading(true);
       setNotice(null);
-      fetchQuote(
-        {
-          unitSlug: unit.slug,
-          checkIn: dates.arrival,
-          checkOut: dates.departure,
-          adults: guests,
-          children: 0,
-          bedroomPackage,
-        },
-        signal
-      )
+      const stayWanted = {
+        unitSlug: unit.slug,
+        checkIn: dates.arrival,
+        checkOut: dates.departure,
+        adults: guests - children,
+        children,
+        bedroomPackage,
+      };
+      // A changed stay is priced without the nights already held for the old one.
+      freeOwnHold()
+        .then(() => fetchQuote(stayWanted, signal))
         .then((next) => {
           setQuote(next);
           track('booking_quote_loaded', {
@@ -428,7 +447,7 @@ export function BookingModal() {
         })
         .finally(() => !signal?.aborted && setQuoteLoading(false));
     },
-    [unit, bookable, dates.arrival, dates.departure, guests, bedroomPackage, showUnavailable]
+    [unit, bookable, dates.arrival, dates.departure, guests, children, bedroomPackage, showUnavailable, freeOwnHold]
   );
 
   useEffect(() => {
@@ -440,7 +459,8 @@ export function BookingModal() {
 
   const nameValid = contact.name.trim().length >= 2;
   const emailValid = EMAIL_PATTERN.test(contact.email.trim());
-  const contactValid = nameValid && emailValid && contact.phone.trim().length >= 5;
+  // A booking needs a number for the arrival; a request does not.
+  const contactValid = nameValid && emailValid && (!bookable || contact.phone.trim().length >= 5);
 
   const canAdvance = useMemo(() => {
     if (step === 1) return guests >= MIN_GUESTS && guests <= maxGuests && bedroomValid;
@@ -486,6 +506,7 @@ export function BookingModal() {
    * booking back from the backend by reference rather than trusting this.
    */
   const settled = (ref: string, result: { status: string }) => {
+    rememberOwnHold(null);
     saveReceipt('booking', { firstName: firstNameOf(contact.name), reference: ref });
     finishAt(
       result.status === 'confirmed'
@@ -514,8 +535,8 @@ export function BookingModal() {
         unitSlug: unit.slug,
         checkIn: dates.arrival!,
         checkOut: dates.departure!,
-        adults: guests,
-        children: 0,
+        adults: guests - children,
+        children,
         bedroomPackage,
         guest: {
           firstName,
@@ -525,6 +546,7 @@ export function BookingModal() {
           locale,
         },
         attemptId: attemptId.current,
+        ...(readOwnHold() ? { replacesReference: readOwnHold()! } : {}),
         // Exactly the versions rendered above the button. The server refuses
         // the booking if they are no longer the ones in force, and stores
         // them with the booking as evidence of what the guest agreed to.
@@ -535,6 +557,7 @@ export function BookingModal() {
       });
 
       setReference(intent.reference);
+      rememberOwnHold(intent.reference);
       setHoldUntil(intent.holdExpiresAt ?? null);
 
       /*
@@ -711,6 +734,11 @@ export function BookingModal() {
                 onChange={(k, v) => setContact((c) => ({ ...c, [k]: v }))}
                 touched={touched}
               />
+              {touched && !(nameValid && emailValid) && (
+                <p role="alert" className="mt-3 text-[12px]" style={{ color: 'hsl(var(--destructive))' }}>
+                  {de ? 'Bitte ergänzen Sie Name und E-Mail.' : 'Please add your name and email.'}
+                </p>
+              )}
               {notice && <div className="mt-5"><BookingNotice code={notice.code} meta={notice.meta} locale={locale} /></div>}
               {ts.widget && <div className="mt-5">{ts.widget}</div>}
               <div className="mt-7">
@@ -729,6 +757,9 @@ export function BookingModal() {
                 <StepGuests
                   guests={guests}
                   setGuests={setGuests}
+                  childCount={children}
+                  setChildCount={setChildren}
+                  bookable={bookable}
                   maxGuests={maxGuests}
                   bedroomOptions={bedroomOptions}
                   bedroomPackage={bedroomPackage}
@@ -745,6 +776,7 @@ export function BookingModal() {
                   loading={calendarLoading}
                   quote={quote}
                   quoteLoading={quoteLoading}
+                  touched={touched}
                   onSelect={(next) => {
                     setUnavailable(null);
                     setDates((d) => ({ ...d, ...next }));
@@ -917,6 +949,29 @@ export function BookingModal() {
   );
 }
 
+/*
+ * The reference of the nights this browser holds, kept across a reload so the
+ * guest is not refused by their own hold. Session storage, nothing else in it.
+ */
+const OWN_HOLD_KEY = 'bolagio.hold';
+
+function readOwnHold(): string | null {
+  try {
+    return window.sessionStorage.getItem(OWN_HOLD_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function rememberOwnHold(reference: string | null): void {
+  try {
+    if (reference) window.sessionStorage.setItem(OWN_HOLD_KEY, reference);
+    else window.sessionStorage.removeItem(OWN_HOLD_KEY);
+  } catch {
+    // Storage refused: the hold lapses by itself.
+  }
+}
+
 /**
  * A thrown value, reduced to something the notice component has copy for.
  * Anything unrecognised becomes `unexpected` — no raw message ever surfaces.
@@ -1063,9 +1118,10 @@ function Progress({ step }: { step: number }) {
 /* ── Steps ──────────────────────────────────────────────────────────────── */
 
 function StepGuests({
-  guests, setGuests, maxGuests, bedroomOptions, bedroomPackage, setBedroomPackage, touched,
+  guests, setGuests, childCount, setChildCount, bookable, maxGuests, bedroomOptions, bedroomPackage, setBedroomPackage, touched,
 }: {
   guests: number; setGuests: (n: number) => void; maxGuests: number;
+  childCount: number; setChildCount: (n: number) => void; bookable: boolean;
   bedroomOptions: readonly BedroomPackage[];
   bedroomPackage?: BedroomPackage;
   setBedroomPackage: (p: BedroomPackage) => void;
@@ -1078,7 +1134,11 @@ function StepGuests({
     <div>
       <h3 className="display-3 text-[20px]">{de ? 'Wie viele Personen reisen an?' : 'How many of you are coming?'}</h3>
       <p className="body-copy mt-2 text-[14px]">
-        {de
+        {bookable
+          ? de
+            ? 'Zählen Sie bitte alle mit, auch Kinder.'
+            : 'Please count everyone, children included.'
+          : de
           ? 'Die genaue Belegung stimmen wir mit Ihnen ab — sagen Sie uns fürs Erste, mit wie vielen Sie planen.'
           : 'We agree the exact occupancy with you — for now, tell us how many you are planning for.'}
       </p>
@@ -1106,6 +1166,8 @@ function StepGuests({
             key={n}
             type="button"
             onClick={() => setGuests(n)}
+            aria-pressed={guests === n}
+            aria-label={de ? `${n} ${n === 1 ? 'Person' : 'Personen'}` : `${n} ${n === 1 ? 'guest' : 'guests'}`}
             className="min-h-[44px] px-4 text-[13px] font-medium transition-colors"
             style={{
               borderRadius: 'var(--radius-sm)',
@@ -1117,6 +1179,21 @@ function StepGuests({
           </button>
         ))}
       </div>
+
+      {/* Asked only where the booking is made here: the party goes to the
+          reservation as adults and children. */}
+      {bookable && guests > 1 && (
+        <div className="mt-8 flex items-center justify-between gap-4 pt-6" style={{ borderTop: '1px solid hsl(var(--border))' }}>
+          <p className="text-[14px]">{de ? 'Davon Kinder' : 'Of these, children'}</p>
+          <div className="flex items-center gap-4">
+            <StepperButton onClick={() => setChildCount(Math.max(0, childCount - 1))} disabled={childCount <= 0}
+                           label={de ? 'Weniger Kinder' : 'Fewer children'}><Minus className="h-4 w-4" /></StepperButton>
+            <span className="min-w-[2ch] text-center font-serif text-[24px] leading-none" aria-live="polite">{childCount}</span>
+            <StepperButton onClick={() => setChildCount(Math.min(guests - 1, childCount + 1))} disabled={childCount >= guests - 1}
+                           label={de ? 'Mehr Kinder' : 'More children'}><Plus className="h-4 w-4" /></StepperButton>
+          </div>
+        </div>
+      )}
 
       {bedroomOptions.length > 0 && (
         <BedroomSetup
@@ -1167,7 +1244,7 @@ function BedroomSetup({
         {de ? 'Zimmeraufteilung' : 'Bedroom setup'}
       </h4>
       <div role="radiogroup" aria-labelledby={headingId} className="mt-4 grid gap-2.5 sm:grid-cols-2">
-        {options.map((p) => {
+        {options.map((p, index) => {
           const active = value === p;
           return (
             <button
@@ -1175,7 +1252,17 @@ function BedroomSetup({
               type="button"
               role="radio"
               aria-checked={active}
+              // One tab stop for the group; the arrow keys move and choose.
+              tabIndex={active || (value === undefined && index === 0) ? 0 : -1}
               onClick={() => onChange(p)}
+              onKeyDown={(event) => {
+                const step = ['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 0;
+                if (!step) return;
+                event.preventDefault();
+                const next = (index + step + options.length) % options.length;
+                onChange(options[next]);
+                (event.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
+              }}
               className="flex min-h-[64px] flex-col justify-center px-4 py-3 text-left transition-colors"
               style={{
                 borderRadius: 'var(--radius-md)',
@@ -1225,13 +1312,14 @@ function StepperButton({
 }
 
 function StepDates({
-  arrival, departure, nights, days, loading, quote, quoteLoading, onSelect, panel,
+  arrival, departure, nights, days, loading, quote, quoteLoading, touched, onSelect, panel,
 }: {
   arrival?: string; departure?: string; nights?: number;
   days: InventoryDay[];
   loading: boolean;
   quote: BookingQuote | null;
   quoteLoading: boolean;
+  touched: boolean;
   onSelect: (n: { arrival?: string; departure?: string }) => void;
   /** The "no longer free" panel, when Beds24 has just refused the chosen dates. */
   panel?: React.ReactNode;
@@ -1257,6 +1345,12 @@ function StepDates({
         />
       </div>
 
+      {touched && !nights && (
+        <p role="alert" className="mt-4 text-[12px]" style={{ color: 'hsl(var(--destructive))' }}>
+          {de ? 'Bitte wählen Sie Anreise und Abreise im Kalender.' : 'Please choose your arrival and departure in the calendar.'}
+        </p>
+      )}
+
       {/*
         The price, the moment the stay is complete. It is the live offer and
         nothing else — while it is loading the row says so rather than showing
@@ -1264,6 +1358,7 @@ function StepDates({
       */}
       {nights && (quote || quoteLoading) && (
         <div
+          role="status"
           className="mt-6 flex items-baseline justify-between gap-4 p-4"
           style={{ background: 'hsl(var(--secondary) / 0.55)', borderRadius: 'var(--radius-md)' }}
         >
@@ -1272,7 +1367,10 @@ function StepDates({
           </span>
           <span className="font-serif text-[22px] leading-none" style={{ color: 'hsl(var(--foreground))' }}>
             {quoteLoading || !quote ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <span className="sr-only">{de ? 'wird geladen' : 'loading'}</span>
+              </>
             ) : (
               formatMoney(quote.totalCents, quote.currency, locale)
             )}
@@ -1313,12 +1411,14 @@ function StepContact({
           values={contact}
           onChange={(k, v) => setContact((c) => ({ ...c, [k]: v }))}
           touched={touched}
-          phoneRequired
+          phoneRequired={bookable}
         />
       </div>
       {touched && !valid && (
         <p role="alert" className="mt-3 text-[12px]" style={{ color: 'hsl(var(--destructive))' }}>
-          {de ? 'Bitte ergänzen Sie Name, E-Mail und Telefonnummer.' : 'Please add your name, email and phone number.'}
+          {bookable
+            ? de ? 'Bitte ergänzen Sie Name, E-Mail und Telefonnummer.' : 'Please add your name, email and phone number.'
+            : de ? 'Bitte ergänzen Sie Name und E-Mail.' : 'Please add your name and email.'}
         </p>
       )}
       {/* Art. 13 GDPR: the notice is reachable at the point of collection. */}

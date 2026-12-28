@@ -67,6 +67,7 @@ function MailSenderCard({ state, requeue }: { state: LoadState<MailSenderFigures
             rows={[
               ['Team notification via', d.via === 'app' ? 'Application (BOLAGIO_ENQUIRY_NOTIFY_VIA=app)' : 'n8n (default) — ledger rows recorded as skipped'],
               ['Sender', d.sender === 'ready' ? (d.ackOnly ? 'Ready — acknowledgements only (BOLAGIO_MAIL_NOTIFY not set)' : 'Ready') : <span key="r" className="bc-ops-wrap">{d.reason ?? d.sender}</span>],
+              ['Booking guests', d.guestMailOff === null ? 'Sent by the application' : <span key="g" className="bc-ops-wrap">Off — {d.guestMailOff}</span>],
               ['Queued', d.queued],
               ['Retrying', d.retrying],
               ['Dead', <span key="d" style={d.dead > 0 ? { color: 'hsl(var(--bc-critical))', fontWeight: 600 } : undefined}>{d.dead}</span>],

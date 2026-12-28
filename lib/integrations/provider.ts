@@ -114,6 +114,8 @@ export interface ProviderBooking {
   reference?: string;
   /** The provider offer the booking is on, when it says. */
   offerId?: number;
+  adults?: number;
+  children?: number;
 }
 
 /**

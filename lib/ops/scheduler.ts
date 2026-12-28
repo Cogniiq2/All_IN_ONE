@@ -101,7 +101,7 @@ export const JOBS: readonly JobSpec[] = [
     expectedEverySeconds: 5 * 60,
     timeoutMs: 20_000,
     due: every,
-    description: 'Core transactional mail: website enquiry acknowledgements and team notifications (lib/email/enquiry-sender.ts). Skipped until the core mail transport is configured.',
+    description: 'Core transactional mail: website enquiry acknowledgements and team notifications (lib/email/enquiry-sender.ts) and, with BOLAGIO_GUEST_MAIL=app, every message to a booking guest (lib/messaging/guest-sender.ts). Skipped until the core mail transport is configured.',
   },
   {
     key: 'atelier.cron',

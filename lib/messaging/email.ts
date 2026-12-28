@@ -55,7 +55,9 @@ function stayRows(vars: MessageVariables, l: MessageLocale, opts: { totals?: boo
     if (vars.nights !== undefined && vars.nights !== null && vars.nights !== '') rows.push({ label: L(C.labels.nights, l), value: str(vars, 'nights') });
     const adults = Number(vars.adults);
     if (Number.isInteger(adults) && adults > 0) rows.push({ label: L(C.labels.guests, l), value: L(C.adults(adults, Number(vars.children) || 0), l) });
-    rows.push({ label: L(C.labels.totalPaid, l), value: str(vars, 'totalAmount'), detail: L(C.paidVia, l) });
+    if (str(vars, 'offerName')) rows.push({ label: L(C.labels.offer, l), value: str(vars, 'offerName') });
+    rows.push({ label: L(C.labels.totalPaid, l), value: str(vars, 'totalAmount'), detail: str(vars, 'paidVia') });
+    rows.push({ label: L(C.labels.balance, l), value: str(vars, 'balanceDue') });
   }
   return rows;
 }

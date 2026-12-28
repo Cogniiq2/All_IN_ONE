@@ -522,6 +522,38 @@ export async function findIntentByProviderBookingId(id: string): Promise<IntentR
 }
 
 /**
+ * What a guest message needs beyond the intent: the bedroom setup and refunds
+ * made at the provider. Its own query for the reason INTENT_COLUMNS gives.
+ */
+export async function readGuestMailFacts(intentId: string): Promise<{ bedroomPackage: string | null; externalRefundedCents: number }> {
+  const { data, error } = await supabaseAdmin()
+    .from('bolagio_booking_intents')
+    .select('bedroom_package, external_refunded_cents')
+    .eq('id', intentId)
+    .maybeSingle();
+  if (error) throw error;
+  const row = data as { bedroom_package?: string | null; external_refunded_cents?: number | null } | null;
+  return { bedroomPackage: row?.bedroom_package ?? null, externalRefundedCents: row?.external_refunded_cents ?? 0 };
+}
+
+/** Did the same guest book the same nights again, successfully? Then a "did not go through" message would only confuse them. */
+export async function guestRebookedStay(intent: IntentRecord): Promise<boolean> {
+  if (!intent.guest) return false;
+  const { data, error } = await supabaseAdmin()
+    .from('bolagio_booking_intents')
+    .select('guest_email')
+    .eq('unit_id', intent.unitId)
+    .in('status', ['hold_created', 'payment_session_created', 'awaiting_payment', 'payment_pending', 'paid', 'finalizing', 'confirmed', 'paid_unfinalized', 'finalization_failed'])
+    .lt('check_in', intent.checkOut)
+    .gt('check_out', intent.checkIn)
+    .neq('id', intent.id)
+    .limit(10);
+  if (error) throw error;
+  const email = intent.guest.email.trim().toLowerCase();
+  return ((data ?? []) as Array<{ guest_email: string | null }>).some((r) => r.guest_email?.trim().toLowerCase() === email);
+}
+
+/**
  * Holds that ran out. The release sweep reads this.
  *
  * Every state a guest could still pay from is a candidate — a declined

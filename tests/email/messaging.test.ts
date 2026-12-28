@@ -13,7 +13,7 @@ import { MESSAGE_KINDS } from '@/lib/messaging/templates';
 
 const VARS = {
   firstName: 'Clara', reference: 'BLG-TEST01', unitName: 'Beispiel-Residenz', checkInDate: '10.03.2027', checkOutDate: '12.03.2027',
-  checkInTime: '15:00', checkOutTime: '11:00', nights: 2, adults: 2, children: 0, totalAmount: '320,00 €', brandName: 'BoLaGio',
+  checkInTime: '15:00', checkOutTime: '11:00', nights: 2, adults: 2, children: 0, totalAmount: '320,00 €', paidVia: 'per PayPal', balanceDue: '0,00 €', brandName: 'BoLaGio',
   contactEmail: 'kontakt@example.invalid', contactPhone: '+49 000 0000000', siteUrl: 'https://bolagio-residences.de',
   contractingParty: 'BoLaGio GmbH, Harburgerstraße 5, 95444 Bayreuth',
   cancellationPolicy: 'Kostenfreie Stornierung bis 14 Tage vor Anreise.\n\nDanach 50 %.',
@@ -57,6 +57,16 @@ describe('renderMessageEmail', () => {
       expect(m.text).toContain('Beispiel-Residenz');
       expect(m.html + m.text).not.toMatch(/\bundefined\b|\bnull\b|NaN|\{\{/);
     }
+  });
+
+  it('names the provider that took the money and what is still owed', () => {
+    const m = renderMessageEmail('booking_confirmation', 'de', { ...VARS, paidVia: 'online per Karte oder Wallet', balanceDue: '40,00 €' });
+    for (const part of [m.html, m.text]) {
+      expect(part).toContain('online per Karte oder Wallet');
+      expect(part).toContain('40,00 €');
+      expect(part).not.toContain('PayPal');
+    }
+    expect(() => renderMessageEmail('booking_confirmation', 'de', { ...VARS, paidVia: undefined })).toThrow(TemplateRenderError);
   });
 
   it('escapes guest-supplied values in the HTML', () => {

@@ -262,8 +262,13 @@ function toProviderBooking(booking: Beds24Booking): ProviderBooking {
     checkOut: booking.departure,
     reference: booking.reference,
     offerId: readOfferId(booking.offerId),
+    adults: readCount(booking.numAdult),
+    children: readCount(booking.numChild),
   };
 }
+
+/** A party size Beds24 states, or undefined — never a guess. */
+const readCount = (value: unknown): number | undefined => readOfferId(value);
 
 function readOfferId(value: unknown): number | undefined {
   const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;

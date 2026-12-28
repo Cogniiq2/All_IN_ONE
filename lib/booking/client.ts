@@ -146,6 +146,8 @@ export function createBookingIntent(
     bedroomPackage: BedroomPackage;
     guest: GuestDetails;
     attemptId: string;
+    /** The hold this one replaces, when the guest corrected something. */
+    replacesReference?: string;
     /** The versions of the terms rendered on screen when the button was pressed. */
     acceptedTerms: AcceptedTermsVersions;
     /** The total the guest is looking at. Compared server-side, never charged. */
@@ -154,6 +156,14 @@ export function createBookingIntent(
   signal?: AbortSignal
 ): Promise<{ intent: BookingIntentView; quote: BookingQuote }> {
   return call('/api/booking/intent', { method: 'POST', body: JSON.stringify(input), signal });
+}
+
+/** Let go of a hold the guest is no longer booking. Best effort: it lapses by itself otherwise. */
+export function releaseOwnHold(reference: string): Promise<void> {
+  return call<{ ok: boolean }>('/api/booking/holds/release', { method: 'POST', body: JSON.stringify({ reference }) }).then(
+    () => undefined,
+    () => undefined
+  );
 }
 
 /* ── Payment ───────────────────────────────────────────────────────────── */
@@ -226,10 +236,17 @@ export function capturePayment(
   reference: string,
   signal?: AbortSignal
 ): Promise<{ status: string; paymentStatus: string }> {
-  return call('/api/booking/payment/capture', {
+  return call<{ status: string; paymentStatus: string }>('/api/booking/payment/capture', {
     method: 'POST',
     body: JSON.stringify({ reference }),
     signal,
+  }).catch((cause: unknown) => {
+    // The request may have reached the provider before the answer was lost.
+    // From here on nobody may read "nothing was charged" or "try again".
+    if (cause instanceof BookingRequestError && (cause.code === 'provider_unavailable' || cause.code === 'unexpected')) {
+      throw new BookingRequestError('pending_verification');
+    }
+    throw cause;
   });
 }
 

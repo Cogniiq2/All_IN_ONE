@@ -19,7 +19,7 @@ import 'server-only';
  * behind, and a capture is not instant.
  *
  * So a lease running out is permission to ASK, not permission to release.
- * `evaluateLease` asks four questions, and any one of them blocks the release.
+ * `evaluateLease` asks five questions, and any one of them blocks the release.
  * ══════════════════════════════════════════════════════════════════════════
  */
 
@@ -28,7 +28,7 @@ import { queueReconciliation } from '@/lib/booking/commands';
 import type { BookingLogger } from '@/lib/booking/logger';
 import type { IntentRecord } from '@/lib/booking/repository';
 import { isPaidSide, mayInvolveMoney } from '@/lib/booking/states';
-import { findUncertainOperations } from '@/lib/ops/external-operations';
+import { findOperation, findUncertainOperations, operationKey } from '@/lib/ops/external-operations';
 import { supabaseAdmin } from '@/lib/supabase/server';
 
 export type LeaseDecision =
@@ -42,13 +42,14 @@ export type LeaseDecision =
 /**
  * Decide whether an expired hold may be released.
  *
- * Each of the four blocks below is a real ordering that happens in production,
+ * Each of the blocks below is a real ordering that happens in production,
  * not a defensive maybe:
  *
  *   1. paid-side state        the capture already landed
  *   2. payment state          `capture_pending`, `approved` or `unknown`
  *   3. uncertain operation    a create-order or capture whose outcome is lost
  *   4. unprocessed event      a verified webhook still sitting in the inbox
+ *   5. unrecorded capture     the provider took the money, writing it down failed
  *
  * (4) is the subtle one. The webhook arrived, verified, and was durably
  * stored — and the processor has not run yet. Releasing on a timer while a
@@ -101,6 +102,19 @@ export async function evaluateLease(
       reason: 'a verified payment event for this booking is unprocessed',
       code: 'BOOKING_LEASE_HELD_FOR_PAYMENT',
     };
+  }
+
+  /* 5 — our own ledger says the money was captured, and the booking does not. */
+  if (intent.paymentProvider && intent.paymentOrderId) {
+    const capture = await findOperation(operationKey.paymentCapture(intent.paymentProvider, intent.paymentOrderId));
+    if (capture?.outcome === 'succeeded' || capture?.outcome === 'reconciled') {
+      await flag(intent, logger, 'capture_not_recorded');
+      return {
+        action: 'hold',
+        reason: 'a capture succeeded and is not recorded on the booking',
+        code: 'BOOKING_LEASE_HELD_FOR_PAYMENT',
+      };
+    }
   }
 
   return { action: 'release', reason: 'lease expired with no payment evidence' };

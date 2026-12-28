@@ -26,6 +26,8 @@ import { supabaseAdmin, isSupabaseConfigured } from '@/lib/supabase/server';
 import { inventorySyncSecret, stripeConfig } from '@/lib/booking/config';
 import { coreEmailConfig } from '@/lib/email/config';
 import { drainEnquiryDeliveries, enquirySenderState } from '@/lib/email/enquiry-sender';
+import { drainGuestMail } from '@/lib/messaging/guest-sender';
+import { createLogger } from '@/lib/booking/logger';
 import { readStripePaymentFee } from '@/lib/payments/stripe/fees';
 import { runFeePass } from '@/lib/reconciliation/fee-store';
 import { SITE_URL } from '@/lib/content/brand';
@@ -173,14 +175,18 @@ async function work(job: JobSpec, now: Date): Promise<Record<string, number>> {
     }
     case 'mail.outbox': {
       const db = supabaseAdmin();
-      const result = await drainEnquiryDeliveries({
-        db,
-        email: coreEmailConfig(),
-        ops: coreTarget(db as unknown as OpsDb),
-        siteUrl: SITE_URL,
-      });
-      const { state: _state, ...numbers } = result;
-      return numbers;
+      const email = coreEmailConfig();
+      const ops = coreTarget(db as unknown as OpsDb);
+      // Two queues, one transport. A queue that cannot be claimed fails the
+      // job, but only after the other one had its turn.
+      const [guest, enquiries] = [
+        await settled(() => drainGuestMail({ email, ops, logger: createLogger() })),
+        await settled(() => drainEnquiryDeliveries({ db, email, ops, siteUrl: SITE_URL })),
+      ];
+      if ('error' in guest) throw guest.error;
+      if ('error' in enquiries) throw enquiries.error;
+      const { state: _state, ...numbers } = enquiries.value;
+      return { ...numbers, ...guest.value };
     }
     case 'payments.fees': {
       // PayPal reports its fee inside the capture webhook, already stored and
@@ -194,6 +200,14 @@ async function work(job: JobSpec, now: Date): Promise<Record<string, number>> {
     }
     default:
       throw new JobFailure('NOT_IMPLEMENTED', `${job.key} has no implementation`);
+  }
+}
+
+async function settled<T>(run: () => Promise<T>): Promise<{ value: T } | { error: unknown }> {
+  try {
+    return { value: await run() };
+  } catch (error) {
+    return { error };
   }
 }
 

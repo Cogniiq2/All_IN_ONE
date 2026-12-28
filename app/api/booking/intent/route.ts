@@ -22,6 +22,7 @@
  */
 
 import type { NextRequest } from 'next/server';
+import { isBookingReference } from '@/lib/booking/reference';
 import { createLogger } from '@/lib/booking/logger';
 import {
   bookingErrorResponse,
@@ -68,6 +69,7 @@ export async function POST(request: NextRequest) {
         bedroomPackage: readBedroomPackage(body.bedroomPackage),
         guest: guest(body.guest),
         attemptId: typeof body.attemptId === 'string' ? body.attemptId.slice(0, 64) : undefined,
+        replacesReference: isBookingReference(body.replacesReference) ? body.replacesReference : undefined,
         // The term versions the guest was shown. Malformed reads as absent,
         // which the service refuses as `terms_changed` — never as accepted.
         acceptedTerms: parseAcceptedVersions(body.acceptedTerms),

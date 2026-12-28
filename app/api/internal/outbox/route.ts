@@ -26,6 +26,7 @@ import { bookingErrorResponse, bookingJson, requireBackend } from '@/lib/booking
 import { BookingError } from '@/lib/booking/service';
 import { verifyN8nSignature } from '@/lib/n8n/signing';
 import { acknowledgeEvent, claimEvents, ClaimAudienceUnavailableError, failEvent } from '@/lib/n8n/internal-api';
+import { guestMailOwner } from '@/lib/messaging/owner';
 import { observeIntegration } from '@/lib/booking/commands';
 
 export const dynamic = 'force-dynamic';
@@ -67,12 +68,12 @@ export async function POST(request: NextRequest) {
         /*
          * `audience: "ops"` claims only staff-facing operational events
          * (lib/n8n/audience.ts) — what the W1 Ops Event Pump sends. Without it
-         * the claim is the legacy unfiltered one, kept only until the
-         * application's own sender consumes the guest-message events; any
-         * other value is refused.
+         * the claim is the legacy unfiltered one — except where the
+         * application sends the guest mail (BOLAGIO_GUEST_MAIL=app), when it
+         * is served the ops events only. Any other value is refused.
          */
         if (body.audience !== undefined && body.audience !== 'ops') throw new BookingError('invalid_input');
-        const audience = body.audience === 'ops' ? 'ops' : undefined;
+        const audience = body.audience === 'ops' || guestMailOwner() === 'app' ? 'ops' : undefined;
         let events;
         try {
           events = await claimEvents(worker, limit, logger, audience);
