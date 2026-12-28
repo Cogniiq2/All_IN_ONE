@@ -90,6 +90,8 @@ jobs:
         run: ./scripts/shared-project-check.sh
       - name: shared-project-migration-check.sh (shared preflight on #1–#11, #12 applies, shared verify, rollback/re-apply, nothing non-bolagio changed)
         run: ./scripts/shared-project-migration-check.sh
+      - name: rehearse-core-cutover.sh (move to a dedicated project on synthetic data; quarantine; restore)
+        run: ./scripts/rehearse-core-cutover.sh
 
   integration:
     name: Integration — real code against the local stack

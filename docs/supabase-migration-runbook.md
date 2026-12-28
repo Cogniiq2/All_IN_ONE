@@ -24,15 +24,19 @@ procedure, the SQL to run before and after, and what each answer means.
 | 14 | `20261014120000_channel_turnovers.sql` | turnovers derived from imported channel reservations. Rollback: `rollback_20261014.sql` |
 | 15 | `20261214120000_commercial_policies.sql` | versioned direct / member advantage (`docs/booking-platform/adr-002-commercial-pricing.md`): one new table, a lifecycle guard trigger, an activation function. Touches no existing table. Rollback: `rollback_20261214.sql` |
 | 16 | `20261215120000_payment_provider_neutrality.sql` | Stripe next to PayPal (`docs/booking-platform/adr-001-payments.md`): `stripe` added to `bolagio_external_provider`; `bolagio_payment_attempts` (at most ONE open attempt per booking, by partial unique index) with open/bind/close functions and a guard trigger; a trigger closing the attempt a capture lands on; finance accepts source/kind `stripe`; the refund-evidence view and its trigger learn Stripe refund and dispute events. Backfill INSERTS one attempt per existing order; no existing row is changed. Rollback: `rollback_20261215.sql` — refuses once any Stripe record exists, removes the attempt functions and capture trigger, and KEEPS `bolagio_payment_attempts` with every row, its guard, RLS and grants (PayPal attempt history is records). Re-applying #16 reconciles retained rows by closing, never re-opening or deleting. Not a substitute for a backup: see `docs/booking-platform/migration-16-readiness.md` |
+| 17 | `20261217120000_operations_platform.sql` | enquiry ledger, incidents, heartbeats, mail events, provider fees. Rollback: `rollback_20261217.sql` (keeps its tables) |
+| 18 | `20261228120000_guest_mail_and_payment_recovery.sql` | guest-mail lifecycle events, dashboard refunds, disputes, hold-sweep heartbeat, delivery requeue. The application of the same commit **requires** it: migrate first, deploy second. Rollback: `rollback_20261228.sql`, always before #17's |
 
 On the shared project (2026-09-26, checked read-only) #1–#11 are applied; #12 is not.
 Checked read-only again on 2026-12-14: #12, #13 and #14 are applied. **#15 was applied on 2026-12-14**
 (owner-approved; preflight → the file from commit `43b5026` in one transaction → verify; before/after
 inventory identical outside the new objects): `docs/booking-platform/change-2026-12-14-migration-15.md`.
 #1–#15 are now applied on the shared project.
-**#16 is not applied anywhere yet.** It must be applied (same procedure, owner approval) BEFORE a build
+**#16, #17 and #18 are not applied anywhere yet** (#17: per the repository record; confirm with the preflight). They must be applied (same procedure, owner approval) BEFORE a build
 containing the provider-neutral payment code is deployed to staging: that code opens a payment attempt
 for every order and refuses to capture an order without an open attempt.
+
+A dedicated BoLaGio project starts from the whole chain instead: `docs/release/dedicated-project.md`.
 
 The BoLaGio migrations are **not** recorded in `supabase_migrations.schema_migrations` on the shared
 project (that history belongs to Cogniiq's own migrations). Apply them as plain SQL — `psql -1 -f`, or the
