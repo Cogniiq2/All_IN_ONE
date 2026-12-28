@@ -89,6 +89,7 @@ begin
     '…the money is ours to refund again and the payment says paid');
   perform bolagio_reset_refund(a, 'op@example.invalid');
   perform bolagio_begin_refund(a, 'op@example.invalid');
+  perform t_assert(bolagio_record_refund_outcome(a, 'failed', 'ELSE', 500, 'x', 'webhook')->>'code' = 'REFUND_AMOUNT_MISMATCH', 'the failure of another sum does not free ours to be sent again');
   perform bolagio_record_refund_outcome(a, 'completed', 'REF-GM5B', 30000, null, 'saga');
   perform t_assert((select max((payload->>'sequence')::int) from bolagio_outbox_events where aggregate_id = a and event_type = 'guest.refund_completed') = 2, 'the second refund has its own sequence');
 end $$;
@@ -146,6 +147,11 @@ begin
   perform t_assert((bolagio_record_external_refund(a, 'DASH-1', 20000, 'evt1b')->>'duplicate')::boolean, '…counted once');
   perform bolagio_record_external_refund(a, 'DASH-2', 20000, 'evt2');
   perform t_assert((select external_refunded_cents = 40000 and refunded_amount_cents = 0 from bolagio_booking_intents where id = a), 'two dashboard refunds add up');
+  perform t_assert((bolagio_record_refund_outcome(a, 'failed', 'DASH-2', null, 'x', 'webhook')->>'reverted')::boolean, 'a dashboard refund can fail after it was reported');
+  perform t_assert((select external_refunded_cents = 20000 and payment_status = 'partially_refunded' from bolagio_booking_intents where id = a), 'a dashboard refund that failed is taken off again');
+  perform bolagio_record_refund_outcome(a, 'failed', 'DASH-2', null, 'x', 'webhook');
+  perform t_assert((select external_refunded_cents = 20000 from bolagio_booking_intents where id = a), '…once');
+  perform bolagio_record_external_refund(a, 'DASH-2B', 20000, 'evt2c');
   perform t_assert(bolagio_request_cancellation(a, 'op', 'x', true, 42500)->>'code' = 'INVALID_REFUND_AMOUNT', 'a cancellation cannot refund the same money again');
   perform t_assert(bolagio_request_cancellation(a, 'op', 'x', true, 2500)->>'refund_state' = 'required', 'what is left can be refunded');
   perform t_assert(bolagio_record_refund_outcome(a, 'completed', 'DASH-1', 2500, null, 'webhook')->>'code' = 'EXTERNAL_REFUND_ALREADY_RECORDED', 'an older dashboard refund never settles the decided one');

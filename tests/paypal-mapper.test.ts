@@ -210,8 +210,38 @@ describe('mapWebhookEvent', () => {
     const at = (type: string) => mapWebhookEvent({ ...capture, id: type, event_type: type })!.state;
     expect(at('PAYMENT.CAPTURE.DENIED')).toBe('denied');
     expect(at('PAYMENT.CAPTURE.REFUNDED')).toBe('refunded');
-    expect(at('PAYMENT.CAPTURE.REVERSED')).toBe('refunded');
+    // Was `refunded`: a bank taking the money back then settled the refund an
+    // operator had decided, and the guest's refund was never made (R-01).
+    expect(at('PAYMENT.CAPTURE.REVERSED')).toBe('disputed');
     expect(at('CUSTOMER.DISPUTE.CREATED')).toBe('disputed');
+  });
+
+  it('a refund that is pending or failed is not money returned', () => {
+    const refund = (status: string) => mapWebhookEvent({ ...capture, id: status, event_type: 'PAYMENT.CAPTURE.REFUNDED', resource_type: 'refund', resource: { ...capture.resource, id: 'REF-1', status } })!;
+    expect(refund('COMPLETED')).toMatchObject({ state: 'refunded', captureId: 'REF-1' });
+    expect(refund('PENDING')).toMatchObject({ state: 'unknown' });
+    expect(refund('PENDING').refundFailed).toBeUndefined();
+    expect(refund('FAILED')).toMatchObject({ state: 'unknown', refundFailed: true, captureId: 'REF-1' });
+  });
+
+  it('reads a dispute by the capture it names, through a stored payload as well', () => {
+    const dispute = (type: string, extra: Record<string, unknown> = {}) => ({
+      id: `WH-${type}`, event_type: `CUSTOMER.DISPUTE.${type}`, resource_type: 'dispute', create_time: '2027-01-02T10:00:00Z',
+      resource: {
+        dispute_id: 'PP-D-1', status: 'OPEN', dispute_amount: { currency_code: 'EUR', value: '425.00' },
+        disputed_transactions: [{ seller_transaction_id: 'CAP-1', custom: 'BLG-AAAAAA', invoice_number: 'someone@example.com', buyer: { email: 'guest@example.com', name: 'Ada' } }],
+        messages: [{ content: 'I never arrived' }], ...extra,
+      },
+    });
+    const created = mapWebhookEvent(dispute('CREATED') as never)!;
+    expect(created).toMatchObject({ state: 'disputed', captureId: 'CAP-1', reference: 'BLG-AAAAAA', amountCents: 42500, currency: 'EUR', dispute: { phase: 'created', id: 'PP-D-1' } });
+    expect(mapWebhookEvent(created.payload as never)).toEqual(created);
+    expect(JSON.stringify(created.payload)).not.toMatch(/example\.com|Ada|arrived/);
+    const outcome = (code: string) => mapWebhookEvent(dispute('RESOLVED', { status: 'RESOLVED', dispute_outcome: { outcome_code: code } }) as never)!.dispute;
+    expect(outcome('RESOLVED_SELLER_FAVOUR')).toMatchObject({ phase: 'closed', status: 'won' });
+    expect(outcome('CANCELED_BY_BUYER')).toMatchObject({ status: 'won' });
+    expect(outcome('RESOLVED_BUYER_FAVOUR')?.status).not.toBe('won');
+    expect(outcome('SOMETHING_NEW')?.status).toBe('SOMETHING_NEW');
   });
 
   it('maps an event type it does not know to unknown', () => {
@@ -261,6 +291,16 @@ describe('sanitize', () => {
     for (const leak of ['guest@example.com', 'Ada', 'Lovelace', '4242', 'VISA', 'Schulstraße', '95444']) {
       expect(serialised, `"${leak}" survived sanitisation`).not.toContain(leak);
     }
+  });
+
+  it('keeps the fee PayPal reports with the capture, to the cent and nothing around it', () => {
+    const clean = sanitize({ ...event, resource: { ...event.resource, seller_receivable_breakdown: {
+      gross_amount: { currency_code: 'EUR', value: '425.00' }, paypal_fee: { currency_code: 'EUR', value: '12.79' }, net_amount: { currency_code: 'EUR', value: '412.21' },
+      platform_fees: [{ payee: { email_address: 'x@example.com' } }],
+    } } } as never) as Record<string, any>;
+    expect(clean.resource.seller_receivable_breakdown).toEqual({
+      gross_amount: { currency_code: 'EUR', value: '425.00' }, paypal_fee: { currency_code: 'EUR', value: '12.79' }, net_amount: { currency_code: 'EUR', value: '412.21' },
+    });
   });
 
   it('drops provider API links', () => {

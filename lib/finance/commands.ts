@@ -353,7 +353,11 @@ async function refundEventsFor(intentIds: string[]): Promise<Map<string, RefundE
   for (let i = 0; i < intentIds.length; i += 100) {
     const ids = intentIds.slice(i, i + 100);
     const read = (columns: string) => supabaseAdmin().from('bolagio_finance_refund_events').select(columns).in('intent_id', ids);
-    let { data, error } = await read('intent_id, event_type, provider_reference, amount_cents, currency, occurred_at, provider, is_reversal');
+    let { data, error } = await read('intent_id, event_type, provider_reference, amount_cents, currency, occurred_at, provider, is_reversal, is_reinstatement');
+    if (error && /is_reinstatement/.test(error.message ?? '')) {
+      // Before migration 20261228.
+      ({ data, error } = await read('intent_id, event_type, provider_reference, amount_cents, currency, occurred_at, provider, is_reversal'));
+    }
     // Before migration 20261215 the view has no provider columns; every row is PayPal's then.
     if (error && /provider|is_reversal/.test(error.message ?? '') && /column|does not exist/i.test(error.message ?? '')) {
       ({ data, error } = await read('intent_id, event_type, provider_reference, amount_cents, currency, occurred_at'));

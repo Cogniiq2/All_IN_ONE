@@ -408,6 +408,9 @@ export async function signInLockedOut(email: string, now: Date = new Date()): Pr
       .select('id', { count: 'exact', head: true })
       .in('action', ['auth.sign_in', 'auth.mfa'])
       .like('outcome', 'denied:%')
+      // An attempt refused BECAUSE of the lockout is not another guess: counting
+      // it would let anyone keep an operator locked out for ever.
+      .neq('outcome', 'denied:locked')
       .eq('detail->>email', email.trim().toLowerCase())
       .gte('created_at', since);
     if (error) throw error;

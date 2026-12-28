@@ -180,6 +180,8 @@ export function mapWebhookEvent(event: PayPalWebhookEvent): VerifiedPaymentEvent
   const eventType = typeof event.event_type === 'string' ? event.event_type : '';
   if (!providerEventId || !eventType) return null;
 
+  if (eventType.startsWith('CUSTOMER.DISPUTE.')) return mapDispute(event, providerEventId, eventType);
+
   const resource = event.resource ?? {};
   const money = amountOf(resource.amount);
 
@@ -210,8 +212,54 @@ export function mapWebhookEvent(event: PayPalWebhookEvent): VerifiedPaymentEvent
     amountCents: money?.amountCents,
     currency: money?.currency,
     state: stateFromEventType(eventType, resource.status as PayPalCaptureStatus | undefined),
+    // Funds taken back by a bank or by PayPal. Not a refund we made, and not
+    // evidence of one (R-01): the same step Stripe calls funds_withdrawn.
+    ...(eventType === 'PAYMENT.CAPTURE.REVERSED' ? { dispute: { phase: 'funds_withdrawn' as const } } : {}),
+    ...(refundDidNotHappen(eventType, resource.status) ? { refundFailed: true } : {}),
     payload: sanitize(event),
   };
+}
+
+const BOOKING_REFERENCE = /^BLG-[0-9A-Z]{4,12}$/;
+const DISPUTE_PHASE: Record<string, NonNullable<VerifiedPaymentEvent['dispute']>['phase']> = {
+  'CUSTOMER.DISPUTE.CREATED': 'created',
+  'CUSTOMER.DISPUTE.UPDATED': 'updated',
+  'CUSTOMER.DISPUTE.RESOLVED': 'closed',
+};
+
+/**
+ * A dispute names the payment by the CAPTURE id (`seller_transaction_id`), and
+ * our reference only where PayPal copied it. Whoever has neither is left for
+ * the processor to report, never guessed from the amount.
+ */
+function mapDispute(event: PayPalWebhookEvent, providerEventId: string, eventType: string): VerifiedPaymentEvent {
+  const resource = event.resource ?? {};
+  const transaction = resource.disputed_transactions?.[0];
+  const money = amountOf(resource.dispute_amount);
+  const phase = DISPUTE_PHASE[eventType];
+  const outcome = resource.dispute_outcome?.outcome_code;
+  // Only the two outcomes that leave the money with us are `won`. Any other,
+  // or one PayPal adds later, stays with a person under its own name.
+  const status = phase !== 'closed' ? resource.status
+    : outcome === 'RESOLVED_SELLER_FAVOUR' || outcome === 'CANCELED_BY_BUYER' ? 'won'
+      : outcome ?? resource.status;
+  return {
+    provider: 'paypal',
+    providerEventId,
+    eventType,
+    eventTime: typeof event.create_time === 'string' ? event.create_time : undefined,
+    captureId: transaction?.seller_transaction_id ? String(transaction.seller_transaction_id) : undefined,
+    reference: [transaction?.custom, transaction?.invoice_number].find((v) => typeof v === 'string' && BOOKING_REFERENCE.test(v)),
+    amountCents: money?.amountCents,
+    currency: money?.currency,
+    state: phase ? 'disputed' : 'unknown',
+    dispute: phase ? { phase, status, id: resource.dispute_id } : undefined,
+    payload: sanitize(event),
+  };
+}
+
+function refundDidNotHappen(eventType: string, status: string | undefined): boolean {
+  return eventType === 'PAYMENT.CAPTURE.REFUNDED' && (status === 'FAILED' || status === 'CANCELLED');
 }
 
 function stateFromEventType(eventType: string, status: PayPalCaptureStatus | undefined): PaymentState {
@@ -225,13 +273,13 @@ function stateFromEventType(eventType: string, status: PayPalCaptureStatus | und
     case 'PAYMENT.CAPTURE.PENDING':
       return 'capture_pending';
     case 'PAYMENT.CAPTURE.REFUNDED':
-      return 'refunded';
+      // The resource is the REFUND, with a refund's status. A pending one is
+      // not money returned yet; PayPal reports it again when it completes.
+      return refundDidNotHappen(eventType, status) || status === 'PENDING' ? 'unknown' : 'refunded';
     case 'PAYMENT.CAPTURE.REVERSED':
-      return 'refunded';
+      return 'disputed';
     case 'CHECKOUT.ORDER.APPROVED':
       return 'approved';
-    case 'CUSTOMER.DISPUTE.CREATED':
-      return 'disputed';
     default:
       return 'unknown';
   }
@@ -246,7 +294,9 @@ function stateFromEventType(eventType: string, status: PayPalCaptureStatus | und
  * digits of a card and its brand), `shipping`, and `links` (which carry
  * absolute API URLs).
  *
- * What is kept is what reconciliation needs: ids, an amount, a status, a time.
+ * What is kept is what reconciliation needs: ids, an amount, a status, a time,
+ * the fee PayPal kept, and which capture a dispute is about. Of a dispute's
+ * `custom` and `invoice_number` only a value shaped like our own reference.
  */
 export function sanitize(event: PayPalWebhookEvent): Record<string, unknown> {
   const resource = event.resource ?? {};
@@ -268,6 +318,25 @@ export function sanitize(event: PayPalWebhookEvent): Record<string, unknown> {
       supplementary_data: resource.supplementary_data?.related_ids?.order_id
         ? { related_ids: { order_id: resource.supplementary_data.related_ids.order_id } }
         : undefined,
+      seller_receivable_breakdown: resource.seller_receivable_breakdown
+        ? {
+            gross_amount: keptAmount(resource.seller_receivable_breakdown.gross_amount),
+            paypal_fee: keptAmount(resource.seller_receivable_breakdown.paypal_fee),
+            net_amount: keptAmount(resource.seller_receivable_breakdown.net_amount),
+          }
+        : undefined,
+      dispute_id: resource.dispute_id,
+      dispute_amount: keptAmount(resource.dispute_amount),
+      dispute_outcome: resource.dispute_outcome?.outcome_code ? { outcome_code: resource.dispute_outcome.outcome_code } : undefined,
+      disputed_transactions: resource.disputed_transactions?.slice(0, 5).map((t) => ({
+        seller_transaction_id: t.seller_transaction_id,
+        custom: t.custom && BOOKING_REFERENCE.test(t.custom) ? t.custom : undefined,
+        invoice_number: t.invoice_number && BOOKING_REFERENCE.test(t.invoice_number) ? t.invoice_number : undefined,
+      })),
     },
   };
+}
+
+function keptAmount(amount: PayPalAmount | undefined): PayPalAmount | undefined {
+  return amount ? { currency_code: amount.currency_code, value: amount.value } : undefined;
 }

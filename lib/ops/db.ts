@@ -32,6 +32,7 @@ export interface OpsQuery {
 
 export interface OpsDb {
   from(table: string): OpsQuery;
+  rpc(name: string, args: Record<string, unknown>): PromiseLike<OpsDbResult>;
 }
 
 /** Which project and which table. Built by the helpers below, never by hand at a call site. */

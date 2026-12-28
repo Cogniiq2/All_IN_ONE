@@ -500,6 +500,17 @@ export async function findIntentByOrderId(orderId: string): Promise<IntentRecord
   return data ? toIntent(data as unknown as IntentRow) : null;
 }
 
+/** By the captured payment: how a PayPal dispute names a booking. */
+export async function findIntentByCaptureId(captureId: string): Promise<IntentRecord | null> {
+  const { data, error } = await supabaseAdmin()
+    .from('bolagio_booking_intents')
+    .select(INTENT_COLUMNS)
+    .eq('payment_capture_id', captureId)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? toIntent(data as unknown as IntentRow) : null;
+}
+
 export async function findIntentByProviderBookingId(id: string): Promise<IntentRecord | null> {
   const { data, error } = await supabaseAdmin()
     .from('bolagio_booking_intents')

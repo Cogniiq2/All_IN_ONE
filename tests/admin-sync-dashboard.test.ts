@@ -23,7 +23,7 @@ function input(over: Partial<AlertInput> = {}): AlertInput {
     now: NOW,
     queues: [],
     databaseReachable: true,
-    schedulers: (['reconcile', 'operations', 'inventory_sync', 'reservation_sync'] as const).map((job) => ({
+    schedulers: (['reconcile', 'operations', 'hold_sweep', 'inventory_sync', 'reservation_sync'] as const).map((job) => ({
       job, started_at: ago(60_000), finished_at: ago(60_000), ok: true, report: null, error: null, worker: null,
     })),
     attention: [],

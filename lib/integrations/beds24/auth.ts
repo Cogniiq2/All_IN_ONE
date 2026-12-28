@@ -26,7 +26,7 @@ import 'server-only';
  * in a `NEXT_PUBLIC_` variable.
  */
 
-import { beds24Config } from '@/lib/booking/config';
+import { beds24Config, providerTimeoutMs } from '@/lib/booking/config';
 import { ProviderError } from '@/lib/integrations/provider';
 
 interface CachedToken {
@@ -49,27 +49,41 @@ export async function getAccessToken(): Promise<string> {
     // In live mode this is a configuration failure, not an availability
     // answer. It surfaces as "live availability is temporarily unavailable",
     // never as an empty calendar.
-    throw new ProviderError('unavailable', 'Beds24 refresh token is not configured');
+    throw new ProviderError('unavailable', 'Beds24 refresh token is not configured', undefined, 'configuration');
   }
 
+  // Bounded like every other Beds24 call: without this, a token endpoint that
+  // never answers would hold a checkout or a scheduled job open indefinitely.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), providerTimeoutMs('beds24'));
   let response: Response;
+  let body: { token?: string; expiresIn?: number };
   try {
     response = await fetch(`${baseUrl}/authentication/token`, {
       method: 'GET',
       headers: { accept: 'application/json', refreshToken },
       cache: 'no-store',
+      signal: controller.signal,
     });
+    if (!response.ok) {
+      const kind =
+        response.status === 429 ? 'rate_limit' : response.status >= 500 ? 'server' : response.status === 400 || response.status === 401 || response.status === 403 ? 'auth' : 'response';
+      throw new ProviderError('unavailable', `Beds24 token request returned ${response.status}`, undefined, kind);
+    }
+    body = (await response.json()) as { token?: string; expiresIn?: number };
   } catch (cause) {
-    throw new ProviderError('unavailable', `Beds24 token request failed: ${String(cause)}`);
+    if (cause instanceof ProviderError) throw cause;
+    throw new ProviderError(
+      'unavailable',
+      controller.signal.aborted ? 'Beds24 token request timed out' : `Beds24 token request failed: ${String(cause)}`,
+      undefined,
+      controller.signal.aborted ? 'timeout' : 'network'
+    );
+  } finally {
+    clearTimeout(timer);
   }
-
-  if (!response.ok) {
-    throw new ProviderError('unavailable', `Beds24 token request returned ${response.status}`);
-  }
-
-  const body = (await response.json()) as { token?: string; expiresIn?: number };
   if (!body.token) {
-    throw new ProviderError('unavailable', 'Beds24 token response carried no token');
+    throw new ProviderError('unavailable', 'Beds24 token response carried no token', undefined, 'response');
   }
 
   // Beds24 documents expiresIn in seconds. A missing value is treated as a

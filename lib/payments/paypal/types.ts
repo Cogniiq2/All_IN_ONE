@@ -135,6 +135,13 @@ export interface PayPalWebhookResource {
   amount?: PayPalAmount;
   purchase_units?: PayPalPurchaseUnit[];
   supplementary_data?: { related_ids?: { order_id?: string } };
+  /** On a completed capture: what PayPal kept. The only place its fee is reported to us. */
+  seller_receivable_breakdown?: { gross_amount?: PayPalAmount; paypal_fee?: PayPalAmount; net_amount?: PayPalAmount };
+  /* ── A dispute (`CUSTOMER.DISPUTE.*`) has its own shape: no `id`, no `amount`. ── */
+  dispute_id?: string;
+  dispute_amount?: PayPalAmount;
+  dispute_outcome?: { outcome_code?: string };
+  disputed_transactions?: Array<{ seller_transaction_id?: string; custom?: string; invoice_number?: string }>;
 }
 
 /** Event types this system acts on. Anything else is stored and ignored. */
@@ -145,7 +152,9 @@ export const HANDLED_EVENT_TYPES = [
   'PAYMENT.CAPTURE.REVERSED',
   'PAYMENT.CAPTURE.PENDING',
   'CHECKOUT.ORDER.APPROVED',
-  // Recorded so a dispute is visible operationally. Nothing is automated off
-  // it — dispute handling is a business process, not a webhook branch.
+  // A dispute marks the payment `disputed`, which blocks a refund on top of
+  // it, and goes to a person. Answering it is a business process.
   'CUSTOMER.DISPUTE.CREATED',
+  'CUSTOMER.DISPUTE.UPDATED',
+  'CUSTOMER.DISPUTE.RESOLVED',
 ] as const;

@@ -22,7 +22,7 @@ import 'server-only';
  * ══════════════════════════════════════════════════════════════════════════
  */
 
-import { recordCapture, recordRefundOutcome, transitionIntent, type CaptureOutcome } from '@/lib/booking/commands';
+import { recordCapture, recordDispute, recordExternalRefund, recordRefundOutcome, transitionIntent, type CaptureOutcome } from '@/lib/booking/commands';
 
 import { requireDirectBooking, BookingError, requireIntent } from '@/lib/booking/service';
 import { finalizeBooking, holdLostReason } from '@/lib/booking/finalization';
@@ -39,6 +39,8 @@ import {
   operationKey,
   trackedCall,
   UncertainOperationError,
+  UnresolvedOperationError,
+  concurrentOutcome,
 } from '@/lib/ops/external-operations';
 import {
   AttemptClosedError,
@@ -110,6 +112,21 @@ function holdRemainingMs(holdExpiresAt: string | null | undefined, now = Date.no
   return Number.isFinite(at) ? at - now : 0;
 }
 
+/** How long a request waits for a concurrent one to record its order: five reads, 100 ms apart. */
+const RECORDING_READS = 5;
+const RECORDING_PAUSE_MS = 100;
+
+/** The booking as soon as it names this order, else its latest state. */
+async function orderRecordedElsewhere(intent: IntentRecord, orderId: string): Promise<IntentRecord> {
+  let current = intent;
+  for (let read = 0; read < RECORDING_READS; read += 1) {
+    if (read > 0) await new Promise((resolve) => setTimeout(resolve, RECORDING_PAUSE_MS));
+    current = await requireIntent(intent.reference);
+    if (current.paymentOrderId === orderId) break;
+  }
+  return current;
+}
+
 export async function createPaymentOrder(
   reference: string,
   provider: PaymentProvider,
@@ -156,6 +173,12 @@ export async function createPaymentOrder(
       open.amountCents === intent.quotedTotalCents &&
       open.currency === intent.currency.toUpperCase()
   );
+  if (open && sameOffer && open.providerObjectId && open.providerObjectId !== intent.paymentOrderId) {
+    // A double click: the other request has its order and is about to record it
+    // on the booking (or did, after we read the row). Retiring that order would
+    // leave the guest paying one we no longer accept.
+    intent = await orderRecordedElsewhere(intent, open.providerObjectId);
+  }
   if (open && sameOffer && open.providerObjectId && open.providerObjectId === intent.paymentOrderId) {
     const reused = await reuseOrder(intent, open.providerObjectId, logger);
     if (reused) return reused;
@@ -237,6 +260,18 @@ export async function createPaymentOrder(
         })
     );
   } catch (cause) {
+    if (cause instanceof UnresolvedOperationError) {
+      // Another request is creating this very order. Its answer is ours.
+      const other = await concurrentOutcome(key);
+      if (other.outcome === 'succeeded' && other.resourceId) {
+        const current = await orderRecordedElsewhere(intent, other.resourceId);
+        const reused = current.paymentOrderId === other.resourceId ? await reuseOrder(current, other.resourceId, logger) : null;
+        if (reused) return reused;
+        throw new BookingError('pending_verification');
+      }
+      if (other.outcome === 'failed') throw new BookingError('payment_handoff_failed');
+      if (other.outcome === 'running') throw new BookingError('pending_verification');
+    }
     if (cause instanceof UncertainOperationError) {
       /*
        * An order may exist at the provider that we have no id for. Retrying
@@ -303,6 +338,22 @@ export async function createPaymentOrder(
     logger
   );
 
+  const handle: OrderHandle = {
+    provider,
+    orderId: order.orderId,
+    approveUrl: order.approveUrl,
+    clientSecret: order.clientSecret,
+    amountCents: attempt.amountCents,
+    currency: attempt.currency,
+    reference,
+  };
+  if (!next && (await orderRecordedElsewhere(intent, order.orderId)).paymentOrderId === order.orderId) {
+    // The other half of a double click recorded this very order: both requests
+    // share the attempt, so the provider gave both the same one.
+    logger.info('payment.order', { reference, orderId: order.orderId, paymentProvider: provider, outcome: 'recorded_concurrently' });
+    return handle;
+  }
+
   logger.info('payment.order', {
     reference,
     orderId: order.orderId,
@@ -320,15 +371,7 @@ export async function createPaymentOrder(
     throw new BookingError('pending_verification');
   }
 
-  return {
-    provider,
-    orderId: order.orderId,
-    approveUrl: order.approveUrl,
-    clientSecret: order.clientSecret,
-    amountCents: attempt.amountCents,
-    currency: attempt.currency,
-    reference,
-  };
+  return handle;
 }
 
 /**
@@ -563,6 +606,24 @@ export async function capturePaymentOrder(
         })
     );
   } catch (cause) {
+    if (cause instanceof UnresolvedOperationError) {
+      // The same capture is running in another request (a double click, the
+      // return page beside the checkout). Marking the payment unknown here
+      // would overwrite what that request is about to record, and page someone.
+      const other = await concurrentOutcome(key);
+      if (other.outcome === 'failed') throw new BookingError('payment_handoff_failed');
+      if (other.outcome === 'running') throw new BookingError('pending_verification');
+      if (other.outcome === 'succeeded') {
+        for (let read = 0; read < RECORDING_READS; read += 1) {
+          if (read > 0) await new Promise((resolve) => setTimeout(resolve, RECORDING_PAUSE_MS));
+          const current = await requireIntent(reference);
+          if (current.paymentStatus !== intent.paymentStatus || current.status !== intent.status) {
+            return { status: current.status, paymentStatus: current.paymentStatus };
+          }
+        }
+        throw new BookingError('pending_verification');
+      }
+    }
     if (cause instanceof UncertainOperationError) {
       /*
        * The money may have moved. This is the one place where the wrong
@@ -808,7 +869,8 @@ export async function applyCapture(
  *
  * ── Resolving a reference ────────────────────────────────────────────────
  * An event carries our reference in `custom_id` — usually. When it does not,
- * the order id is looked up instead. An event we cannot attribute to a booking
+ * the order id is looked up instead, then the capture id (all a PayPal dispute
+ * names). An event we cannot attribute to a booking
  * is NOT discarded: it is an orphan payment, which is a severity-2 operational
  * fact, and silently dropping it is how a guest's money goes missing.
  */
@@ -816,7 +878,7 @@ export async function processPaymentEvent(
   event: VerifiedPaymentEvent,
   logger: BookingLogger
 ): Promise<'applied' | 'ignored' | 'escalated'> {
-  const reference = event.reference ?? (await referenceForOrder(event.orderId));
+  const reference = event.reference ?? (await referenceForOrder(event.orderId)) ?? (await referenceForCapture(event.captureId));
 
   if (!reference) {
     logger.error('payment.event', undefined, {
@@ -849,6 +911,33 @@ export async function processPaymentEvent(
     }
     logger.info('payment.event', { reference, eventType: event.eventType, orderId: event.orderId, outcome: 'ignored_retired_order' });
     return 'ignored';
+  }
+
+  /*
+   * A refund or a dispute of ANOTHER payment for this booking — a second
+   * capture that was refused and is being given back. It is not this
+   * payment's money: counting it would call a paid stay refunded.
+   */
+  if (foreignOrder && (event.refundFailed || event.dispute || event.state === 'refunded' || event.state === 'partially_refunded')) {
+    await queueReconciliation(intent.id, event.dispute ? 'PAYMENT_DISPUTED' : 'PAYMENT_REFUNDED', event.dispute ? 1 : 3, {
+      eventId: event.providerEventId,
+      retiredOrder: true,
+    });
+    return 'escalated';
+  }
+
+  if (event.refundFailed) {
+    const failed = event.captureId
+      ? await recordRefundOutcome(
+          intent.id,
+          { outcome: 'failed', refundId: event.captureId, amountCents: event.amountCents, error: `provider: ${event.eventType}` },
+          logger
+        )
+      : { ok: false };
+    if (failed.ok) return 'applied';
+    // Not a refund this ledger knows as ours: a person looks, nothing changes.
+    await queueReconciliation(intent.id, 'PAYMENT_REFUND_FAILED', 1, { eventId: event.providerEventId });
+    return 'escalated';
   }
 
   switch (event.state) {
@@ -939,89 +1028,66 @@ export async function processPaymentEvent(
 
     case 'refunded':
     case 'partially_refunded': {
-      // A provider that reports each refund on its own (Stripe's Refund
-      // object) cannot say whether it was the whole payment; the amount can.
-      const refundState =
-        event.state === 'refunded' && event.amountCents !== undefined && intent.paidAmountCents !== null &&
-        event.amountCents < intent.paidAmountCents
-          ? 'partially_refunded'
-          : event.state;
+      /*
+       * A dispute is never refund evidence (R-01): the provider took the money
+       * back on the card holder's behalf, it did not execute OUR refund. No
+       * mapper reports one as `refunded`; this keeps a stored event read by an
+       * older mapper from settling a decided refund either.
+       */
+      if (event.eventType.startsWith('charge.dispute.') || event.eventType === 'PAYMENT.CAPTURE.REVERSED') {
+        await recordDispute(intent.id, { phase: 'funds_withdrawn', amountCents: event.amountCents, eventId: event.providerEventId }, logger);
+        return 'escalated';
+      }
+      if (!event.captureId || !event.amountCents) {
+        // A refund that names neither itself nor its amount cannot be counted.
+        await queueReconciliation(intent.id, 'PAYMENT_REFUNDED', 1, { eventId: event.providerEventId });
+        return 'escalated';
+      }
       /*
        * Our own refund, arriving as evidence. If the ledger says a refund is
        * pending, its outcome was lost, or one was DECIDED and not yet executed
        * (done by hand at the provider while execution is gated off), the
        * provider's refund id and amount settle it — through the same command
-       * the saga uses, so the two can never disagree. The command refuses when
-       * no cancellation was authorised, which is what makes anything else
-       * somebody's dashboard refund: see below.
+       * the saga uses, so the two can never disagree. The event's capture id
+       * IS the refund id: PayPal's PAYMENT.CAPTURE.REFUNDED resource is the
+       * refund, and the Stripe mapper puts the Refund's id there.
        */
-      /*
-       * A dispute is never refund evidence (R-01): the provider took the money
-       * back on the card holder's behalf, it did not execute OUR refund. The
-       * mapper no longer reports one as `refunded`; this guard keeps a stored
-       * event read by an older mapper from settling a decided refund either.
-       */
-      if (event.eventType.startsWith('charge.dispute.')) {
-        await queueReconciliation(intent.id, 'PAYMENT_DISPUTED', 1, { eventId: event.providerEventId });
-        return 'escalated';
-      }
-      let amountMismatch = false;
-      if ((intent.refundState === 'pending' || intent.refundState === 'unknown' || intent.refundState === 'completed' || intent.refundState === 'required') && event.captureId && event.amountCents) {
-        // The event's capture id IS the refund id: PayPal's PAYMENT.CAPTURE.REFUNDED
-        // resource is the refund, and the Stripe mapper puts the Refund's id there.
+      let needsPerson = false;
+      if (intent.refundState === 'pending' || intent.refundState === 'unknown' || intent.refundState === 'completed' || intent.refundState === 'required') {
         const settled = await recordRefundOutcome(
           intent.id,
           { outcome: 'completed', refundId: event.captureId, amountCents: event.amountCents, source: 'webhook' },
           logger
         );
-        // Recorded, or the same evidence again: nothing more to do. A second,
-        // DIFFERENT refund on one capture was queued for a person by the command.
-        if (settled.ok) return 'applied';
-        if (settled.code === 'PAYMENT_REFUND_DUPLICATE') return 'escalated';
-        /*
-         * Evidence of a DIFFERENT amount than the refund that was decided (a
-         * dashboard refund of another sum). The command refused to complete
-         * the decided refund and queued REFUND_AMOUNT_MISMATCH for a person;
-         * the money that did move is still recorded below, as a fact.
-         */
-        amountMismatch = settled.code === 'REFUND_AMOUNT_MISMATCH';
+        // Recorded, or the same evidence again: nothing more to do.
+        if (settled.ok || settled.code === 'EXTERNAL_REFUND_ALREADY_RECORDED') return 'applied';
+        // Another amount than was decided, or a second refund on one capture:
+        // the command queued a person. The money that moved is counted below.
+        needsPerson = settled.code === 'REFUND_AMOUNT_MISMATCH' || settled.code === 'PAYMENT_REFUND_DUPLICATE';
       }
       /*
-       * A refund does not cancel a reservation. Whether the guest still has
-       * their stay is a business decision — a partial refund for a shortened
-       * stay is a perfectly normal thing. So: record it, emit an event,
-       * escalate to a human, change nothing about the booking.
+       * Somebody's dashboard refund. It does not cancel a reservation: a
+       * partial refund for a shortened stay is a perfectly normal thing. So:
+       * count it, tell the team, change nothing about the booking.
        */
-      await transitionIntent(
-        intent.id,
-        {
-          expected: intent.status,
-          to: intent.status,
-          reason: 'refund_recorded',
-          patch: { paymentStatus: refundState, reconciliationState: 'manual' },
-          outbox: {
-            type: 'payment.refunded',
-            payload: {
-              reference,
-              amountCents: event.amountCents,
-              currency: event.currency,
-              partial: refundState === 'partially_refunded',
-            },
-          },
-        },
-        logger
-      );
-      await queueReconciliation(intent.id, 'PAYMENT_REFUNDED', 3, { eventId: event.providerEventId });
-      return amountMismatch ? 'escalated' : 'applied';
+      await recordExternalRefund(intent.id, { refundId: event.captureId, amountCents: event.amountCents, eventId: event.providerEventId }, logger);
+      return needsPerson ? 'escalated' : 'applied';
     }
 
     case 'disputed':
-      // Every step of a dispute (opened, funds withdrawn or reinstated,
-      // closed) goes to a person, with the step named. Nothing is automated.
-      await queueReconciliation(intent.id, 'PAYMENT_DISPUTED', 1, {
-        eventId: event.providerEventId,
-        ...(event.dispute ? { disputePhase: event.dispute.phase, disputeStatus: event.dispute.status } : {}),
-      });
+      // Every step goes to a person, with the step named. The payment is
+      // marked, so nothing refunds it a second time meanwhile.
+      await recordDispute(
+        intent.id,
+        {
+          disputeId: event.dispute?.id,
+          phase: event.dispute?.phase ?? 'created',
+          status: event.dispute?.status,
+          amountCents: event.amountCents,
+          eventId: event.providerEventId,
+        },
+        logger
+      );
       return 'escalated';
 
     default:
@@ -1039,4 +1105,10 @@ async function referenceForOrder(orderId: string | undefined): Promise<string | 
   const { findIntentByOrderId } = await import('@/lib/booking/repository');
   const intent = await findIntentByOrderId(orderId);
   return intent?.reference ?? null;
+}
+
+async function referenceForCapture(captureId: string | undefined): Promise<string | null> {
+  if (!captureId) return null;
+  const { findIntentByCaptureId } = await import('@/lib/booking/repository');
+  return (await findIntentByCaptureId(captureId))?.reference ?? null;
 }

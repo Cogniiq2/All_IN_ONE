@@ -34,7 +34,8 @@ import 'server-only';
  *                                              a refund an operator decided (R-01). Withdrawn
  *                                              funds are a reversal the finance view books from
  *                                              the stored event type.
- *   anything else, and refund statuses other than succeeded → unknown (stored, never acted on)
+ *   refund.failed, or a refund failed/canceled → unknown + `refundFailed` (the refund did not happen)
+ *   anything else, and a pending refund      → unknown (stored, never acted on)
  *
  * ── What is persisted ────────────────────────────────────────────────────
  * `sanitizeStripeEvent` is an ALLOW LIST. No billing details, email, name,
@@ -248,6 +249,7 @@ export function mapStripeEvent(event: StripeEventLike): VerifiedPaymentEvent | n
       amountCents: m?.amountCents,
       currency: m?.currency,
       state: eventType !== 'refund.failed' && refund.status === 'succeeded' ? 'refunded' : 'unknown',
+      ...(eventType === 'refund.failed' || refund.status === 'failed' || refund.status === 'canceled' ? { refundFailed: true } : {}),
     };
   }
 
@@ -263,7 +265,7 @@ export function mapStripeEvent(event: StripeEventLike): VerifiedPaymentEvent | n
       currency: m?.currency,
       // Every step of a dispute is a dispute — a person's matter, never a refund.
       state: phase ? 'disputed' : 'unknown',
-      dispute: phase ? { phase, status: typeof dispute.status === 'string' ? dispute.status : undefined } : undefined,
+      dispute: phase ? { phase, status: typeof dispute.status === 'string' ? dispute.status : undefined, id: idOf((dispute as { id?: string }).id) } : undefined,
     };
   }
 

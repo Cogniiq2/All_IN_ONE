@@ -186,7 +186,9 @@ async function drainPaymentInbox(logger: BookingLogger, limit: number): Promise<
         await settlePaymentEvent(row.id, true);
         continue;
       }
-      const outcome = await processPaymentEvent(mapped, logger);
+      // Ingress attributed the event (an abandoned order is found through its
+      // attempt, which the intent no longer points at): keep that answer.
+      const outcome = await processPaymentEvent(mapped.reference || !row.reference ? mapped : { ...mapped, reference: row.reference }, logger);
       await settlePaymentEvent(row.id, outcome !== 'escalated', outcome === 'escalated' ? 'escalated' : undefined);
       processed += 1;
     } catch (cause) {
@@ -371,6 +373,7 @@ async function handle(job: ReconciliationJobRow, logger: BookingLogger): Promise
     // Queued by the database itself (bolagio_record_refund_outcome, #17):
     // refund evidence of an amount other than the decided refund.
     case 'REFUND_AMOUNT_MISMATCH':
+    case 'REFUND_EXCEEDS_PAYMENT':
       return 'escalated';
 
     default:
@@ -547,6 +550,14 @@ async function resolveUncertainRefund(intent: IntentRecord, logger: BookingLogge
 
   const completed = (order.refunds ?? []).find((r) => r.state === 'refunded' && r.amountCents === intent.refundRequiredCents);
   if (!completed) {
+    // The provider lists the refund and says it failed, with none of that
+    // amount made or under way: that IS the outcome.
+    const same = (order.refunds ?? []).filter((r) => r.amountCents === intent.refundRequiredCents);
+    if (same.length > 0 && same.every((r) => r.state === 'denied')) {
+      await completeOperation(operationKey.paymentRefund(provider, intent.paymentCaptureId), 'failed', undefined, 'provider read: the refund failed').catch(() => undefined);
+      await recordRefundOutcome(intent.id, { outcome: 'failed', refundId: same[0].refundId, amountCents: same[0].amountCents, error: 'provider read: the refund failed' }, logger);
+      return 'escalated';
+    }
     logger.warn('payment.refund', { reference: intent.reference, orderId: order.orderId, outcome: 'no_refund_listed' });
     return 'retry';
   }
@@ -732,6 +743,18 @@ async function resolveStaleHold(intent: IntentRecord, logger: BookingLogger): Pr
     decision = await evaluateLease(withdrawn, logger);
     if (decision.action === 'wait') return 'retry';
     intent = withdrawn;
+  }
+
+  if (decision.action === 'hold' && (intent.paymentStatus === 'capture_pending' || intent.paymentStatus === 'unknown') && intent.paymentOrderId && !isPaidSide(intent.status)) {
+    // The answer is at the provider. Escalating without reading it left nights
+    // blocked behind a decline, and a completed capture unapplied.
+    const read = await resolveUncertainPayment(intent, logger);
+    if (read !== 'resolved') return read;
+    const after = await findIntentByReference(intent.reference);
+    if (!after || isPaidSide(after.status)) return 'resolved';
+    // Still under review there: the nights stay held, and a person knows.
+    if (after.paymentStatus === 'capture_pending' || after.paymentStatus === 'unknown') return 'escalated';
+    return 'retry';
   }
 
   if (decision.action === 'hold') return 'escalated';

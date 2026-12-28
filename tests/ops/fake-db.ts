@@ -30,7 +30,12 @@ export function fakeDb(options: { rows?: Record<string, unknown[]>; failOn?: str
     return c;
   }
 
+  const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
   const db: OpsDb = {
+    rpc(name: string, args: Record<string, unknown>) {
+      calls.push({ name, args });
+      return Promise.resolve(options.failOn?.includes(name) ? { data: null, error: { code: 'XX000', message: 'forced' } } : { data: true, error: null });
+    },
     from(table: string) {
       return {
         insert(values: object | object[]) {
@@ -61,5 +66,5 @@ export function fakeDb(options: { rows?: Record<string, unknown[]>; failOn?: str
       };
     },
   };
-  return { db, writes };
+  return { db, writes, calls };
 }

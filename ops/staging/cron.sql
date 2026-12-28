@@ -6,7 +6,7 @@
 --        -v secret="$BOOKING_SYNC_SECRET" \
 --        -f ops/staging/cron.sql
 --
--- Idempotent: unschedules the three jobs if they exist, then schedules them.
+-- Idempotent: unschedules the four jobs if they exist, then schedules them.
 -- The secret is stored as a DATABASE SETTING (app.booking_sync_secret), not in
 -- cron.job's command text, so `select * from cron.job` never shows it.
 -- Requires pg_cron and pg_net (Supabase: enable under Database → Extensions).
@@ -33,7 +33,7 @@ alter database postgres set app.site_url = :'site_url';
 
 -- unschedule if exists (cron.unschedule raises on an unknown name, hence the lookup)
 select cron.unschedule(jobid) from cron.job
- where jobname in ('bolagio-reconcile', 'bolagio-inventory-sync', 'bolagio-reservation-sync');
+ where jobname in ('bolagio-reconcile', 'bolagio-hold-sweep', 'bolagio-inventory-sync', 'bolagio-reservation-sync');
 
 select cron.schedule('bolagio-reconcile', '*/3 * * * *', $$
   select net.http_post(
@@ -42,6 +42,18 @@ select cron.schedule('bolagio-reconcile', '*/3 * * * *', $$
                                   'x-bolagio-signature', current_setting('app.booking_sync_secret')),
     body    := '{"limit":25}'::jsonb,
     timeout_milliseconds := 60000);
+$$);
+
+-- Unpaid holds give their nights back. Its own job, so that neither a slow nor
+-- a failing Beds24 refresh can delay it; it reads the database first and calls
+-- Beds24 only for a hold it releases.
+select cron.schedule('bolagio-hold-sweep', '*/5 * * * *', $$
+  select net.http_post(
+    url     := current_setting('app.site_url') || '/api/booking/holds/sweep',
+    headers := jsonb_build_object('content-type','application/json',
+                                  'x-bolagio-signature', current_setting('app.booking_sync_secret')),
+    body    := '{}'::jsonb,
+    timeout_milliseconds := 30000);
 $$);
 
 select cron.schedule('bolagio-inventory-sync', '*/30 * * * *', $$
@@ -62,7 +74,7 @@ $$);
 --
 -- Hourly, not every few minutes. The webhook already covers latency, so a
 -- tighter schedule would buy nothing and spend the Beds24 rate limit on a
--- read whose answer has not changed. `docs/schedulers.md` quotes 20 minutes;
+-- read whose answer has not changed;
 -- hourly is the deliberate production setting now that the webhook is proven
 -- live for both properties, and the alert threshold (2 h) still catches a
 -- schedule that has stopped.
@@ -84,4 +96,4 @@ $$);
 
 \echo '── scheduled jobs (the secret is not in the command text) ──'
 select jobid, jobname, schedule, active from cron.job where jobname like 'bolagio-%' order by jobname;
-\echo 'after ten minutes: select * from bolagio_scheduler_status;  — expect reconcile, operations, inventory_sync'
+\echo 'after ten minutes: select * from bolagio_scheduler_status;  — expect reconcile, operations, hold_sweep (inventory_sync after 30 minutes)'

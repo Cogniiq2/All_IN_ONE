@@ -42,7 +42,7 @@ export type RefundExecutionResult =
   | { outcome: 'completed'; refundId: string; amountCents: number; intent: IntentRecord }
   | { outcome: 'unknown'; intent: IntentRecord }
   | { outcome: 'failed'; intent: IntentRecord; issue?: string }
-  | { outcome: 'refused'; code: 'EXECUTION_DISABLED' | 'NOT_FOUND' | 'REFUND_ALREADY_COMPLETED' | 'REFUND_IN_PROGRESS' | 'REFUND_NOT_REQUIRED' | 'NO_CAPTURE' | 'AUTHORIZATION_REQUIRED' | 'UNRESOLVED_PREVIOUS_ATTEMPT'; intent: IntentRecord };
+  | { outcome: 'refused'; code: 'EXECUTION_DISABLED' | 'NOT_FOUND' | 'REFUND_ALREADY_COMPLETED' | 'REFUND_IN_PROGRESS' | 'REFUND_NOT_REQUIRED' | 'NO_CAPTURE' | 'AUTHORIZATION_REQUIRED' | 'PAYMENT_DISPUTED' | 'REFUND_EXCEEDS_PAYMENT' | 'UNRESOLVED_PREVIOUS_ATTEMPT'; intent: IntentRecord };
 
 /**
  * Execute the refund a cancellation decided.

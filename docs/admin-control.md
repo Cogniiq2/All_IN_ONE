@@ -390,7 +390,7 @@ The Health page's **Email** card now reads the core sender: not configured → u
 24 h → unknown; otherwise the failure rate.
 
 **Run now** (`lib/admin/run-now.ts`, `lib/admin/automation-actions.ts`): `mail.outbox`, `recon.recent`,
-`ops.incidents`, `beds24.inventory`, `booking.reconcile` (also needs `run_reconciliation_pass`) and
+`ops.incidents`, `beds24.inventory`, `booking.holds`, `booking.reconcile` (also needs `run_reconciliation_pass`) and
 `payments.fees`. Each is exactly the scheduler's job (`runScheduledJob`, inside `beat()`, so the
 heartbeat records the run; a job whose prerequisites are missing is skipped and writes no heartbeat).
 Refused in the preview demo and on demonstration data ("Preview — read-only"); at most once a minute per

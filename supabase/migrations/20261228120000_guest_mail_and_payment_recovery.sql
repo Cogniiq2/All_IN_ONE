@@ -591,6 +591,31 @@ begin
   end if;
 
   if p_outcome = 'failed' then
+    -- A dashboard refund that failed: the figure it added is taken off again.
+    if p_refund_id is not null and exists (
+      select 1 from bolagio_booking_intent_events e
+       where e.intent_id = p_intent_id and e.reason = 'external_refund' and e.detail->>'refund_id' = p_refund_id) then
+      if exists (select 1 from bolagio_booking_intent_events e
+                  where e.intent_id = p_intent_id and e.reason = 'external_refund_reverted' and e.detail->>'refund_id' = p_refund_id) then
+        return jsonb_build_object('ok', true, 'duplicate', true);
+      end if;
+      update bolagio_booking_intents set external_refunded_cents = greatest(0, external_refunded_cents - (
+        select (e.detail->>'amount_cents')::integer from bolagio_booking_intent_events e
+         where e.intent_id = p_intent_id and e.reason = 'external_refund' and e.detail->>'refund_id' = p_refund_id limit 1))
+      where id = p_intent_id returning * into v_row;
+      insert into bolagio_booking_intent_events (intent_id, from_status, to_status, reason, correlation_id, detail)
+      values (p_intent_id, v_row.status, v_row.status, 'external_refund_reverted', p_correlation_id, jsonb_build_object('refund_id', left(p_refund_id, 200)));
+      if v_row.payment_status <> 'disputed' then
+        perform bolagio_booking_transition(p_intent_id, v_row.status, v_row.status, 'refund_reverted',
+          jsonb_build_object('payment_status', 'unknown'), p_correlation_id);
+        perform bolagio_booking_transition(p_intent_id, v_row.status, v_row.status, 'refund_reverted',
+          jsonb_build_object('payment_status', case when v_row.refunded_amount_cents + v_row.external_refunded_cents > 0 then 'partially_refunded' else 'paid' end),
+          p_correlation_id);
+      end if;
+      perform bolagio_queue_reconciliation(p_intent_id, 'PAYMENT_REFUND_FAILED', 1,
+        jsonb_build_object('refund_id', left(p_refund_id, 200), 'reverted', true, 'external', true));
+      return jsonb_build_object('ok', true, 'reverted', true);
+    end if;
     -- A provider can report a refund as made and take that back later (the
     -- card is closed; the money returns to our balance). Named by its id, it
     -- re-opens exactly the refund it is about, and nothing else.
@@ -604,6 +629,7 @@ begin
         refunded_amount_cents = greatest(0, refunded_amount_cents - coalesce(refund_required_cents, 0))
       where id = p_intent_id;
       perform set_config('bolagio.refund_ok', 'no', true);
+      if v_row.payment_status <> 'disputed' then
       -- `unknown` is the only payment state a refunded row may leave to; the
       -- capture itself still stands, so the row says paid (or partly refunded).
       perform bolagio_booking_transition(p_intent_id, v_row.status, v_row.status, 'refund_reverted',
@@ -611,9 +637,15 @@ begin
       perform bolagio_booking_transition(p_intent_id, v_row.status, v_row.status, 'refund_reverted',
         jsonb_build_object('payment_status', case when v_row.external_refunded_cents > 0 then 'partially_refunded' else 'paid' end),
         p_correlation_id);
+      end if;
       perform bolagio_queue_reconciliation(p_intent_id, 'PAYMENT_REFUND_FAILED', 1,
         jsonb_build_object('refund_id', left(p_refund_id, 200), 'reverted', true, 'error', left(p_error, 200)));
       return jsonb_build_object('ok', true, 'refund_state', 'failed', 'reverted', true);
+    end if;
+    -- Evidence about a refund of another sum says nothing about ours. Reading
+    -- it as our failure would let the same money be refunded twice.
+    if p_amount_cents is not null and p_amount_cents is distinct from v_row.refund_required_cents then
+      return jsonb_build_object('ok', false, 'code', 'REFUND_AMOUNT_MISMATCH', 'outstanding_cents', v_row.refund_required_cents);
     end if;
     if v_row.refund_state not in ('pending','unknown','failed') then
       return jsonb_build_object('ok', false, 'code', 'REFUND_NOT_IN_PROGRESS', 'refund_state', v_row.refund_state);

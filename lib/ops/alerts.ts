@@ -77,6 +77,9 @@ export interface AlertReport {
 export const SCHEDULER_INTERVAL_MS: Readonly<Record<SchedulerStatusRow['job'], number>> = {
   reconcile: 15 * 60_000,
   operations: 15 * 60_000,
+  // Every five minutes. An overdue sweep means unpaid holds keep nights
+  // closed on every channel, so three missed ticks are worth an alert.
+  hold_sweep: 15 * 60_000,
   inventory_sync: 2 * 60 * 60_000,
   // The reservation import. The Beds24 webhook refreshes a changed booking
   // within seconds, so this is the floor under it rather than the only path;
@@ -264,7 +267,7 @@ export function deriveAlerts(input: AlertInput): AlertReport {
       level: 'HIGH',
       code: 'INVENTORY_SYNC_FAILING',
       title: 'Inventory sync failing',
-      detail: 'The last scheduled sync did not complete for every unit. The calendar serves the previous cache until it succeeds.',
+      detail: `The last scheduled sync did not complete for every unit. The calendar serves the previous cache until it succeeds.${syncFailureHint(sync.report)}`,
     });
   }
 
@@ -314,7 +317,7 @@ export function deriveAlerts(input: AlertInput): AlertReport {
     }
   }
 
-  for (const job of ['reconcile', 'inventory_sync', 'operations', 'reservation_sync'] as const) {
+  for (const job of ['reconcile', 'hold_sweep', 'inventory_sync', 'operations', 'reservation_sync'] as const) {
     const last = input.schedulers.find((s) => s.job === job);
     if (!last) {
       notInstrumented.push(`scheduler:${job} (no run recorded)`);
@@ -489,4 +492,23 @@ export function deriveAlerts(input: AlertInput): AlertReport {
   const counts: Record<AlertLevel, number> = { CRITICAL: 0, HIGH: 0, MEDIUM: 0 };
   for (const a of alerts) counts[a.level] += 1;
   return { alerts, notInstrumented, counts };
+}
+
+/** What each recorded cause means for the person who has to act (docs/schedulers.md "When a sync fails"). */
+const SYNC_FAILURE_ACTION: Readonly<Record<string, string>> = {
+  failed_configuration: 'the Beds24 refresh token is not configured on this deployment',
+  failed_auth: 'Beds24 refused the credentials: check the token and its scopes',
+  failed_rate_limit: 'the Beds24 credit limit was reached: wait, and do not start more syncs',
+  failed_timeout: 'Beds24 did not answer in time',
+  failed_network: 'Beds24 could not be reached',
+  failed_server: 'Beds24 answered with a server error',
+  failed_response: 'Beds24 answered with something unreadable',
+  failed_rejected: 'Beds24 refused the request: check the room mapping',
+  failed_internal: 'the fault is on our side (database or code), not Beds24',
+};
+
+function syncFailureHint(report: Record<string, unknown> | null): string {
+  if (!report) return '';
+  const causes = Object.keys(SYNC_FAILURE_ACTION).filter((k) => typeof report[k] === 'number' && (report[k] as number) > 0);
+  return causes.length ? ` Cause: ${causes.map((k) => SYNC_FAILURE_ACTION[k]).join('; ')}.` : '';
 }

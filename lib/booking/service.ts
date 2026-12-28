@@ -41,6 +41,7 @@ import { createLogger, type BookingLogger } from '@/lib/booking/logger';
 import { bookingIdempotencyKey, newBookingReference } from '@/lib/booking/reference';
 import {
   createIntent,
+  findExpiredHolds,
   findIntentByIdempotencyKey,
   findUnitBySlug,
   listBookableUnits,
@@ -75,7 +76,7 @@ import type {
 import { bookingProvider } from '@/lib/integrations/beds24';
 import { resolveCheckoutTerms } from '@/lib/legal/readiness';
 import { sameVersions, versionsOf as versionsOfTerms, type AcceptedTermsVersions } from '@/lib/legal/booking-terms';
-import { ProviderError } from '@/lib/integrations/provider';
+import { isTransientFailure, ProviderError, providerFailureKind, type ProviderFailureKind } from '@/lib/integrations/provider';
 
 /** Thrown out of the service; route handlers turn it into a JSON body. */
 export class BookingError extends Error {
@@ -719,57 +720,112 @@ export async function releaseIfHeld(
   await releaseHoldSaga(intent, reason, logger);
 }
 
+export interface HoldSweepOptions {
+  /** The clock the lease is judged against. Injected by tests. */
+  now?: Date;
+  /** Stop STARTING new releases after this many milliseconds; the rest wait for the next tick. */
+  budgetMs?: number;
+}
+
+export interface HoldSweepResult {
+  released: number;
+  /** Refused: payment evidence, or no way to rule it out. */
+  heldForPayment: number;
+  /** One hold's release threw. Recorded; the others still ran. */
+  failed: number;
+  /** Not started inside the budget. */
+  deferred: number;
+}
+
 /**
  * Sweep holds whose lease ran out.
  *
  * `evaluateLease` decides, not the clock. A lease running out is permission to
  * ASK whether the guest paid, never permission to cancel — see the header of
  * lib/booking/lease.ts for the ordering this protects against.
+ *
+ * Safe to run concurrently with itself, with reconciliation and with a
+ * payment: every release starts with a compare-and-set transition to
+ * `expired`, so of two sweeps exactly one proceeds. Each hold is isolated: one
+ * that throws is counted and the next is still tried.
  */
 export async function expireStaleHolds(
   intents: IntentRecord[],
-  logger: BookingLogger
-): Promise<{ released: number; heldForPayment: number }> {
-  let released = 0;
-  let heldForPayment = 0;
+  logger: BookingLogger,
+  options: HoldSweepOptions = {}
+): Promise<HoldSweepResult> {
+  const result: HoldSweepResult = { released: 0, heldForPayment: 0, failed: 0, deferred: 0 };
+  const started = Date.now();
 
   for (const intent of intents) {
-    const decision = await evaluateLease(intent, logger);
-    if (decision.action !== 'release') {
-      if (decision.action === 'hold') heldForPayment += 1;
+    if (options.budgetMs !== undefined && Date.now() - started >= options.budgetMs) {
+      result.deferred += 1;
       continue;
     }
-    const expired = await transitionIntent(
-      intent.id,
-      {
-        expected: intent.status,
-        to: 'expired',
-        reason: 'lease_expired',
-        patch: { lastFailureCode: 'BOOKING_LEASE_EXPIRED' },
-        outbox: {
-          type: 'booking.expired',
-          payload: { reference: intent.reference, unitSlug: intent.unitSlug },
-        },
-      },
-      logger
-    );
-    if (!expired) continue;
-    // Close the open payment attempt (withdrawing an uncaptured order) so a
-    // released hold never leaves a capturable order behind. Best-effort: the
-    // reconciliation sweep repeats it, and a capture of a closed attempt
-    // lands in manual review rather than being silently accepted.
-    await closeAttemptForReleasedHold(expired, logger).catch((cause) =>
-      logger.warn('payment.order', {
-        reference: expired.reference,
-        outcome: 'attempt_close_failed',
-        errorCode: cause instanceof Error ? cause.name : 'unknown',
-      })
-    );
-    const result = await releaseHoldSaga(expired, 'lease_expired', logger);
-    if (result.outcome === 'released' || result.outcome === 'nothing_to_release') released += 1;
+    try {
+      const outcome = await expireOneHold(intent, logger, options.now);
+      if (outcome === 'released') result.released += 1;
+      else if (outcome === 'held_for_payment') result.heldForPayment += 1;
+    } catch (cause) {
+      result.failed += 1;
+      logger.error('hold.sweep', cause, { reference: intent.reference, status: intent.status, outcome: 'sweep_failed' });
+    }
   }
 
-  return { released, heldForPayment };
+  return result;
+}
+
+async function expireOneHold(
+  intent: IntentRecord,
+  logger: BookingLogger,
+  now?: Date
+): Promise<'released' | 'held_for_payment' | 'not_released'> {
+  const decision = await evaluateLease(intent, logger, now);
+  if (decision.action !== 'release') return decision.action === 'hold' ? 'held_for_payment' : 'not_released';
+
+  const expired = await transitionIntent(
+    intent.id,
+    {
+      expected: intent.status,
+      to: 'expired',
+      reason: 'lease_expired',
+      patch: { lastFailureCode: 'BOOKING_LEASE_EXPIRED' },
+      outbox: {
+        type: 'booking.expired',
+        payload: { reference: intent.reference, unitSlug: intent.unitSlug },
+      },
+    },
+    logger
+  );
+  if (!expired) return 'not_released';
+  // Close the open payment attempt (withdrawing an uncaptured order) so a
+  // released hold never leaves a capturable order behind. Best-effort: the
+  // reconciliation sweep repeats it, and a capture of a closed attempt
+  // lands in manual review rather than being silently accepted.
+  await closeAttemptForReleasedHold(expired, logger).catch((cause) =>
+    logger.warn('payment.order', {
+      reference: expired.reference,
+      outcome: 'attempt_close_failed',
+      errorCode: cause instanceof Error ? cause.name : 'unknown',
+    })
+  );
+  const result = await releaseHoldSaga(expired, 'lease_expired', logger);
+  return result.outcome === 'released' || result.outcome === 'nothing_to_release' ? 'released' : 'not_released';
+}
+
+/** Holds one pass looks at. Far above what a handful of apartments can have open at once. */
+const SWEEP_LIMIT = 50;
+/** Under the scheduler's 25-second job budget, leaving room for the release in flight. */
+const SWEEP_BUDGET_MS = 12_000;
+
+/**
+ * One bounded pass over the expired holds: `POST /api/booking/holds/sweep`,
+ * every five minutes, independent of the Beds24 inventory refresh.
+ */
+export async function runHoldSweep(logger: BookingLogger, now: Date = new Date()): Promise<HoldSweepResult & { scanned: number }> {
+  const candidates = await findExpiredHolds(SWEEP_LIMIT, now);
+  const result = await expireStaleHolds(candidates, logger, { now, budgetMs: SWEEP_BUDGET_MS });
+  return { scanned: candidates.length, ...result };
 }
 
 /* ── Inventory synchronisation ─────────────────────────────────────────── */
@@ -783,7 +839,7 @@ export async function expireStaleHolds(
 export async function syncInventory(
   logger: BookingLogger = createLogger(),
   onlySlug?: string
-): Promise<{ units: number; days: number; failed: string[] }> {
+): Promise<InventorySyncResult> {
   const all = await listBookableUnits();
   const units = onlySlug ? all.filter((u) => u.slug === onlySlug) : all;
 
@@ -793,12 +849,22 @@ export async function syncInventory(
 
   let days = 0;
   const failed: string[] = [];
+  const failures: Partial<Record<ProviderFailureKind, number>> = {};
+  let limited = false;
 
   for (const unit of units) {
     if (!unit.providerRef) continue;
     const started = Date.now();
+    if (limited) {
+      // The credit limit is per account: asking for the next unit would fail
+      // too and spend more of it. The next scheduled run is the retry.
+      failed.push(unit.slug);
+      failures.rate_limit = (failures.rate_limit ?? 0) + 1;
+      continue;
+    }
     try {
-      const inventory = await provider.fetchAvailability({ unit: unit.providerRef, from: today, to });
+      const { providerRef } = unit;
+      const inventory = await readWithOneRetry(() => provider.fetchAvailability({ unit: providerRef, from: today, to }));
       days += await upsertInventory(unit.id, inventory, unit.currency);
       logger.info('inventory.sync', {
         unitSlug: unit.slug,
@@ -809,12 +875,36 @@ export async function syncInventory(
         durationMs: Date.now() - started,
       });
     } catch (cause) {
+      const kind = providerFailureKind(cause);
+      limited = kind === 'rate_limit';
       failed.push(unit.slug);
-      logger.error('inventory.sync', cause, { unitSlug: unit.slug, mode: provider.mode });
+      failures[kind] = (failures[kind] ?? 0) + 1;
+      logger.error('inventory.sync', cause, { unitSlug: unit.slug, mode: provider.mode, outcome: `failed_${kind}` });
     }
   }
 
-  return { units: units.length, days, failed };
+  return { units: units.length, days, failed, failures };
+}
+
+export interface InventorySyncResult {
+  units: number;
+  days: number;
+  failed: string[];
+  /** Failed units by operational cause (lib/integrations/provider.ts). */
+  failures: Partial<Record<ProviderFailureKind, number>>;
+}
+
+const RETRY_DELAY_MS = 1_000;
+
+/** One retry of an idempotent read, for a transient failure only — never for a 429 or a refused credential. */
+async function readWithOneRetry<T>(read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (cause) {
+    if (!isTransientFailure(providerFailureKind(cause))) throw cause;
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    return read();
+  }
 }
 
 /* ── Shared helpers ────────────────────────────────────────────────────── */

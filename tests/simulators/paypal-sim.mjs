@@ -26,6 +26,7 @@
  *   POST /__sim/mode     { op, mode }      op ∈ token|create_order|get_order|capture|refund|verify
  *   POST /__sim/approve  { orderId }       the buyer approved at PayPal
  *   POST /__sim/webhook  { orderId?, captureId?, type, count?, delayMs? }
+ *   POST /__sim/capture-status { captureId, status }   the review of a capture ended
  *   GET  /__sim/state
  *   GET  /__sim/calls
  *
@@ -128,7 +129,7 @@ export function createPayPalSim() {
 
   function buildEvent(type, resource) {
     const id = `WH-${randomBytes(8).toString('hex').toUpperCase()}-${randomBytes(6).toString('hex').toUpperCase()}`;
-    const event = { id, event_type: type, create_time: new Date().toISOString(), resource_type: type.startsWith('PAYMENT.CAPTURE.REFUNDED') ? 'refund' : type.startsWith('PAYMENT.CAPTURE.') ? 'capture' : 'checkout-order', resource, summary: type };
+    const event = { id, event_type: type, create_time: new Date().toISOString(), resource_type: type.startsWith('PAYMENT.CAPTURE.REFUNDED') ? 'refund' : type.startsWith('PAYMENT.CAPTURE.') ? 'capture' : type.startsWith('CUSTOMER.DISPUTE.') ? 'dispute' : 'checkout-order', resource, summary: type };
     state.events.set(id, event);
     return event;
   }
@@ -315,6 +316,12 @@ export function createPayPalSim() {
         if (order.status === 'CREATED') order.status = 'APPROVED';
         if (parsed.webhook !== false) scheduleAuto('CHECKOUT.ORDER.APPROVED', { id: order.id, status: 'APPROVED', purchase_units: [{ custom_id: order.customId, amount: money(order.amountCents, order.currency) }] });
         return json(res, 200, { ok: true, order: orderView(order) });
+      }
+      case '/__sim/capture-status': {
+        const c = state.captures.get(parsed.captureId);
+        if (!c) return json(res, 404, { error: 'no such capture' });
+        c.status = parsed.status;
+        return json(res, 200, { ok: true });
       }
       case '/__sim/webhook': {
         let resource;

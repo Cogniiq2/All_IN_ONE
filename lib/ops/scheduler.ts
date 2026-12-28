@@ -35,6 +35,7 @@ export type JobKey =
   | 'atelier.cron'
   | 'atelier.reminders'
   | 'booking.reconcile'
+  | 'booking.holds'
   | 'beds24.inventory'
   | 'beds24.import'
   | 'recon.recent'
@@ -81,6 +82,17 @@ export const JOBS: readonly JobSpec[] = [
     timeoutMs: 25_000,
     due: every,
     description: 'Residences: payment inbox, stuck reservations, reconciliation queue, operations pass (POST /api/booking/reconcile).',
+  },
+  {
+    // After reconcile on purpose: a payment event that arrived is processed
+    // first, so the sweep never even has to refuse that hold.
+    key: 'booking.holds',
+    heartbeat: 'booking.holds',
+    database: 'core',
+    expectedEverySeconds: 5 * 60,
+    timeoutMs: 25_000,
+    due: every,
+    description: 'Release unpaid holds whose lease and grace period ran out; refuses while any payment evidence exists (POST /api/booking/holds/sweep). No Beds24 inventory refresh.',
   },
   {
     key: 'mail.outbox',

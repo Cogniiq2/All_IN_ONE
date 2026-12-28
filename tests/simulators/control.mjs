@@ -21,6 +21,8 @@ export function simControl(baseUrl) {
     // PayPal
     approve: (orderId, webhook = true) => call('/__sim/approve', { orderId, webhook }),
     webhook: (input) => call('/__sim/webhook', input),
+    /** PayPal decided a capture under review: COMPLETED or DECLINED. No webhook. */
+    setCapture: (captureId, status) => call('/__sim/capture-status', { captureId, status }),
     // Beds24
     block: (roomId, from, to) => call('/__sim/block', { roomId, from, to }),
     unblock: (roomId, from, to) => call('/__sim/unblock', { roomId, from, to }),

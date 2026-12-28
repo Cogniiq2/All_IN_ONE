@@ -111,6 +111,13 @@ describe('refund events → cash facts', () => {
       source: 'stripe', provider_reference: 'reversal:ch_1', reference_text: 'reversal BLG-ABCDEF',
     });
   });
+
+  it('reinstated dispute funds are money coming IN, beside the withdrawal and not instead of it', async () => {
+    const { refundEventCashFact } = await import('@/lib/finance/ingestion-rules');
+    expect(refundEventCashFact({ event_type: 'charge.dispute.funds_reinstated', provider: 'stripe', is_reversal: false, is_reinstatement: true, provider_reference: 'reinstated:ch_1', amount_cents: 42500, currency: 'EUR', occurred_at: '2026-12-22T10:00:00Z' }, booking)).toMatchObject({
+      direction: 'in', source: 'stripe', provider_reference: 'reinstated:ch_1', reference_text: 'dispute reinstated BLG-ABCDEF',
+    });
+  });
 });
 
 describe('payment source by provider', () => {

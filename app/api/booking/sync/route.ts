@@ -1,8 +1,7 @@
 /**
  * POST /api/booking/sync
  *
- * The scheduled job: pull the inventory horizon from Beds24 into Supabase, and
- * sweep any holds that ran out without being paid for.
+ * The scheduled job: pull the inventory horizon from Beds24 into Supabase.
  *
  *   x-bolagio-signature: BOOKING_SYNC_SECRET
  *   { unitSlug? }   // omit to sync every bookable unit
@@ -13,11 +12,11 @@
  * invalidates and resyncs a unit within seconds of a reservation — it is the
  * floor under it, for the deliveries that never arrive.
  *
- * ── The hold sweep, and why it lives here ────────────────────────────────
- * A guest who closes the payment page never tells us. Without this, their
- * fifteen-minute hold would sit at Beds24 until someone noticed, and those
- * nights would be closed on Booking.com and Airbnb too. The sweep releases
- * them, so an abandoned checkout costs nothing.
+ * ── Expired holds ────────────────────────────────────────────────────────
+ * Their owner is `POST /api/booking/holds/sweep`, every five minutes. This
+ * route still runs the same bounded sweep first, as a backstop for a
+ * deployment whose schedule does not call that route yet; it is idempotent,
+ * and a sweep that fails never stops the calendar refresh.
  *
  * One bulk call per unit, never one per date.
  */
@@ -27,8 +26,7 @@ import { createLogger } from '@/lib/booking/logger';
 import { inventorySyncSecret } from '@/lib/booking/config';
 import { bookingErrorResponse, bookingJson, requireBackend, verifySharedSecret } from '@/lib/booking/http';
 import { recordSchedulerRun } from '@/lib/booking/commands';
-import { findExpiredHolds } from '@/lib/booking/repository';
-import { expireStaleHolds, syncInventory } from '@/lib/booking/service';
+import { runHoldSweep, syncInventory } from '@/lib/booking/service';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -53,22 +51,14 @@ export async function POST(request: NextRequest) {
       // An empty body means "everything", which is the normal scheduled case.
     }
 
-    /*
-     * Leases first: a hold that has just run out should be back on sale in the
-     * same pass that refreshes the calendar, not the next one.
-     *
-     * `expireStaleHolds` does NOT release on the clock. Each candidate goes
-     * through `evaluateLease`, which refuses while any payment evidence exists
-     * — a paid-side state, a payment column that is not a definitive no, an
-     * uncertain external operation, or a verified webhook still unprocessed.
-     * `heldForPayment` counts the ones it refused, which is the number worth
-     * watching: a rising count means payments are landing later than the lease.
-     */
     const started = new Date();
     try {
-      const leases = await expireStaleHolds(await findExpiredHolds(), logger);
+      const leases = await runHoldSweep(logger).catch((cause) => {
+        logger.error('hold.sweep', cause, { outcome: 'backstop_sweep_failed' });
+        return { released: 0, heldForPayment: 0 };
+      });
       const result = await syncInventory(logger, unitSlug);
-      const report = { units: result.units, days: result.days, failed: result.failed.length, holdsReleased: leases.released, heldForPayment: leases.heldForPayment };
+      const report = { units: result.units, days: result.days, failed: result.failed.length, holdsReleased: leases.released, heldForPayment: leases.heldForPayment, ...failureCounts(result.failures) };
       await recordSchedulerRun({ job: 'inventory_sync', startedAt: started, ok: result.failed.length === 0, report, worker: logger.correlationId });
       return bookingJson(
         { ...result, holdsReleased: leases.released, heldForPayment: leases.heldForPayment },
@@ -87,4 +77,11 @@ export async function POST(request: NextRequest) {
   } catch (cause) {
     return bookingErrorResponse(cause, logger);
   }
+}
+
+/** `{ auth: 1 }` → `{ failed_auth: 1 }`: the heartbeat report holds counts only. */
+function failureCounts(failures: Record<string, number | undefined>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [kind, n] of Object.entries(failures)) if (n) out[`failed_${kind}`] = n;
+  return out;
 }

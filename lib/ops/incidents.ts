@@ -443,13 +443,10 @@ export async function recordPageDelivery(target: OpsTarget, page: PageDelivery, 
   const state = incidentStatus(row);
   let recorded = false;
   if (page.outcome === 'delivered' && state !== 'resolved') {
-    const update = await target.db
-      .from(table)
-      .update({ last_paged_at: now.toISOString(), pages_delivered: Math.max(0, row.pages_delivered ?? 0) + 1 })
-      .eq('id', page.incidentId)
-      .is('resolved_at', null);
-    if (update.error) return { ok: false, reason: 'failed' };
-    recorded = true;
+    // Counted by the database: two channels reporting at once are two pages.
+    const counted = await target.db.rpc('bolagio_record_incident_page', { p_incident_id: page.incidentId, p_now: now.toISOString() });
+    if (counted.error) return { ok: false, reason: 'failed' };
+    recorded = counted.data === true;
   }
   await recordOpsEvent(target, {
     eventType: page.outcome === 'delivered' ? 'incident.page.delivered' : 'incident.page.failed',

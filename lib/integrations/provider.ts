@@ -117,6 +117,37 @@ export interface ProviderBooking {
 }
 
 /**
+ * The operational cause of a failed provider call. Each one has a different
+ * fix, so a failed sync records which it was (docs/schedulers.md):
+ *
+ *   configuration  no refresh token on this deployment
+ *   auth           credentials or scope refused, with a fresh token
+ *   rate_limit     HTTP 429 — Beds24's credit limit; wait, never retry at once
+ *   timeout        no answer inside the budget
+ *   network        the connection failed
+ *   server         5xx
+ *   response       an answer that could not be read
+ *   rejected       a definite 4xx refusal
+ *   internal       our own side (database, code), not the provider
+ */
+export const PROVIDER_FAILURE_KINDS = ['configuration', 'auth', 'rate_limit', 'timeout', 'network', 'server', 'response', 'rejected', 'internal'] as const;
+export type ProviderFailureKind = (typeof PROVIDER_FAILURE_KINDS)[number];
+
+export function providerFailureKind(cause: unknown): ProviderFailureKind {
+  if (!(cause instanceof ProviderError)) return 'internal';
+  if (cause.failure) return cause.failure;
+  return cause.code === 'unavailable' ? 'response' : 'rejected';
+}
+
+/**
+ * Worth one immediate retry of an idempotent READ. A 429 or a refused
+ * credential is not; nor is a timeout, which already spent its whole budget.
+ */
+export function isTransientFailure(kind: ProviderFailureKind): boolean {
+  return kind === 'network' || kind === 'server';
+}
+
+/**
  * A provider call that did not produce a result.
  *
  * Thrown rather than returned so that no caller can accidentally treat a
@@ -128,7 +159,9 @@ export class ProviderError extends Error {
   constructor(
     readonly code: 'availability_conflict' | 'stay_rules' | 'unavailable' | 'rejected' | 'offer_unavailable',
     message: string,
-    readonly meta?: Record<string, number | string | boolean>
+    readonly meta?: Record<string, number | string | boolean>,
+    /** Why an `unavailable` happened — for operators and retry policy, never for guests. */
+    readonly failure?: ProviderFailureKind
   ) {
     super(message);
     this.name = 'ProviderError';

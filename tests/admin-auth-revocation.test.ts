@@ -48,7 +48,7 @@ function query(table: string) {
     if (name === 'update' || name === 'insert') state.op = name;
     return proxy;
   };
-  for (const name of ['select', 'update', 'insert', 'eq', 'in', 'like', 'gte', 'is', 'order', 'limit']) proxy[name] = chain(name);
+  for (const name of ['select', 'update', 'insert', 'eq', 'in', 'like', 'gte', 'neq', 'is', 'order', 'limit']) proxy[name] = chain(name);
   proxy.maybeSingle = () => Promise.resolve({ data: operatorRow, error: null });
   proxy.then = (resolve: (v: unknown) => void) => {
     if (table === 'bolagio_admin_audit_log' && state.op === 'select') return resolve(auditError ? { count: null, error: { code: 'X' } } : { count: auditCount, error: null });
@@ -153,6 +153,8 @@ describe('C-03: the durable throttle', () => {
     expect(filters).toEqual(expect.arrayContaining([
       expect.objectContaining({ op: 'in', args: ['action', ['auth.sign_in', 'auth.mfa']] }),
       expect.objectContaining({ op: 'like', args: ['outcome', 'denied:%'] }),
+      // Refusals BY the lockout do not prolong it: else anyone could keep an operator out.
+      expect.objectContaining({ op: 'neq', args: ['outcome', 'denied:locked'] }),
       expect.objectContaining({ op: 'eq', args: ['detail->>email', 'ops@example.invalid'] }),
       expect.objectContaining({ op: 'gte', args: ['created_at', new Date(NOW.getTime() - SIGN_IN_LOCKOUT.windowMs).toISOString()] }),
     ]));

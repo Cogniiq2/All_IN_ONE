@@ -403,7 +403,7 @@ are derived from the `it(...)` blocks in `tests/integration/paypal-cases.test.ts
 Every integration case starts from `holdBooking()` (a hold through
 `POST /api/booking/intent` on `schulstrasse-i`) and, where noted, `approveOrder()`
 (`POST /api/booking/payment/order` then `/__sim/approve`). "Reconcile" is
-`POST /api/booking/reconcile`; "sync" is `POST /api/booking/sync` (the hold
+`POST /api/booking/reconcile`; "sync" is `POST /api/booking/sync` (its backstop hold
 sweep); "expire" is a direct SQL update of `hold_expires_at` into the past.
 
 | Case | Scenario | Simulator scripting | Expected booking status | Expected payment status | Expected side effects | Test that proves it |

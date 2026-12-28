@@ -20,7 +20,7 @@
  * ══════════════════════════════════════════════════════════════════════════
  */
 
-export const RUN_NOW_JOBS = ['mail.outbox', 'recon.recent', 'ops.incidents', 'beds24.inventory', 'booking.reconcile', 'payments.fees'] as const;
+export const RUN_NOW_JOBS = ['mail.outbox', 'recon.recent', 'ops.incidents', 'beds24.inventory', 'booking.holds', 'booking.reconcile', 'payments.fees'] as const;
 export type RunNowJob = (typeof RUN_NOW_JOBS)[number];
 
 export const RUN_NOW_MIN_INTERVAL_MS = 60_000;

@@ -538,6 +538,7 @@ export function fixtureRowSource(): RowSource {
       return [
         { job: 'reconcile', started_at: minutesAgo(1.2), finished_at: minutesAgo(1), ok: true, report: { scanned: 2, resolved: 1, failed: 0, escalated: 1, paymentEvents: 0, queued: 0 }, error: null, worker: 'fixture' },
         { job: 'operations', started_at: minutesAgo(1), finished_at: minutesAgo(1), ok: true, report: { created: 0, updated: 0, voided: 0 }, error: null, worker: 'fixture' },
+        { job: 'hold_sweep', started_at: minutesAgo(3), finished_at: minutesAgo(3), ok: true, report: { scanned: 1, released: 1, heldForPayment: 0, failed: 0, deferred: 0 }, error: null, worker: 'fixture' },
         { job: 'inventory_sync', started_at: minutesAgo(22), finished_at: minutesAgo(21), ok: true, report: { units: 2, days: 1096, failed: 0, holdsReleased: 0, heldForPayment: 0 }, error: null, worker: 'fixture' },
         { job: 'reservation_sync', started_at: minutesAgo(13), finished_at: minutesAgo(12), ok: true, report: { fetched: 5, inserted: 0, updated: 5, skipped: 0, malformed: 0, failed: 0, units: 2, requests: 18, truncated: false }, error: null, worker: 'fixture' },
       ];

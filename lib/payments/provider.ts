@@ -134,7 +134,18 @@ export interface VerifiedPaymentEvent {
    * A dispute is never refund evidence: withdrawn funds are a reversal the
    * finance view books, not the refund an operator decided (R-01/R-14).
    */
-  dispute?: { phase: 'created' | 'funds_withdrawn' | 'funds_reinstated' | 'closed'; status?: string };
+  dispute?: {
+    phase: 'created' | 'updated' | 'funds_withdrawn' | 'funds_reinstated' | 'closed';
+    /** `won` only when the provider decided for us; its own word otherwise. */
+    status?: string;
+    id?: string;
+  };
+  /**
+   * The provider says this refund (`captureId` is its id) did NOT happen, or
+   * was taken back after it had been reported as made. State is `unknown`: it
+   * says nothing about the payment.
+   */
+  refundFailed?: boolean;
   /** Sanitized. Safe to persist. See the sanitiser in the PayPal adapter. */
   payload: Record<string, unknown>;
 }

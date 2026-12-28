@@ -177,14 +177,13 @@ describe('recordPageDelivery()', () => {
   const ID = '44444444-4444-4444-8444-444444444444';
   const incident = (over: Record<string, unknown> = {}) => ({ id: ID, division: 'platform', resolved_at: null, acknowledged_at: null, pages_delivered: 2, ...over });
 
-  it('delivered: moves last_paged_at and pages_delivered only, and records an ops event', async () => {
-    const { db, writes } = fakeDb({ rows: { bolagio_incidents: [incident()] } });
+  it('delivered: the DATABASE counts the page (never read-then-write), and an ops event records it', async () => {
+    const { db, writes, calls } = fakeDb({ rows: { bolagio_incidents: [incident()] } });
     const out = await recordPageDelivery(coreTarget(db), { incidentId: ID, slot: 3, outcome: 'delivered', channel: 'email', workflowRef: 'exec-91' }, NOW);
     expect(out).toEqual({ ok: true, recorded: true, incident: 'open' });
-    const update = writes.find((w) => w.table === 'bolagio_incidents' && w.op === 'update');
-    expect(update?.values).toEqual({ last_paged_at: NOW.toISOString(), pages_delivered: 3 });
-    expect(Object.keys(update?.values as object)).not.toContain('acknowledged_at');
-    expect(update?.filters).toEqual([['eq', 'id', ID], ['is', 'resolved_at', null]]);
+    expect(calls).toEqual([{ name: 'bolagio_record_incident_page', args: { p_incident_id: ID, p_now: NOW.toISOString() } }]);
+    // Nothing else about the incident is written: a page is not an acknowledgement.
+    expect(writes.filter((w) => w.table === 'bolagio_incidents')).toEqual([]);
     const event = writes.find((w) => w.table === 'bolagio_ops_events')?.values as Record<string, unknown>;
     expect(event).toMatchObject({ event_type: 'incident.page.delivered', origin: 'n8n', incident_id: ID, workflow_ref: 'exec-91', status: 'ok' });
   });
@@ -193,10 +192,14 @@ describe('recordPageDelivery()', () => {
     const resolved = fakeDb({ rows: { bolagio_incidents: [incident({ resolved_at: NOW.toISOString() })] } });
     expect(await recordPageDelivery(coreTarget(resolved.db), { incidentId: ID, slot: 0, outcome: 'delivered', channel: 'email' }, NOW)).toEqual({ ok: true, recorded: false, incident: 'resolved' });
     expect(resolved.writes.filter((w) => w.table === 'bolagio_incidents')).toEqual([]);
+    expect(resolved.calls).toEqual([]);
 
     const failed = fakeDb({ rows: { bolagio_incidents: [incident({ acknowledged_at: NOW.toISOString() })] } });
     expect(await recordPageDelivery(coreTarget(failed.db), { incidentId: ID, slot: 0, outcome: 'failed', channel: 'telegram' }, NOW)).toEqual({ ok: true, recorded: false, incident: 'acknowledged' });
     expect(failed.writes.find((w) => w.table === 'bolagio_ops_events')?.values).toMatchObject({ event_type: 'incident.page.failed', error_code: 'PAGE_NOT_DELIVERED' });
+
+    const broken = fakeDb({ rows: { bolagio_incidents: [incident()] }, failOn: ['bolagio_record_incident_page'] });
+    expect(await recordPageDelivery(coreTarget(broken.db), { incidentId: ID, slot: 0, outcome: 'delivered', channel: 'email' }, NOW)).toEqual({ ok: false, reason: 'failed' });
 
     const none = fakeDb();
     expect(await recordPageDelivery(coreTarget(none.db), { incidentId: ID, slot: 0, outcome: 'delivered', channel: 'email' }, NOW)).toEqual({ ok: false, reason: 'not_found' });

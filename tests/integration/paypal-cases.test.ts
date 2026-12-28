@@ -105,6 +105,33 @@ describe('PayPal cases', () => {
     expect(h.sql(`select count(*) from bolagio_booking_intent_events where to_status = 'paid'`)).toBe('1');
   });
 
+  it('5b — a double click at any distance: one order, both answers name it, nobody is paged', async () => {
+    for (let step = 0; step < 16; step += 1) {
+      const { reference } = await holdBooking(h, futureStay(60 + step * 4));
+      const [a, b] = await Promise.all([
+        h.call('POST', '/api/booking/payment/order', { reference }),
+        sleep(step * 3).then(() => h.call('POST', '/api/booking/payment/order', { reference })),
+      ]);
+      const orders = (await h.paypal.state()).orders.filter((o: any) => o.customId === reference);
+      expect({ step, orders: orders.length }).toEqual({ step, orders: 1 });
+      expect([a.status, b.status]).toEqual([201, 201]);
+      expect([a.body.orderId, b.body.orderId]).toEqual([orders[0].id, orders[0].id]);
+      expect((await intentRow(h, reference))!.payment_order_id).toBe(orders[0].id);
+      expect(await jobs(h, reference)).toEqual([]);
+
+      // The same for the capture: one charge, a confirmed stay, no alarm.
+      await h.paypal.approve(orders[0].id, false);
+      const [c, d] = await Promise.all([
+        h.call('POST', '/api/booking/payment/capture', { reference }),
+        sleep(step * 3).then(() => h.call('POST', '/api/booking/payment/capture', { reference })),
+      ]);
+      expect([c.status, d.status]).toEqual([200, 200]);
+      await waitFor(h, reference, (r) => r.status === 'confirmed' && r.payment_status === 'paid');
+      expect((await h.paypal.state()).captures.filter((x: any) => x.customId === reference)).toHaveLength(1);
+      expect(await jobs(h, reference)).toEqual([]);
+    }
+  });
+
   it('6 — refreshing the return page: repeated captures are idempotent and create no new order', async () => {
     const { reference } = await holdBooking(h);
     await approveOrder(h, reference);

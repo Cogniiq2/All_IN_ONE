@@ -6,12 +6,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeDb } from './ops/fake-db';
 
-const state = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, writes: [] as unknown[] }));
+const state = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, writes: [] as unknown[], calls: [] as unknown[] }));
 vi.mock('@/lib/supabase/server', () => ({
   isSupabaseConfigured: () => true,
   supabaseAdmin: () => {
     const f = fakeDb({ rows: { bolagio_incidents: state.rows } });
     state.writes = f.writes;
+    state.calls = f.calls;
     return f.db;
   },
 }));
@@ -49,13 +50,12 @@ describe('POST /api/internal/ops/ack', () => {
     expect(state.writes).toEqual([]);
   });
 
-  it('records a delivered page: last_paged_at and pages_delivered, nothing else', async () => {
+  it('records a delivered page through the counting command, and writes nothing else to the incident', async () => {
     const r = await call(body);
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ recorded: true, incident: 'open' });
-    const updates = (state.writes as Array<{ table: string; op: string; values: Record<string, unknown> }>).filter((w) => w.table === 'bolagio_incidents');
-    expect(updates).toHaveLength(1);
-    expect(Object.keys(updates[0].values).sort()).toEqual(['last_paged_at', 'pages_delivered']);
+    expect(state.calls).toEqual([expect.objectContaining({ name: 'bolagio_record_incident_page', args: expect.objectContaining({ p_incident_id: ID }) })]);
+    expect((state.writes as Array<{ table: string }>).filter((w) => w.table === 'bolagio_incidents')).toEqual([]);
   });
 
   it('refuses a malformed body after authentication, and an unknown incident is 404', async () => {

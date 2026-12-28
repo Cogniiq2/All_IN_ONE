@@ -94,7 +94,9 @@ async function attempt<T>(init: Beds24RequestInit, isRetry: boolean): Promise<T>
   } catch (cause) {
     throw new ProviderError(
       'unavailable',
-      controller.signal.aborted ? 'Beds24 request timed out' : `Beds24 request failed: ${String(cause)}`
+      controller.signal.aborted ? 'Beds24 request timed out' : `Beds24 request failed: ${String(cause)}`,
+      undefined,
+      controller.signal.aborted ? 'timeout' : 'network'
     );
   } finally {
     clearTimeout(timer);
@@ -116,11 +118,11 @@ async function attempt<T>(init: Beds24RequestInit, isRetry: boolean): Promise<T>
   // That is an integration fault for an operator — never "the dates are
   // gone" for a guest, so it is not a `rejected` refusal.
   if (response.status === 401 || response.status === 403) {
-    throw new ProviderError('unavailable', `Beds24 refused the credentials (${response.status}) after a fresh token`);
+    throw new ProviderError('unavailable', `Beds24 refused the credentials (${response.status}) after a fresh token`, undefined, 'auth');
   }
 
   if (response.status === 429) {
-    throw new ProviderError('unavailable', 'Beds24 rate limit reached');
+    throw new ProviderError('unavailable', 'Beds24 rate limit reached', undefined, 'rate_limit');
   }
 
   // A 4xx (other than a timeout or the rate limit above) is Beds24 ANSWERING
@@ -130,17 +132,17 @@ async function attempt<T>(init: Beds24RequestInit, isRetry: boolean): Promise<T>
   // the server may have acted before failing. 409 stays uncertain too: on a
   // retried write it can mean "already done under this idempotency key".
   if (response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 409) {
-    throw new ProviderError('rejected', `Beds24 refused the request (${response.status})`);
+    throw new ProviderError('rejected', `Beds24 refused the request (${response.status})`, undefined, 'rejected');
   }
 
   if (!response.ok) {
     // Status only. The body is not read into the error — see the note above.
-    throw new ProviderError('unavailable', `Beds24 responded ${response.status}`);
+    throw new ProviderError('unavailable', `Beds24 responded ${response.status}`, undefined, response.status >= 500 || response.status === 408 ? 'server' : 'response');
   }
 
   try {
     return (await response.json()) as T;
   } catch {
-    throw new ProviderError('unavailable', 'Beds24 returned a body that is not JSON');
+    throw new ProviderError('unavailable', 'Beds24 returned a body that is not JSON', undefined, 'response');
   }
 }

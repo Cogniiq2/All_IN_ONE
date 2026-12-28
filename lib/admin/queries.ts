@@ -898,7 +898,7 @@ export async function loadSystemHealth(now: Date = new Date()): Promise<QueryRes
       let status: HealthSectionDto['status'] = 'healthy';
       let overdue = 0;
       let never = 0;
-      const jobs = ['reconcile', 'inventory_sync', 'operations', 'reservation_sync'] as const;
+      const jobs = ['reconcile', 'hold_sweep', 'inventory_sync', 'operations', 'reservation_sync'] as const;
       for (const job of jobs) {
         const last = schedulers?.find((r) => r.job === job);
         if (!last) {

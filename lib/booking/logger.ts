@@ -25,6 +25,7 @@ export type BookingLogEvent =
   /** An unhandled throw inside a route handler. Logged, never returned. */
   | 'route.error'
   | 'inventory.sync'
+  | 'hold.sweep'
   /** The canonical reservation import. Counts, unit slugs and provider ids only. */
   | 'reservation.sync'
   /** The staging-only financial shape probe. Outcome and provider status only. */

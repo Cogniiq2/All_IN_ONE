@@ -270,11 +270,13 @@ describe('Stripe — webhook ingress', () => {
     const chargeId = (await intentRow(h, reference))!.payment_capture_id;
     await h.stripe.webhook({ type: 'charge.dispute.created', chargeId });
     await h.reconcile();
-    // Escalated to a person (severity 1); the booking and the payment record
-    // are not changed by the event itself — the established dispute rule.
+    // Escalated to a person (severity 1). The booking is not changed; the
+    // payment is marked `disputed`, which is what stops a refund on top of the
+    // money the bank may already have taken back.
     const row = await intentRow(h, reference);
     expect(row!.status).toBe('confirmed');
-    expect(row!.payment_status).toBe('paid');
+    expect(row!.payment_status).toBe('disputed');
+    expect(row!.refund_state).toBe('none');
     expect((await jobs(h, reference)).map((j: any) => j.reason)).toContain('PAYMENT_DISPUTED');
   });
 });

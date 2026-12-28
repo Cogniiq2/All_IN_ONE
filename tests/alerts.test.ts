@@ -27,6 +27,7 @@ function quiet(over: Partial<AlertInput> = {}): AlertInput {
     schedulers: [
       { job: 'reconcile', started_at: ago(70_000), finished_at: ago(60_000), ok: true, report: null, error: null, worker: null },
       { job: 'operations', started_at: ago(60_000), finished_at: ago(60_000), ok: true, report: null, error: null, worker: null },
+      { job: 'hold_sweep', started_at: ago(200_000), finished_at: ago(200_000), ok: true, report: null, error: null, worker: null },
       { job: 'inventory_sync', started_at: ago(600_000), finished_at: ago(600_000), ok: true, report: null, error: null, worker: null },
       // The canonical reservation import. Same two-hour expectation as the
       // inventory sync: a job that has never run is "not instrumented", never
@@ -173,7 +174,9 @@ describe('MEDIUM and the unknown', () => {
       })
     );
     const overdue = report.alerts.filter((a) => a.code === 'SCHEDULER_OVERDUE');
-    expect(overdue).toHaveLength(4);
+    expect(overdue).toHaveLength(5);
+    // Nights nobody paid for stay closed on every channel while the sweep is silent.
+    expect(overdue.find((a) => a.title.includes('hold sweep'))?.level).toBe('HIGH');
     expect(overdue.find((a) => a.title.includes('operations'))?.level).toBe('MEDIUM');
     expect(overdue.find((a) => a.title.includes('reconcile'))?.level).toBe('HIGH');
     // The reservation import going quiet means the board stops learning about

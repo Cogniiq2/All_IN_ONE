@@ -69,6 +69,7 @@ export interface ExternalOperation {
   outcome: OperationOutcome;
   attempts: number;
   startedAt: string;
+  updatedAt: string;
   uncertainAt: string | null;
   lastError: string | null;
 }
@@ -99,7 +100,7 @@ export class UncertainOperationError extends Error {
 
 const ROW =
   'id, operation_key, provider, operation_type, intent_id, resource_id,' +
-  ' outcome, attempts, started_at, uncertain_at, last_error';
+  ' outcome, attempts, started_at, updated_at, uncertain_at, last_error';
 
 interface Row {
   id: string;
@@ -111,6 +112,7 @@ interface Row {
   outcome: OperationOutcome;
   attempts: number;
   started_at: string;
+  updated_at: string;
   uncertain_at: string | null;
   last_error: string | null;
 }
@@ -126,6 +128,7 @@ function toOperation(row: Row): ExternalOperation {
     outcome: row.outcome,
     attempts: row.attempts,
     startedAt: row.started_at,
+    updatedAt: row.updated_at,
     uncertainAt: row.uncertain_at,
     lastError: row.last_error,
   };
@@ -139,6 +142,34 @@ export async function findOperation(key: string): Promise<ExternalOperation | nu
     .maybeSingle();
   if (error) throw error;
   return data ? toOperation(data as unknown as Row) : null;
+}
+
+/** A provider call answers or times out well inside this; an older `in_flight` row is a process that died. */
+const LIVE_CALL_MS = 60_000;
+const CONCURRENT_READS = 20;
+const CONCURRENT_PAUSE_MS = 100;
+
+/**
+ * What became of the call another request is making right now (a double click).
+ *
+ * `trackedCall` refuses the second caller while the first is in flight. That is
+ * not an unknown outcome: the first caller is about to record one. Waits up to
+ * two seconds for it. `running` means it is still going; `outcome_unknown`
+ * includes a call whose process died before recording anything.
+ */
+export async function concurrentOutcome(
+  key: string
+): Promise<{ outcome: 'succeeded' | 'failed' | 'outcome_unknown' | 'running'; resourceId: string | null }> {
+  for (let read = 0; read < CONCURRENT_READS; read += 1) {
+    const operation = await findOperation(key);
+    const resourceId = operation?.resourceId ?? null;
+    if (!operation || operation.outcome === 'outcome_unknown') return { outcome: 'outcome_unknown', resourceId };
+    if (operation.outcome === 'succeeded' || operation.outcome === 'reconciled') return { outcome: 'succeeded', resourceId };
+    if (operation.outcome === 'failed') return { outcome: 'failed', resourceId };
+    if (Date.now() - Date.parse(operation.updatedAt) > LIVE_CALL_MS) return { outcome: 'outcome_unknown', resourceId };
+    await new Promise((resolve) => setTimeout(resolve, CONCURRENT_PAUSE_MS));
+  }
+  return { outcome: 'running', resourceId: null };
 }
 
 /** Every unresolved uncertainty for one booking. The lease check reads this. */

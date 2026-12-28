@@ -462,7 +462,7 @@ export async function failReconciliationJob(id: string, errorText: string): Prom
 
 /* ── Scheduler heartbeat ───────────────────────────────────────────────── */
 
-export type SchedulerJob = 'reconcile' | 'inventory_sync' | 'operations' | 'reservation_sync';
+export type SchedulerJob = 'reconcile' | 'inventory_sync' | 'operations' | 'reservation_sync' | 'hold_sweep';
 
 /**
  * Record one scheduled invocation, whatever its outcome.
@@ -645,7 +645,7 @@ export async function completeCancellation(
 
 export type BeginRefundOutcome =
   | { ok: true; captureId: string; amountCents: number; currency: string }
-  | { ok: false; code: 'NOT_FOUND' | 'REFUND_ALREADY_COMPLETED' | 'REFUND_IN_PROGRESS' | 'REFUND_NOT_REQUIRED' | 'NO_CAPTURE' | 'AUTHORIZATION_REQUIRED'; refundState?: string };
+  | { ok: false; code: 'NOT_FOUND' | 'REFUND_ALREADY_COMPLETED' | 'REFUND_IN_PROGRESS' | 'REFUND_NOT_REQUIRED' | 'NO_CAPTURE' | 'AUTHORIZATION_REQUIRED' | 'PAYMENT_DISPUTED' | 'REFUND_EXCEEDS_PAYMENT'; refundState?: string };
 
 export async function beginRefund(intentId: string, actor: string): Promise<BeginRefundOutcome> {
   const { data, error } = await supabaseAdmin().rpc('bolagio_begin_refund', { p_intent_id: intentId, p_actor: actor });
@@ -660,7 +660,8 @@ export async function beginRefund(intentId: string, actor: string): Promise<Begi
 export type RefundOutcomeInput =
   | { outcome: 'completed'; refundId: string; amountCents: number; source: 'saga' | 'webhook' | 'readback' }
   | { outcome: 'unknown'; error: string }
-  | { outcome: 'failed'; error: string };
+  /** With a refund id it is the provider's word on ONE refund, which re-opens it if it had completed. */
+  | { outcome: 'failed'; error: string; refundId?: string; amountCents?: number };
 
 export async function recordRefundOutcome(
   intentId: string,
@@ -670,8 +671,8 @@ export async function recordRefundOutcome(
   const { data, error } = await supabaseAdmin().rpc('bolagio_record_refund_outcome', {
     p_intent_id: intentId,
     p_outcome: input.outcome,
-    p_refund_id: input.outcome === 'completed' ? input.refundId : null,
-    p_amount_cents: input.outcome === 'completed' ? input.amountCents : null,
+    p_refund_id: input.outcome === 'unknown' ? null : input.refundId ?? null,
+    p_amount_cents: input.outcome === 'unknown' ? null : input.amountCents ?? null,
     p_error: input.outcome === 'completed' ? null : input.error.slice(0, 400),
     p_source: input.outcome === 'completed' ? input.source : 'saga',
     p_correlation_id: logger.correlationId,
@@ -690,6 +691,46 @@ export async function recordRefundOutcome(
     refundState: typeof r.refund_state === 'string' ? r.refund_state : undefined,
     paymentStatus: typeof r.payment_status === 'string' ? r.payment_status : undefined,
   };
+}
+
+/** A refund somebody made in the provider's dashboard. Counted once per refund id; decides nothing. */
+export async function recordExternalRefund(
+  intentId: string,
+  input: { refundId: string; amountCents: number; eventId: string },
+  logger: BookingLogger
+): Promise<{ duplicate: boolean }> {
+  const { data, error } = await supabaseAdmin().rpc('bolagio_record_external_refund', {
+    p_intent_id: intentId,
+    p_refund_id: input.refundId,
+    p_amount_cents: input.amountCents,
+    p_event_id: input.eventId,
+    p_correlation_id: logger.correlationId,
+  });
+  if (error) throw error;
+  const r = data as { ok?: boolean; code?: string; duplicate?: boolean };
+  if (r.ok !== true) throw new Error(`external refund not recorded: ${r.code ?? 'unknown'}`);
+  logger.info('payment.refund', { refundId: input.refundId, outcome: r.duplicate ? 'external_duplicate' : 'external_recorded' });
+  return { duplicate: r.duplicate === true };
+}
+
+/** One step of a dispute. Moves only the payment's own status, and always queues a person. */
+export async function recordDispute(
+  intentId: string,
+  input: { disputeId?: string; phase: string; status?: string; amountCents?: number; eventId: string },
+  logger: BookingLogger
+): Promise<void> {
+  const { data, error } = await supabaseAdmin().rpc('bolagio_record_dispute', {
+    p_intent_id: intentId,
+    p_dispute_id: input.disputeId ?? null,
+    p_phase: input.phase,
+    p_status: input.status ?? null,
+    p_amount_cents: input.amountCents ?? null,
+    p_event_id: input.eventId,
+    p_correlation_id: logger.correlationId,
+  });
+  if (error) throw error;
+  const r = data as { ok?: boolean; code?: string };
+  if (r.ok !== true) throw new Error(`dispute not recorded: ${r.code ?? 'unknown'}`);
 }
 
 export async function resetRefund(intentId: string, actor: string): Promise<boolean> {

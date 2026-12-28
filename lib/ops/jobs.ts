@@ -9,7 +9,7 @@ import 'server-only';
  * the booking core and the Atelier live. Every job:
  *
  *   - is the EXISTING handler, called in-process with the secret its route
- *     already requires — `POST /api/booking/reconcile`, `/api/booking/sync`,
+ *     already requires — `POST /api/booking/reconcile`, `/api/booking/holds/sweep`, `/api/booking/sync`,
  *     `/api/booking/reservations/sync`, `/api/atelier/cron/outbox|reminders`.
  *     The manual and pg_cron paths keep working exactly as before;
  *   - runs inside `beat()`, so its heartbeat says when it last succeeded;
@@ -42,6 +42,7 @@ import { JOBS, jobByKey, type JobKey, type JobSpec } from './scheduler';
 import { errorCode, sanitiseError } from './sanitise';
 
 import { POST as reconcileRoute } from '@/app/api/booking/reconcile/route';
+import { POST as holdSweepRoute } from '@/app/api/booking/holds/sweep/route';
 import { POST as inventorySyncRoute } from '@/app/api/booking/sync/route';
 import { POST as reservationSyncRoute } from '@/app/api/booking/reservations/sync/route';
 import { POST as atelierOutboxRoute } from '@/app/api/atelier/cron/outbox/route';
@@ -71,6 +72,7 @@ export function jobPrerequisite(key: JobKey): string | null {
   const atelier = atelierConfig();
   switch (key) {
     case 'booking.reconcile':
+    case 'booking.holds':
     case 'beds24.inventory':
     case 'beds24.import':
       if (!core) return 'core database not configured';
@@ -91,8 +93,8 @@ export function jobPrerequisite(key: JobKey): string | null {
     }
     case 'payments.fees': {
       if (!core) return 'core database not configured';
-      const stripe = stripeConfig();
-      return stripe.problem ? `Stripe (Residences) not configured: ${stripe.problem}`.slice(0, 200) : null;
+      // PayPal's fees need no credential here: they are read from the inbox.
+      return null;
     }
     case 'recon.recent':
     case 'recon.daily':
@@ -141,6 +143,8 @@ async function work(job: JobSpec, now: Date): Promise<Record<string, number>> {
   switch (job.key) {
     case 'booking.reconcile':
       return callRoute(reconcileRoute as never, '/api/booking/reconcile', syncAuth());
+    case 'booking.holds':
+      return callRoute(holdSweepRoute as never, '/api/booking/holds/sweep', syncAuth());
     case 'beds24.inventory':
       return callRoute(inventorySyncRoute as never, '/api/booking/sync', syncAuth());
     case 'beds24.import':
@@ -179,8 +183,14 @@ async function work(job: JobSpec, now: Date): Promise<Record<string, number>> {
       return numbers;
     }
     case 'payments.fees': {
+      // PayPal reports its fee inside the capture webhook, already stored and
+      // verified; Stripe has to be asked. Neither waits for the other.
+      const { data, error } = await supabaseAdmin().rpc('bolagio_store_paypal_fees', { p_limit: 200 });
+      if (error) throw new JobFailure('PAYPAL_FEES_FAILED', 'the PayPal fees could not be stored');
+      const paypalFees = typeof data === 'number' ? data : 0;
+      if (stripeConfig().problem) return { paypalFees };
       const result = await runFeePass({ db: supabaseAdmin(), read: readStripePaymentFee });
-      return { ...result };
+      return { paypalFees, ...result };
     }
     default:
       throw new JobFailure('NOT_IMPLEMENTED', `${job.key} has no implementation`);

@@ -159,6 +159,8 @@ export interface RefundEventFact {
   provider?: string | null;
   /** Funds taken back by the provider (chargeback), not a refund we issued. */
   is_reversal?: boolean | null;
+  /** Disputed funds the provider paid back to us. Absent before migration #18. */
+  is_reinstatement?: boolean | null;
   amount_cents: number;
   currency: string | null;
   occurred_at: string;
@@ -182,9 +184,10 @@ export interface RefundEventFact {
 export function refundEventCashFact(e: RefundEventFact, b: Pick<BookingFact, 'intentId' | 'reference' | 'paidCurrency' | 'currency'>): Record<string, unknown> | null {
   if (!e.provider_reference || !Number.isInteger(e.amount_cents) || e.amount_cents <= 0) return null;
   const reversal = e.is_reversal ?? e.event_type === 'PAYMENT.CAPTURE.REVERSED';
+  const reinstated = e.is_reinstatement === true;
   return {
-    direction: 'out', source: paymentSourceOf(e.provider ?? 'paypal'), provider_reference: e.provider_reference, amount_cents: e.amount_cents, fee_cents: 0, currency: e.currency ?? b.paidCurrency ?? b.currency,
-    occurred_at: e.occurred_at, value_date: e.occurred_at.slice(0, 10), counterparty_label: `Guest · ${b.reference}`, reference_text: `${reversal ? 'reversal' : 'refund'} ${b.reference}`,
+    direction: reinstated ? 'in' : 'out', source: paymentSourceOf(e.provider ?? 'paypal'), provider_reference: e.provider_reference, amount_cents: e.amount_cents, fee_cents: 0, currency: e.currency ?? b.paidCurrency ?? b.currency,
+    occurred_at: e.occurred_at, value_date: e.occurred_at.slice(0, 10), counterparty_label: `Guest · ${b.reference}`, reference_text: `${reinstated ? 'dispute reinstated' : reversal ? 'reversal' : 'refund'} ${b.reference}`,
     booking_intent_id: b.intentId, booking_reference: b.reference, kind: 'refund',
   };
 }

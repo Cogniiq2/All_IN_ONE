@@ -270,7 +270,7 @@ export interface InventoryMetaRow {
 }
 
 export interface SchedulerStatusRow {
-  job: 'reconcile' | 'inventory_sync' | 'operations' | 'reservation_sync';
+  job: 'reconcile' | 'inventory_sync' | 'operations' | 'reservation_sync' | 'hold_sweep';
   started_at: string;
   finished_at: string;
   ok: boolean;
