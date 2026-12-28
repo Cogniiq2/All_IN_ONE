@@ -126,11 +126,10 @@ or not at all.
 ### Authentication
 
 The same HMAC as the outbox endpoint (`docs/n8n-booking-contract.md` §2):
-`x-bolagio-timestamp` (UNIX seconds) and `x-bolagio-signature: v1=<hex>`,
-where the signature is HMAC-SHA256 with `N8N_INTERNAL_SECRET` over
-`v1:<timestamp>:<raw body>`. Verified against the exact bytes received.
-A failure is **401 with no body**; the reason (`not_configured`,
-`missing_headers`, `bad_timestamp`, `expired`, `bad_signature`) is logged
+version 2, which covers the time, a single-use nonce, the method, the path and
+the body. Verified against the exact bytes received.
+A failure is **401 with no body**; the reason (such as `not_configured`,
+`missing_headers`, `expired`, `replayed` or `bad_signature`) is logged
 under `n8n.request`. The signature is checked before anything else, including
 the backend check.
 
@@ -285,7 +284,7 @@ address is recorded as `skipped` and not written to.
 |---|---|
 | `BOLAGIO_GUEST_MAIL` | the owner switch above |
 | `BOLAGIO_MAIL_TRANSPORT`, `RESEND_API_KEY`, `BOLAGIO_MAIL_FROM`, `BOLAGIO_MAIL_REPLY_TO` | the core mail transport (`lib/email/config.ts`) |
-| `BOLAGIO_RESEND_WEBHOOK_SECRET` | delivery, bounce and complaint events |
+| `RESEND_WEBHOOK_SECRET` | delivery, bounce and complaint events |
 | `BOLAGIO_MAIL_ALLOWED_RECIPIENTS` | allow-list; required outside production |
 | `MESSAGING_CONTACT_EMAIL`, `MESSAGING_CONTACT_PHONE` | contact lines and reply-to; else the brand file |
 

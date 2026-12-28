@@ -1,5 +1,9 @@
 # Direct booking — production readiness
 
+> **Superseded for the launch by `docs/release/direct-booking-launch.md` and
+> `docs/release/proof-checklist.md`.** Kept for the reasoning; where the two disagree
+> (Edge Function, two secret stores, migration counts), the release documents win.
+
 > **Superseded by `docs/production-readiness.md` (2026-09-20)**, which carries
 > the go/no-go matrix and the ordered manual steps. The Beds24, PayPal and
 > legal checklists below are still valid and are referenced from there.

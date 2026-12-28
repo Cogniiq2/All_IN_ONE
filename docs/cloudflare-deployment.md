@@ -16,13 +16,13 @@ preview**, so a deploy without `--env` cannot reach production.
 | Server actions | the four admin actions; Next's origin check plus the Lax cookie are the CSRF defence |
 | Per-isolate state | the in-memory rate limiter and the provider token caches are per isolate and documented as best-effort; the guarantees do not depend on them |
 | Timeouts | Beds24 10 s, PayPal 12 s; the reconcile pass is bounded by `limit` |
-| Scheduled work | **not** a Cloudflare Cron Trigger (OpenNext exposes no `scheduled` handler). Supabase `pg_cron` + `pg_net` call the two secured routes — see `docs/schedulers.md` |
+| Scheduled work | `worker-entry.ts` exports a `scheduled` handler, **off** (no `triggers` in `wrangler.jsonc`). Until the handover, Supabase `pg_cron` + `pg_net` call four secured routes — see `docs/schedulers.md` |
 
 ## 2. Configuration per target
 
 `wrangler.jsonc` carries the plain vars per `env`; every secret is
 `wrangler secret put NAME --env <target>`. The full list is in
-`docs/environments.md` §3.
+`docs/release/configuration-matrix.md`.
 
 ```bash
 # preview (default target)
@@ -57,7 +57,9 @@ npx wrangler deploy --env production
 
 ## 5. Cloudflare WAF rate limiting (required before launch)
 
-The in-isolate limiter is not the security boundary. Rules, in order:
+The in-isolate limiter is not the security boundary. How many rules fit depends
+on the Cloudflare plan: the Free plan has **one**, so use the combined rule of
+`docs/release/edge-plan.md` §1. The table is the target for a plan with more:
 
 | Path | Rule |
 |---|---|
@@ -66,4 +68,8 @@ The in-isolate limiter is not the security boundary. Rules, in order:
 | `POST /api/booking/quote` | 30 / minute / IP |
 | `GET /api/booking/*` | 120 / minute / IP |
 | `/admin/login` | 10 / minute / IP |
-| `/api/internal/*`, `/api/webhooks/*` | allow-list source IPs where the sender's ranges are published; otherwise 60 / minute / IP |
+| `/api/internal/*` | 60 / minute / IP |
+
+Never put a limit, challenge or bot rule on `/api/webhooks/*`: PayPal, Stripe,
+Resend and Beds24 deliver in bursts from few addresses, and every delivery is
+verified by signature.

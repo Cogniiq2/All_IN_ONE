@@ -1,5 +1,7 @@
 # Owner decision register — direct booking, payments, membership
 
+The short sheet to answer before the launch: `docs/release/owner-decisions.md` (German).
+
 Opened 14 December 2026. Each decision names what is proposed, what it affects and what is built meanwhile.
 Nothing marked *proposed* is active on production; staging demonstrates the proposals.
 
@@ -46,7 +48,7 @@ Reference amounts are computed from the tariff observed through the read-only st
 |---|---|---|---|
 | D-12 | Approve the five checkout texts: cancellation policy, no-withdrawal notice (§ 312g (2) no. 9 BGB), booking AGB, privacy notice for bookings, price-completeness statement | All five registries empty in `lib/legal/booking-terms.ts`; drafts in `docs/legal/checkout-wording-for-approval.md` | open |
 | D-13 | Cancellation terms and refund rules (free until when, what is retained) | Not decided; the engine stores the accepted version per booking | open |
-| D-14 | Stripe as a processor in the privacy notice; data processing agreement | Stripe not yet listed in `lib/legal/processors.ts` | open |
+| D-14 | Stripe as a processor in the privacy notice; data processing agreement | Listed in `lib/legal/processors.ts` as its own controller; entity, transfer basis and the role still to be confirmed (`docs/legal/lawyer-brief.md` §7) | open |
 | D-15 | VAT treatment: accommodation (7 %), any services, the direct/member reduction as a price reduction of accommodation; Bayreuth overnight tax applicability | Invoice issue gate blocks on review-required tax codes | open |
 | D-16 | Invoice timing (at booking, at check-out) and the issuer data (`INVOICE_*` secrets) | Issuer identity complete in `lib/legal/company.ts`; invoice secrets not set | open |
 
@@ -65,6 +67,6 @@ Reference amounts are computed from the tariff observed through the read-only st
 |---|---|---|
 | D-20 | Production activation (direct booking, a payment provider, a policy, membership) | open |
 | D-22 | Staging Beds24 write rehearsal: residence, dates, party, test window (the 19–21 Jan 2027 plan for Schulstraße II is historical and must be reconfirmed) | open |
-| D-23 | Moving guest emails from SMTP to the existing Microsoft Graph credential in n8n | proposed |
+| D-23 | Who writes to booking guests. **Superseded:** the application itself, through Resend, behind `BOLAGIO_GUEST_MAIL` (`docs/guest-messaging.md`); the Microsoft Graph / n8n proposal is dropped | proposed |
 | D-24 | Which Stripe account takes BoLaGio payments. Proposal: an account in BoLaGio GmbH's own name, separate from any other business's (e.g. the gallery's); the existing staging `STRIPE_SECRET_KEY` is used only if it belongs to that account and is test-mode (`stripe-configuration.md` §1, §6). 2026-12-14: the owner created a dedicated sandbox key `bolagio-staging-booking` (PaymentIntents Write, Charges and Refunds Write, else None) to replace it; still to confirm that the sandbox's parent account is BoLaGio GmbH's | open |
 | D-25 | Privacy policy: name Stripe before card payments are public. Today `lib/legal/processors.ts` and the Datenschutz page name PayPal only — acceptable on staging (authorised testers), **not** for launch. Draft for owner / legal review, not published: *"Kartenzahlungen (einschließlich Apple Pay und Google Pay) wickelt Stripe Payments Europe, Limited, Dublin, Irland, ab. Die Kartendaten geben Sie direkt in Formulare von Stripe ein; wir erhalten sie nicht. Erst wenn Sie bei einer Direktbuchung die Kartenzahlung wählen, wird Stripe.js von Stripe geladen; Stripe setzt dabei zur Betrugsprävention eigene Cookies. Wir erhalten von Stripe die Bestätigung der Zahlung, den Betrag und eine Transaktionskennung — keine Kartendaten."* Stripe's role (processor vs independent controller, per Stripe's DPA) and the entity (depends on D-24) need confirmation; the cookie sentence in the Datenschutz §cookies paragraph needs the same addition | open |

@@ -120,6 +120,11 @@ jobs with old `oldest`.
 3. Run passes by hand until the backlog drains: `limit` up to 100 per call.
 4. Jobs `exhausted` → each needs a person: the reason code maps to a runbook above.
 
+A late `hold_sweep` blocks nights but endangers nothing: the inventory sync sweeps
+once per run as a backstop. By hand:
+`curl -X POST "$BASE/api/booking/holds/sweep" -H "x-bolagio-signature: $BOOKING_SYNC_SECRET" -H 'content-type: application/json' -d '{}'`
+(safe to repeat; it releases only holds past lease and grace without payment evidence).
+
 ## I. Outbox dead letter
 
 `OUTBOX_DEAD_LETTER`: an event failed eight deliveries. The booking is fine;
@@ -133,7 +138,7 @@ what the event triggers (a guest message, an invoice) did not happen.
 
 `CACHE_STALE`: quotes still ask Beds24 live, so nothing is sold twice; the browse calendar may be wrong.
 
-1. `bolagio_scheduler_status` for `inventory_sync`. Not running → runbook H's cron checks. Failing → its `error`.
+1. `bolagio_scheduler_status` for `inventory_sync`. Not running → runbook H's cron checks. Failing → its `error`: `auth` (refresh token expired or revoked: create a new one, runbook `docs/release/owner-setup.md` §1), `rate_limit` (the Beds24 credit limit: wait, do not start more syncs), `timeout`, `network` or `server` (Beds24 or the connection; it retries), `response` (an answer we could not read: tell engineering).
 2. Force one unit: `POST /api/booking/sync {"unitSlug":"schulstrasse-i"}` with the secret.
 3. Never edit `bolagio_unit_inventory_days` by hand; the next sync overwrites it.
 

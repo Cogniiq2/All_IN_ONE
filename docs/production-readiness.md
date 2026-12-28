@@ -1,5 +1,9 @@
 # Production readiness — go / no-go
 
+> **Superseded for the launch by `docs/release/direct-booking-launch.md` and
+> `docs/release/proof-checklist.md`.** Kept for the reasoning; where the two disagree
+> (Edge Function, two secret stores, migration counts), the release documents win.
+
 State on **2026-09-24**, end of the production-readiness sprint
 (was 2026-09-21, platform completion). Direct booking is
 OFF (`DIRECT_BOOKING_ENABLED` unset, `is_bookable=false` everywhere outside
