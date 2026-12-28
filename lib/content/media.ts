@@ -127,6 +127,20 @@ export const brandArt = {
  * page metadata that sets `openGraph` must list an image — this one, unless it
  * has a better page-specific image. tests/share-image.test.ts enforces it.
  */
+export interface ShareImage {
+  url: string;
+  width: number;
+  height: number;
+  type: string;
+  alt: string;
+}
+
+/** An apartment's own share image, cut from its verified cover (scripts/og-image/apartments.mjs). */
+export const APARTMENT_SHARE_IMAGES: Readonly<Record<string, ShareImage>> = {
+  'schulstrasse-i': { url: '/share/schulstrasse-i.jpg', width: 1200, height: 630, type: 'image/jpeg', alt: 'Wohnzimmer – Apartment Schulstraße I, Bayreuth' },
+  'schulstrasse-ii': { url: '/share/schulstrasse-ii.jpg', width: 1200, height: 630, type: 'image/jpeg', alt: 'Wohnzimmer – Apartment Schulstraße II, Bayreuth' },
+};
+
 export const SHARE_IMAGE = {
   url: '/opengraph-image.png',
   width: 1200,

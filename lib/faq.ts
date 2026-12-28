@@ -11,6 +11,8 @@
  * conversion path while rates and specifications are still being confirmed.
  */
 
+import { soldOnline } from '@/lib/content/stay-path';
+
 export interface FAQ {
   id: string;
   category: { de: string; en: string };
@@ -58,8 +60,15 @@ export const faqs: FAQ[] = [
       en: 'How does payment work?',
     },
     answer: {
-      de: 'Über diese Website wird derzeit nichts abgerechnet. Zahlungsweg und Konditionen stimmen wir mit Ihnen ab, sobald der Aufenthalt bestätigt ist.',
-      en: 'Nothing is charged through this website at the moment. We agree the payment method and terms with you once your stay is confirmed.',
+      ...(soldOnline()
+        ? {
+            de: 'Bei einer Online-Buchung bezahlen Sie den Gesamtpreis am Ende der Buchung; welche Zahlungsarten möglich sind, steht am Anfang. Bei einer Anfrage wird online nichts abgebucht — den Zahlungsweg stimmen wir mit Ihnen ab, sobald der Aufenthalt bestätigt ist.',
+            en: 'When you book online, you pay the total price at the end of the booking; the accepted means of payment are shown at the start. An enquiry charges nothing online — we agree the payment method with you once your stay is confirmed.',
+          }
+        : {
+            de: 'Über diese Website wird derzeit nichts abgerechnet. Zahlungsweg und Konditionen stimmen wir mit Ihnen ab, sobald der Aufenthalt bestätigt ist.',
+            en: 'Nothing is charged through this website at the moment. We agree the payment method and terms with you once your stay is confirmed.',
+          }),
     },
   },
   {
@@ -82,8 +91,8 @@ export const faqs: FAQ[] = [
       en: 'How are the apartments equipped?',
     },
     answer: {
-      de: 'Wir stellen die vollständigen Angaben zu Größe, Räumen, Schlafplätzen und Ausstattung gerade zusammen und veröffentlichen sie hier, sobald sie geprüft sind. Fragen Sie uns in der Zwischenzeit gern direkt — wir beantworten alles konkret.',
-      en: 'We are compiling the full details on size, rooms, sleeping arrangements and amenities, and will publish them here once verified. In the meantime, just ask us directly — we will answer specifically.',
+      de: 'Räume, Schlafplätze und Ausstattung stehen auf der Seite des jeweiligen Apartments, soweit wir sie geprüft haben. Fehlt Ihnen eine Angabe, fragen Sie uns direkt — wir beantworten alles konkret.',
+      en: 'Rooms, sleeping arrangements and amenities are listed on each apartment’s page, as far as we have checked them. If something is missing, ask us directly — we will answer specifically.',
     },
   },
   {

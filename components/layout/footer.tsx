@@ -38,7 +38,7 @@ export function Footer() {
       links: [
         { href: '/about', label: de ? 'Über uns' : 'About us' },
         { href: '/mieten', label: de ? 'Mieten — Wohnraum & Gewerbe' : 'Long-term rental' },
-        { href: '/book-direct', label: de ? 'Direkt anfragen' : 'Book direct' },
+        { href: '/book-direct', label: de ? 'Direkt anfragen' : 'Enquire directly' },
         { href: '/bayreuth-2026', label: de ? 'Bayreuth & Festspiele' : 'Bayreuth & the Festival' },
         { href: '/journal', label: 'Journal' },
         { href: '/faq', label: de ? 'Häufige Fragen' : 'FAQ' },

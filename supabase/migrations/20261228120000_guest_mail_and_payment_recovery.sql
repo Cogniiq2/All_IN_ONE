@@ -22,7 +22,10 @@
 -- ── 1. The hold sweep's heartbeat ─────────────────────────────────────────
 alter table bolagio_scheduler_runs drop constraint if exists bolagio_scheduler_runs_job_check;
 alter table bolagio_scheduler_runs add constraint bolagio_scheduler_runs_job_check
-  check (job in ('reconcile','hold_sweep','inventory_sync','operations','reservation_sync'));
+  -- `channel_messages` belongs to 20261216120000 (branch claude/airbnb-channel-messages,
+  -- not in this chain). Listed so that #18 on a database that has it does not
+  -- forbid that job. The other way round is not covered: docs/release/branch-integration.md.
+  check (job in ('reconcile','hold_sweep','inventory_sync','operations','reservation_sync','channel_messages'));
 
 -- ── 2a. The ledger's lifecycle kinds ──────────────────────────────────────
 alter table bolagio_message_deliveries drop constraint if exists bolagio_message_deliveries_kind_check;

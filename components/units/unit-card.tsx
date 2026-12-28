@@ -32,6 +32,7 @@ import {
   STATUS_LABEL,
   type RentalUnit,
 } from '@/lib/content/apartments';
+import { stayWords } from '@/lib/content/stay-path';
 
 export type UnitCardMode = 'stay' | 'rent';
 
@@ -76,7 +77,7 @@ export function UnitCard({
 
 
   // The badge speaks the language of the journey the card sits in.
-  const badge = mode === 'stay' ? STATUS_LABEL[unit.status][locale] : lettingStatusOf(unit)[locale];
+  const badge = mode === 'stay' ? (unit.status === 'available' ? stayWords(unit.slug).status : STATUS_LABEL[unit.status])[locale] : lettingStatusOf(unit)[locale];
 
   const kindLabel =
     mode === 'rent'
@@ -93,7 +94,7 @@ export function UnitCard({
     mode === 'stay'
       ? upcoming
         ? de ? 'Ansehen' : 'Take a look'
-        : de ? 'Ansehen & buchen' : 'View & book'
+        : stayWords(unit.slug).card[locale]
       : de
       ? 'Details & Termin'
       : 'Details & appointment';

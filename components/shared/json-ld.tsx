@@ -110,6 +110,9 @@ export function getApartmentSchema(apartment: {
   name: string;
   slug: string;
   description: string;
+  /** Path of a verified photograph of this very apartment. */
+  image?: string;
+  maxGuests?: number;
 }) {
   return {
     '@context': 'https://schema.org',
@@ -117,6 +120,8 @@ export function getApartmentSchema(apartment: {
     name: apartment.name,
     description: apartment.description,
     url: `${SITE_URL}/apartments/${apartment.slug}`,
+    ...(apartment.image ? { image: `${SITE_URL}${apartment.image}` } : {}),
+    ...(apartment.maxGuests ? { occupancy: { '@type': 'QuantitativeValue', maxValue: apartment.maxGuests, unitCode: 'C62' } } : {}),
     address: {
       '@type': 'PostalAddress',
       addressLocality: brand.city,

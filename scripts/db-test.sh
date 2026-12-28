@@ -115,6 +115,10 @@ echo "── running the guest mail and payment recovery tests (#18) ──"
 psql "$TEST" -v ON_ERROR_STOP=1 -f tests/sql/guest-mail.sql 2>&1 \
   | sed -n 's/^.*NOTICE:  //p; /════/p; s/^.*ERROR:/ERROR:/p'
 
+echo "── running the browser role tests ──"
+psql "$TEST" -v ON_ERROR_STOP=1 -f tests/sql/roles.sql 2>&1 \
+  | sed -n 's/^.*NOTICE:  //p; /════/p; s/^.*ERROR:/ERROR:/p'
+
 echo "── running the concurrent race ──"
 tests/sql/race.sh "$TEST"
 echo "── running the concurrent delivery-ledger race ──"

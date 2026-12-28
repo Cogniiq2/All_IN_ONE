@@ -62,7 +62,7 @@ export function DirectSection() {
     <Section tone="muted">
       <div className="container-luxury">
         <SectionHeader
-          eyebrow={de ? 'Direkt anfragen' : 'Book direct'}
+          eyebrow={de ? 'Direkt anfragen' : 'Enquire directly'}
           title={de ? 'Warum direkt bei uns' : 'Why come to us directly'}
           lede={
             de

@@ -46,7 +46,7 @@ export default function BookDirectClient() {
       <header className="section-pad-sm border-b border-border/70">
         <div className="container-luxury">
           <Reveal>
-            <p className="eyebrow">{de ? 'Direkt anfragen' : 'Book direct'}</p>
+            <p className="eyebrow">{de ? 'Direkt anfragen' : 'Enquire directly'}</p>
             <div className="rule-gold mt-4 mb-6" aria-hidden="true" />
             <h1 className="display-1 max-w-[17ch]">
               {de ? 'Fragen Sie die Familie, nicht die Plattform' : 'Ask the family, not the platform'}

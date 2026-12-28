@@ -69,7 +69,8 @@ lib/
   finance/                Finance & Tax domain: money, periods, tax engines, reconciliation,
                           reports, imports, invoices, commands, actions, queries (docs/finance/)
   content/apartments.ts   Property data — single source of truth
-  content/brand.ts        Brand, contact, SITE_URL, PAYMENT_ENABLED
+  content/brand.ts        Brand, contact, SITE_URL
+  content/stay-path.ts    Which apartments the pages say are sold online (wording only; empty = "Direkt anfragen")
   enquiry/                website enquiries: /api/enquiry validation + n8n delivery (docs/website-enquiry.md)
   content/media.ts        Image registry (paths + alt text). Components never hardcode paths.
   articles.ts             Journal article content
@@ -234,8 +235,8 @@ Current state: a complete direct-booking engine exists (`lib/booking/`, `app/api
 finalization. It is SHUT: `DIRECT_BOOKING_ENABLED=false` on every environment and
 `bolagio_units.is_bookable=false`, so every guest takes the enquiry flow. The website never
 computes a price — Beds24 offers carry every rate, surcharge and bedroom difference
-(docs/beds24-contract.md §5). `PAYMENT_ENABLED` in `brand.ts` is a legacy constant and is not the
-gate; do not switch either gate on without the owners.
+(docs/beds24-contract.md §5). Do not switch either gate on
+without the owners; the pages' wording follows `ONLINE_BOOKING` in `lib/content/stay-path.ts`.
 
 ---
 

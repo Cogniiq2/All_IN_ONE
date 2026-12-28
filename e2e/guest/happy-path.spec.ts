@@ -46,7 +46,7 @@ test('G01 · a guest books, pays and sees "bestätigt" only once the server conf
 test('G02 · the same journey in English records the locale and renders English copy', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('bolagio-locale', 'en'));
   await page.goto('/apartments/schulstrasse-i');
-  await page.getByRole('button', { name: 'Book now' }).first().click();
+  await page.getByRole('button', { name: 'Enquire directly' }).first().click();
   await expect(page.getByRole('heading', { name: 'How many of you are coming?' })).toBeVisible();
   await page.getByRole('radio', { name: /^2 Bedrooms/ }).click();
   await page.getByRole('button', { name: 'Continue' }).click();

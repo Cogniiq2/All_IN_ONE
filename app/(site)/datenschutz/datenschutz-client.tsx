@@ -3,7 +3,7 @@
 import { useI18n } from '@/lib/i18n';
 import { COMPANY } from '@/lib/legal/company';
 import { DATA_SERVICES } from '@/lib/legal/processors';
-import { PRIVACY_NOTICES, latest } from '@/lib/legal/booking-terms';
+import { PRIVACY_NOTICES, inForce } from '@/lib/legal/booking-terms';
 import { LegalPage, LegalSection, Pending } from '@/components/legal/legal-page';
 
 /**
@@ -29,7 +29,7 @@ export default function DatenschutzClient() {
   const t = (deText: string, enText: string) => (de ? deText : enText);
   const pending = <Pending locale={locale} />;
   const c = COMPANY;
-  const approved = latest(PRIVACY_NOTICES);
+  const approved = inForce(PRIVACY_NOTICES);
 
   return (
     <LegalPage
@@ -91,8 +91,14 @@ export default function DatenschutzClient() {
         </p>
         <p>
           {t(
-            'Weitere Cookies oder vergleichbare Technologien setzt die öffentliche Website nicht. Erst wenn Sie bei einer Direktbuchung den Zahlungsschritt erreichen, wird die Zahlungsschaltfläche von PayPal geladen, die für die Zahlung eigene Cookies verwenden kann (siehe Abschnitt 6).',
-            'The public website sets no other cookies or comparable technologies. Only when you reach the payment step of a direct booking is PayPal’s payment button loaded, which may use its own cookies for the payment (see section 6).'
+            'Während Sie anfragen oder buchen, merkt sich der Sitzungsspeicher Ihres Browsers (sessionStorage) die Angaben für die Bestätigungsseite und bei einer Direktbuchung Ihre Buchungsreferenz, damit Sie Ihre eigene Reservierung ändern können. Beides wird gelöscht, wenn Sie den Tab schließen, und ist für die gewünschte Funktion unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG).',
+            'While you enquire or book, your browser’s session storage (sessionStorage) remembers the details for the confirmation page and, for a direct booking, your booking reference so that you can change your own reservation. Both are deleted when you close the tab and are strictly necessary for the function you requested (§ 25(2) no. 2 TDDDG).'
+          )}
+        </p>
+        <p>
+          {t(
+            'Weitere Cookies oder vergleichbare Technologien setzt die öffentliche Website nicht. Erst wenn Sie bei einer Direktbuchung den Zahlungsschritt erreichen, wird die Zahlungsschaltfläche von PayPal oder das Kartenformular von Stripe geladen, die für die Zahlung eigene Cookies verwenden können (siehe Abschnitt 6).',
+            'The public website sets no other cookies or comparable technologies. Only when you reach the payment step of a direct booking are PayPal’s payment button or Stripe’s card form loaded, which may use their own cookies for the payment (see section 6).'
           )}
         </p>
       </LegalSection>

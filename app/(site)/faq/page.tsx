@@ -1,15 +1,15 @@
 import type { Metadata } from 'next';
-import { SITE_URL } from '@/lib/content/brand';
+import { pageMetadata } from '@/lib/content/page-metadata';
 import { faqs } from '@/lib/faq';
 import { JsonLd, getFaqSchema } from '@/components/shared/json-ld';
 import FaqClient from './faq-client';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Häufige Fragen',
   description:
     'Antworten zu Anfrage, Buchung, Anreise und Aufenthalt in den BoLaGio Apartments in Bayreuth.',
-  alternates: { canonical: `${SITE_URL}/faq` },
-};
+  path: '/faq',
+});
 
 export default function FaqPage() {
   return (

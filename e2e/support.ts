@@ -260,7 +260,7 @@ const dayLabel = (iso: string) => { const [y, m, d] = iso.split('-'); return `${
 
 export async function openBooking(page: Page, slug = 'schulstrasse-i'): Promise<void> {
   await page.goto(`/apartments/${slug}`);
-  await page.getByRole('button', { name: 'Jetzt buchen' }).first().click();
+  await page.getByRole('button', { name: 'Direkt anfragen' }).first().click();
   await expect(page.getByRole('heading', { name: 'Wie viele Personen reisen an?' })).toBeVisible();
   // The bedroom setup is an explicit choice on the same step; nothing is pre-selected.
   await page.getByRole('radio', { name: /^2 Schlafzimmer/ }).click();

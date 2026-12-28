@@ -33,6 +33,7 @@
 import { useStay } from '@/lib/booking/stay-context';
 import { useI18n } from '@/lib/i18n';
 import { CtaLink, label } from '@/components/ui-kit/cta';
+import { stayWords } from '@/lib/content/stay-path';
 
 export function BookingEntryButton({
   variant = 'primary',
@@ -61,7 +62,7 @@ export function BookingEntryButton({
       withArrow={withArrow}
       className={className}
     >
-      {children ?? label('bookNow', locale)}
+      {children ?? stayWords().cta[locale]}
     </CtaLink>
   );
 }

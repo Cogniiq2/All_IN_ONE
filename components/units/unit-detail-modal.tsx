@@ -38,6 +38,7 @@ import { LargeModal, LargeModalClose, LargeModalTitle } from '@/components/ui-ki
 import { UnitVisual } from '@/components/units/unit-visual';
 import { useUnitFlow } from '@/components/units/unit-flow-context';
 import { CtaButton, label } from '@/components/ui-kit/cta';
+import { stayWords, type StayWords } from '@/lib/content/stay-path';
 
 export function UnitDetailModal() {
   const { locale } = useI18n();
@@ -105,7 +106,7 @@ export function UnitDetailModal() {
                 }}
               >
                 {upcoming && <Hammer className="h-3.5 w-3.5" aria-hidden="true" />}
-                {isStay ? STATUS_LABEL[unit.status][locale] : lettingStatusOf(unit)[locale]}
+                {isStay ? (unit.status === 'available' ? stayWords(unit.slug).status : STATUS_LABEL[unit.status])[locale] : lettingStatusOf(unit)[locale]}
               </span>
               <span className="text-[11px] font-semibold uppercase tracking-[0.14em]"
                     style={{ color: 'hsl(var(--champagne-dark))' }}>
@@ -152,6 +153,7 @@ export function UnitDetailModal() {
               {isStay ? (
                 <StayPanel
                   upcoming={upcoming}
+                  words={stayWords(unit.slug)}
                   nights={nights}
                   arrival={stay.arrival}
                   departure={stay.departure}
@@ -196,6 +198,7 @@ function StayPanel({
   departure,
   guests,
   onBook,
+  words,
 }: {
   upcoming: boolean;
   nights?: number;
@@ -203,6 +206,7 @@ function StayPanel({
   departure?: string;
   guests?: number;
   onBook: () => void;
+  words: StayWords;
 }) {
   const { locale } = useI18n();
   const de = locale === 'de';
@@ -261,19 +265,16 @@ function StayPanel({
 
       <div className="mt-7">
         <CtaButton onClick={onBook} withArrow full>
-          {label('bookNow', locale)}
+          {words.cta[locale]}
         </CtaButton>
       </div>
 
       {/*
-        The honest frame around the words "Jetzt buchen". The dialog it opens collects a
-        complete booking, but no availability source and no live payment stand
-        behind it yet, so it is confirmed by a person before it binds.
+        What the button leads to: an enquiry a person answers, or a booking
+        (lib/content/stay-path.ts).
       */}
       <p className="mt-4 text-[12px] leading-relaxed" style={{ color: 'hsl(var(--muted-foreground))' }}>
-        {de
-          ? 'Preis und Verfügbarkeit bestätigen wir persönlich, bevor etwas verbindlich wird. Es wird online nichts abgebucht.'
-          : 'We confirm price and availability personally before anything becomes binding. Nothing is charged online.'}
+        {words.promise[locale]}
       </p>
     </div>
   );

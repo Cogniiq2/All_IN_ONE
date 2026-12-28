@@ -562,8 +562,8 @@ export const SUCCESS_SCENES: Record<SuccessSceneId, SuccessScene> = {
     eyebrow: { de: 'Residence Privileges', en: 'Residence Privileges' },
     title: { de: 'Ihre Vorteile sind hinterlegt.', en: 'Your benefits are on file.' },
     lede: {
-      de: `Buchen Sie beim nächsten Mal direkt auf ${SITE_HOST} mit dieser E-Mail-Adresse — Ihre Konditionen werden automatisch erkannt.`,
-      en: `Next time, book directly on ${SITE_HOST} with this email address and your terms will be recognised automatically.`,
+      de: `Fragen Sie beim nächsten Mal direkt auf ${SITE_HOST} an und nennen Sie diese E-Mail-Adresse — Ihre Vorteile sind ihr zugeordnet.`,
+      en: `Next time, enquire directly on ${SITE_HOST} and use this email address — your benefits are linked to it.`,
     },
     steps: [
       {
@@ -573,13 +573,13 @@ export const SUCCESS_SCENES: Record<SuccessSceneId, SuccessScene> = {
       },
       {
         state: 'active',
-        title: { de: 'Direkt buchen', en: 'Book direct' },
+        title: { de: 'Direkt anfragen', en: 'Enquire directly' },
         body: { de: 'Mit derselben Adresse, ohne Portal dazwischen.', en: 'With the same address, no portal in between.' },
       },
       {
         state: 'next',
         title: { de: 'Wiederkommen', en: 'Come back' },
-        body: { de: 'Ihre Konditionen werden bei der Buchung automatisch erkannt.', en: 'Your terms are recognised automatically when you book.' },
+        body: { de: 'Ihre Vorteile sind dieser Adresse zugeordnet.', en: 'Your benefits are linked to this address.' },
       },
     ],
   },

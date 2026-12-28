@@ -1,14 +1,15 @@
 import type { Metadata } from 'next';
 import { SITE_URL, brand, contact } from '@/lib/content/brand';
+import { pageMetadata } from '@/lib/content/page-metadata';
 import { JsonLd, getBreadcrumbSchema } from '@/components/shared/json-ld';
 import ContactClient from './contact-client';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Kontakt',
   description:
     'Direkt Kontakt zur Familie hinter BoLaGio in Bayreuth — per Anfrageformular, WhatsApp oder Telefon. Keine Verwaltung, kein Callcenter dazwischen.',
-  alternates: { canonical: `${SITE_URL}/contact` },
-};
+  path: '/contact',
+});
 
 /**
  * ContactPage schema.

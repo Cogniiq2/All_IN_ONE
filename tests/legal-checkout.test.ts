@@ -167,6 +167,81 @@ describe('legal readiness, once approved', () => {
   });
 });
 
+describe('each gate on its own: missing, draft, not yet in force, lapsed, approved', () => {
+  const NOW = new Date('2026-12-28T12:00:00Z');
+  const GATES = {
+    cancellation: 'LEGAL_CANCELLATION_POLICY_UNAPPROVED',
+    withdrawal: 'LEGAL_WITHDRAWAL_NOTICE_UNAPPROVED',
+    agb: 'LEGAL_BOOKING_TERMS_UNAPPROVED',
+    privacy: 'LEGAL_PRIVACY_NOTICE_UNAPPROVED',
+    price: 'LEGAL_PRICE_COMPLETENESS_UNCONFIRMED',
+  } as const;
+  type Gate = keyof typeof GATES;
+  const gates = Object.keys(GATES) as Gate[];
+
+  /** The approved set with one gate's records replaced. */
+  const withRecords = (gate: Gate, records: unknown[]): LegalRegistries => ({ ...APPROVED, [gate]: records }) as LegalRegistries;
+  const good = (gate: Gate) => APPROVED[gate][0] as unknown as Record<string, unknown>;
+  const dateKey = (gate: Gate) => (gate === 'price' ? 'confirmedAt' : 'approvedAt');
+  const nameKey = (gate: Gate) => (gate === 'price' ? 'confirmedBy' : 'approvedBy');
+  const codes = (r: LegalRegistries) => bookingLegalGaps(process.env, r, NOW).map((g) => g.code);
+
+  it.each(gates)('%s: approved opens it, and only its own gap shows without it', (gate) => {
+    expect(codes(APPROVED)).toEqual([]);
+    expect(codes(withRecords(gate, []))).toEqual([GATES[gate]]);
+    expect(resolveCheckoutTerms(process.env, withRecords(gate, []), NOW)).toBeNull();
+  });
+
+  it.each(gates)('%s: a draft without a date, a name or a real day does not count', (gate) => {
+    for (const change of [
+      { [dateKey(gate)]: '' }, { [dateKey(gate)]: 'TBD' }, { [dateKey(gate)]: '2026-02-31' },
+      { [nameKey(gate)]: '' }, { [nameKey(gate)]: '   ' }, { version: '' }, { version: 'test-fixture' },
+    ]) {
+      expect(codes(withRecords(gate, [{ ...good(gate), ...change }])), JSON.stringify(change)).toEqual([GATES[gate]]);
+    }
+  });
+
+  it.each(gates)('%s: an approval that starts tomorrow is not in force today', (gate) => {
+    const next = { ...good(gate), version: 'next', [dateKey(gate)]: '2026-12-29' };
+    expect(codes(withRecords(gate, [next]))).toEqual([GATES[gate]]);
+    // … and does not push the current one out.
+    expect(codes(withRecords(gate, [good(gate), next]))).toEqual([]);
+    const terms = resolveCheckoutTerms(process.env, withRecords(gate, [good(gate), next]), NOW)!;
+    expect(versionsOf(terms)[gate]).toBe(good(gate).version);
+  });
+
+  it.each(gates)('%s: a lapsed approval shuts it on the day after its last', (gate) => {
+    expect(codes(withRecords(gate, [{ ...good(gate), validUntil: '2026-12-28' }]))).toEqual([]);
+    expect(codes(withRecords(gate, [{ ...good(gate), validUntil: '2026-12-27' }]))).toEqual([GATES[gate]]);
+    expect(codes(withRecords(gate, [{ ...good(gate), validUntil: 'soon' }]))).toEqual([GATES[gate]]);
+  });
+
+  it.each(gates)('%s: the newest approval is in force, whatever the order in the file', (gate) => {
+    const newer = { ...good(gate), version: 'newer', [dateKey(gate)]: '2026-12-01' };
+    for (const order of [[good(gate), newer], [newer, good(gate)]]) {
+      expect(versionsOf(resolveCheckoutTerms(process.env, withRecords(gate, order), NOW)!)[gate]).toBe('newer');
+    }
+  });
+
+  it.each(gates)('%s: two records under one version are no evidence of either', (gate) => {
+    expect(codes(withRecords(gate, [good(gate), { ...good(gate), [dateKey(gate)]: '2026-12-01' }]))).toEqual([GATES[gate]]);
+  });
+
+  it('refuses a document nobody can open, and an on-site charge without an amount', () => {
+    for (const path of ['', ' ', 'agb', 'https://example.org/agb']) {
+      expect(codes(withRecords('agb', [{ ...good('agb'), path }])), path).toEqual([GATES.agb]);
+      expect(codes(withRecords('privacy', [{ ...good('privacy'), path }])), path).toEqual([GATES.privacy]);
+    }
+    const charge = { label: { de: 'Beitrag', en: 'Levy' }, amount: { de: '', en: '' } };
+    expect(codes(withRecords('price', [{ ...good('price'), onSiteCharges: [charge] }]))).toEqual([GATES.price]);
+  });
+
+  it('is refused on production even while the test terms switch is set', () => {
+    vi.stubEnv('BOOKING_TEST_TERMS', 'true');
+    expect(codes(withRecords('cancellation', []))).toEqual([GATES.cancellation]);
+  });
+});
+
 describe('the sandbox fixture', () => {
   it('is honoured on local and staging only', () => {
     expect(testTermsActive({ APP_ENV: 'staging', BOOKING_TEST_TERMS: 'true' })).toBe(true);

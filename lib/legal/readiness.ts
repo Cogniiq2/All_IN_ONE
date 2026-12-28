@@ -7,7 +7,7 @@
  *   lock 3   bookingLegalGaps() is empty                 (this file)
  *
  * Lock 3 is shut while any text a guest must see before paying is missing or
- * unapproved: the cancellation policy, the no-withdrawal notice, the AGB for
+ * unapproved (`inForce()`: signed, dated, begun, not lapsed): the cancellation policy, the no-withdrawal notice, the AGB for
  * concluded bookings, the privacy notice, the confirmation that the quoted
  * total is complete, and the contracting company's identity. Each gap is a
  * refusal code the System page and the logs show verbatim, in the same
@@ -23,7 +23,7 @@ import { COMPANY, companyIdentityGaps, contractingPartyLine, type CompanyIdentit
 import {
   BOOKING_TERMS_DOCUMENTS,
   CANCELLATION_POLICIES,
-  latest,
+  inForce,
   PRICE_COMPLETENESS,
   PRIVACY_NOTICES,
   TEST_TERMS,
@@ -79,41 +79,47 @@ function hasText(record: ApprovedText | null): record is ApprovedText {
   return Boolean(record && record.version && record.text.de.trim() && record.text.en.trim());
 }
 
+/** A document a guest can actually open: a path on this site. */
+function isPublished(record: ApprovedDocument | null): record is ApprovedDocument {
+  return Boolean(record && /^\/[a-z0-9/-]+$/.test(record.path));
+}
+
 /** Every reason a paid direct booking may not be offered yet. Empty = ready. */
 export function bookingLegalGaps(
   source: EnvironmentSource = process.env,
-  registries: LegalRegistries = REGISTRIES
+  registries: LegalRegistries = REGISTRIES,
+  now: Date = new Date()
 ): LegalGap[] {
   if (testTermsActive(source)) return [];
 
   const gaps: LegalGap[] = [];
-  if (!hasText(latest(registries.cancellation))) {
+  if (!hasText(inForce(registries.cancellation, now))) {
     gaps.push({
       code: 'LEGAL_CANCELLATION_POLICY_UNAPPROVED',
       message: 'No approved cancellation policy in lib/legal/booking-terms.ts. The checkout would show no cancellation terms; payment is refused.',
     });
   }
-  const withdrawal = latest(registries.withdrawal);
+  const withdrawal = inForce(registries.withdrawal, now);
   if (!hasText(withdrawal) || !Number.isInteger(withdrawal.maxNights) || withdrawal.maxNights < 1) {
     gaps.push({
       code: 'LEGAL_WITHDRAWAL_NOTICE_UNAPPROVED',
       message: 'No approved notice on the (non-)existence of a right of withdrawal (Art. 246a § 1 Abs. 3 EGBGB).',
     });
   }
-  if (!latest(registries.agb)) {
+  if (!isPublished(inForce(registries.agb, now))) {
     gaps.push({
       code: 'LEGAL_BOOKING_TERMS_UNAPPROVED',
       message: 'No AGB version approved for concluded, paid bookings. The published /agb covers enquiries only.',
     });
   }
-  if (!latest(registries.privacy)) {
+  if (!isPublished(inForce(registries.privacy, now))) {
     gaps.push({
       code: 'LEGAL_PRIVACY_NOTICE_UNAPPROVED',
       message: 'The privacy notice has not been approved (controller details and processor regions outstanding).',
     });
   }
-  const price = latest(registries.price);
-  if (!price || !price.statement.de.trim() || !price.statement.en.trim()) {
+  const price = inForce(registries.price, now);
+  if (!price || !price.statement.de.trim() || !price.statement.en.trim() || !price.onSiteCharges.every((c) => c.label.de.trim() && c.label.en.trim() && c.amount.de.trim() && c.amount.en.trim())) {
     gaps.push({
       code: 'LEGAL_PRICE_COMPLETENESS_UNCONFIRMED',
       message: 'Nobody has confirmed that the Beds24 total is the complete price (VAT, cleaning, local levies, on-site charges).',
@@ -138,7 +144,8 @@ export function bookingLegalGaps(
  */
 export function resolveCheckoutTerms(
   source: EnvironmentSource = process.env,
-  registries: LegalRegistries = REGISTRIES
+  registries: LegalRegistries = REGISTRIES,
+  now: Date = new Date()
 ): CheckoutTerms | null {
   if (testTermsActive(source)) {
     return {
@@ -152,14 +159,14 @@ export function resolveCheckoutTerms(
     };
   }
 
-  if (bookingLegalGaps(source, registries).length > 0) return null;
+  if (bookingLegalGaps(source, registries, now).length > 0) return null;
 
   // Every lookup below is non-null: bookingLegalGaps() just proved it.
-  const cancellation = latest(registries.cancellation)!;
-  const withdrawal = latest(registries.withdrawal)!;
-  const agb = latest(registries.agb)!;
-  const privacy = latest(registries.privacy)!;
-  const price = latest(registries.price)!;
+  const cancellation = inForce(registries.cancellation, now)!;
+  const withdrawal = inForce(registries.withdrawal, now)!;
+  const agb = inForce(registries.agb, now)!;
+  const privacy = inForce(registries.privacy, now)!;
+  const price = inForce(registries.price, now)!;
   const party = contractingPartyLine(registries.company);
   if (!party) return null;
 

@@ -25,7 +25,7 @@ reviewed decisions D-1…D-9 (README §3).**
 | Residences guest mail through n8n (my earlier design) | **Replace.** Two queues for one email, personal data in n8n, no delivery truth |
 | Six-workflow n8n booking package as designed | **Narrow.** The pump becomes ops-only; Guest Message retires |
 | Separate SMTP credential "BoLaGio SMTP" | **Remove** with the n8n guest transport |
-| `PAYMENT_ENABLED` legacy constant in `brand.ts` | **Delete** after confirming no reader. It is a second "gate" that is not a gate |
+| `PAYMENT_ENABLED` legacy constant in `brand.ts` | **Deleted** 2026-12-28 (it had no reader). It is a second "gate" that is not a gate |
 | `bolagio-preview` Worker | **Delete** (stale since September; owner action) |
 | Original `drink-paint` Worker | **Disable** the public route (D-9) |
 | Finance: 18 sections before any live money | **Keep, don't extend.** It is built; adding more sections before real data would be speculative |

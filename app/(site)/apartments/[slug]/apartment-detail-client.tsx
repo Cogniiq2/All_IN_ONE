@@ -18,6 +18,7 @@ import {
   getApartment,
   hasVerifiedDetails,
   STATUS_LABEL,
+  formatArea,
   supportsLongTerm,
   type Apartment,
 } from '@/lib/content/apartments';
@@ -30,6 +31,7 @@ import { useUnitFlow } from '@/components/units/unit-flow-context';
 import { StickyEnquiryBar } from '@/components/enquiry/sticky-cta';
 import { factsFor } from '@/lib/content/property-facts';
 import { PropertyFactsSection } from '@/components/property/property-facts';
+import { stayWords } from '@/lib/content/stay-path';
 
 /**
  * Apartment detail template.
@@ -93,6 +95,7 @@ export function ApartmentDetailClient({ slug }: { slug: string }) {
   // both is what stops this page contradicting the unit's own detail modal,
   // which already renders this same data.
   const facts = factsFor(apartment.slug);
+  const words = stayWords(apartment.slug);
   /**
    * Whether this flat may *also* be discussed as a conventional tenancy. Read
    * from `rentalModes`, never from the slug. It is offered as a quiet
@@ -102,7 +105,7 @@ export function ApartmentDetailClient({ slug }: { slug: string }) {
   const alsoLongTerm = !upcoming && supportsLongTerm(apartment);
 
   const quickFacts = [
-    apartment.sizeSqm && { icon: Maximize, text: `${apartment.sizeSqm} m²` },
+    apartment.sizeSqm && { icon: Maximize, text: formatArea(apartment.sizeSqm, locale) ?? '' },
     apartment.maxGuests && {
       icon: Users,
       text: de ? `bis ${apartment.maxGuests} Gäste` : `up to ${apartment.maxGuests} guests`,
@@ -152,7 +155,7 @@ export function ApartmentDetailClient({ slug }: { slug: string }) {
                 }}
               >
                 {upcoming && <Hammer className="w-3.5 h-3.5" aria-hidden="true" />}
-                {STATUS_LABEL[apartment.status][locale]}
+                {(upcoming ? STATUS_LABEL[apartment.status] : words.status)[locale]}
               </span>
               <span className="text-[13px] font-medium" style={{ color: 'hsl(var(--champagne-dark))' }}>
                 {apartment.positioning[locale]}
@@ -310,7 +313,7 @@ export function ApartmentDetailClient({ slug }: { slug: string }) {
                   </p>
                   <div className="mt-6 flex flex-wrap gap-3">
                     <CtaButton withArrow onClick={() => openBooking(apartment)}>
-                      {label('bookNow', locale)}
+                      {words.cta[locale]}
                     </CtaButton>
                     <a href={contact.whatsapp} target="_blank" rel="noopener noreferrer" className="cta-secondary">
                       <MessageCircle className="w-4 h-4" aria-hidden="true" />
@@ -373,17 +376,15 @@ export function ApartmentDetailClient({ slug }: { slug: string }) {
                         {label('keepMePosted', locale)}
                       </CtaButton>
                       <CtaLink href="/apartments" variant="secondary" full>
-                        {de ? 'Buchbare Apartments' : 'Available apartments'}
+                        {de ? 'Andere Apartments' : 'Other apartments'}
                       </CtaLink>
                     </div>
                   </>
                 ) : (
                   <>
-                    <h2 className="display-3">{de ? 'Buchen' : 'Book'}</h2>
+                    <h2 className="display-3">{words.heading[locale]}</h2>
                     <p className="body-copy mt-3 text-[14px]">
-                      {de
-                        ? 'Personen, Zeitraum, Kontakt — in vier Schritten. Verfügbarkeit und Preis bestätigen wir persönlich, bevor etwas verbindlich wird.'
-                        : 'Guests, dates, contact — in four steps. We confirm availability and price personally before anything becomes binding.'}
+                      {de ? 'Personen, Zeitraum, Kontakt — in vier Schritten.' : 'Guests, dates, contact — in four steps.'}
                     </p>
 
                     {/* Price appears only once real rates exist — and only with
@@ -405,7 +406,7 @@ export function ApartmentDetailClient({ slug }: { slug: string }) {
                           so this crawlable route is a real entry point and not
                           a lesser copy of it. */}
                       <CtaButton full withArrow onClick={() => openBooking(apartment)}>
-                        {label('bookNow', locale)}
+                        {words.cta[locale]}
                       </CtaButton>
                       <a
                         href={contact.whatsapp}
@@ -419,9 +420,7 @@ export function ApartmentDetailClient({ slug }: { slug: string }) {
                     </div>
 
                     <p className="mt-5 text-[12px] leading-relaxed text-muted-foreground">
-                      {de
-                        ? 'Anfragen sind unverbindlich. Es wird nichts online abgerechnet — wir bestätigen alles persönlich.'
-                        : 'Enquiries are non-binding. Nothing is charged online — we confirm everything personally.'}
+                      {words.promise[locale]}
                     </p>
                   </>
                 )}

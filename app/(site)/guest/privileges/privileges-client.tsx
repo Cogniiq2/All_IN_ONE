@@ -30,15 +30,15 @@ const COPY = {
     eyebrow: 'Residence Privileges',
     title: 'Ihr Aufenthalt endet nicht beim Check-out.',
     lede:
-      'Gäste, die wieder bei uns wohnen, buchen direkt — mit Vorteilen für wiederkehrende Gäste. Hinterlassen Sie Ihre E-Mail-Adresse, und wir hinterlegen Ihre Vorteile.',
+      'Gäste, die wieder bei uns wohnen, kommen direkt zu uns — mit Vorteilen für wiederkehrende Gäste. Hinterlassen Sie Ihre E-Mail-Adresse, und wir hinterlegen Ihre Vorteile.',
     benefitsTitle: 'Was dazugehört',
     benefits: [
-      ['Vorteil für Direktbucher', 'Ein Vorteil für Ihre nächste Direktbuchung, ohne Portal dazwischen.'],
+      ['Vorteil ohne Portal', 'Ein Vorteil für Ihren nächsten Aufenthalt, direkt mit uns vereinbart.'],
       ['Früher ankommen, später gehen', 'Bevorzugte Berücksichtigung, wenn die Wohnung es zulässt.'],
       ['Direkter Draht', 'Sie schreiben uns, nicht einem Callcenter.'],
     ],
     emailLabel: 'E-Mail-Adresse',
-    emailHint: 'Bitte die Adresse, mit der Sie später buchen möchten.',
+    emailHint: 'Bitte die Adresse, mit der Sie sich später bei uns melden.',
     consent:
       'Ja, die BoLaGio GmbH darf mir gelegentlich per E-Mail Angebote und Neuigkeiten zu ihren Apartments in Bayreuth senden. Meine Einwilligung wird erst wirksam, wenn ich sie über den Link in der Bestätigungs-E-Mail bestätige, und ich kann sie jederzeit mit Wirkung für die Zukunft widerrufen — über den Abmeldelink in jeder E-Mail oder formlos per Nachricht an BoLaGio.',
     consentNote:
@@ -50,7 +50,7 @@ const COPY = {
       'Wir haben Ihnen eine E-Mail geschickt. Ein Klick auf den Link darin bestätigt Ihre Adresse — erst dann sind Ihre Vorteile hinterlegt.',
     verifiedTitle: 'Ihre Vorteile sind hinterlegt.',
     verifiedBody:
-      `Buchen Sie beim nächsten Mal direkt auf ${SITE_HOST} mit dieser E-Mail-Adresse — Ihre Konditionen werden automatisch erkannt.`,
+      `Fragen Sie beim nächsten Mal direkt auf ${SITE_HOST} an und nennen Sie diese E-Mail-Adresse — Ihre Vorteile sind ihr zugeordnet.`,
     invalidTitle: 'Dieser Link ist nicht mehr gültig.',
     invalidBody:
       'Bestätigungslinks laufen nach 72 Stunden ab und lassen sich nur einmal verwenden. Tragen Sie Ihre Adresse einfach noch einmal ein.',
@@ -64,15 +64,15 @@ const COPY = {
     eyebrow: 'Residence Privileges',
     title: 'Your stay needn’t end at checkout.',
     lede:
-      'Guests who come back book with us directly — with benefits for returning guests. Leave your email address and we will put your benefits on file.',
+      'Guests who come back come to us directly — with benefits for returning guests. Leave your email address and we will put your benefits on file.',
     benefitsTitle: 'What that includes',
     benefits: [
-      ['A direct-booking benefit', 'A benefit on your next direct booking, with no portal in between.'],
+      ['A benefit without a portal', 'A benefit on your next stay, agreed with us directly.'],
       ['Arrive early, leave late', 'Preference where the apartment allows it.'],
       ['A direct line', 'You write to us, not to a call centre.'],
     ],
     emailLabel: 'Email address',
-    emailHint: 'Please use the address you would like to book with.',
+    emailHint: 'Please use the address you will contact us with later.',
     consent:
       'Yes, BoLaGio GmbH may occasionally send me offers and news about its apartments in Bayreuth by email. My consent takes effect only once I confirm it via the link in the confirmation email, and I can withdraw it at any time with effect for the future — via the unsubscribe link in every email or simply by writing to BoLaGio.',
     consentNote:
@@ -84,7 +84,7 @@ const COPY = {
       'We have sent you an email. Clicking the link in it confirms your address — only then are your benefits on file.',
     verifiedTitle: 'Your benefits are on file.',
     verifiedBody:
-      `Next time, book directly on ${SITE_HOST} with this email address and your terms will be recognised automatically.`,
+      `Next time, enquire directly on ${SITE_HOST} and use this email address — your benefits are linked to it.`,
     invalidTitle: 'This link is no longer valid.',
     invalidBody:
       'Confirmation links expire after 72 hours and work only once. Simply enter your address again.',

@@ -597,8 +597,8 @@ export const articles: Article[] = [
       {
         type: 'paragraph',
         text: {
-          de: 'Auf dieser Website stehen an einigen Stellen keine Quadratmeterzahlen, keine Ausstattungslisten und keine Preise. Das ist kein Versehen. Wir stellen diese Angaben gerade zusammen und veröffentlichen sie, sobald wir sie geprüft haben.',
-          en: 'In several places this website gives no floor areas, no amenity lists and no prices. That is not an oversight. We are compiling those details and will publish them once we have checked them.',
+          de: 'Auf dieser Website fehlt an einigen Stellen noch eine Angabe, und Preise nennen wir auf Anfrage. Das ist kein Versehen: Wir veröffentlichen eine Angabe erst, wenn wir sie geprüft haben.',
+          en: 'In a few places this website still leaves a detail out, and we give prices on request. That is not an oversight: we publish a detail only once we have checked it.',
         },
       },
       {

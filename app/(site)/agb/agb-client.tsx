@@ -3,7 +3,7 @@
 import { useI18n } from '@/lib/i18n';
 import { brand } from '@/lib/content/brand';
 import { COMPANY } from '@/lib/legal/company';
-import { BOOKING_TERMS_DOCUMENTS, CANCELLATION_POLICIES, WITHDRAWAL_NOTICES, latest } from '@/lib/legal/booking-terms';
+import { BOOKING_TERMS_DOCUMENTS, CANCELLATION_POLICIES, WITHDRAWAL_NOTICES, inForce } from '@/lib/legal/booking-terms';
 import { LegalPage, LegalSection, Pending, PendingTerms } from '@/components/legal/legal-page';
 
 /**
@@ -33,8 +33,8 @@ export default function AGBClient() {
   const pending = de
     ? 'Die verbindlichen Konditionen werden vor Veröffentlichung ergänzt und rechtlich geprüft.'
     : 'The binding terms will be completed and legally reviewed before publication.';
-  const cancellation = latest(CANCELLATION_POLICIES);
-  const withdrawal = latest(WITHDRAWAL_NOTICES);
+  const cancellation = inForce(CANCELLATION_POLICIES);
+  const withdrawal = inForce(WITHDRAWAL_NOTICES);
   const party = COMPANY.street && COMPANY.postalCode && COMPANY.city
     ? `${COMPANY.legalName}, ${COMPANY.street}, ${COMPANY.postalCode} ${COMPANY.city}`
     : null;
@@ -47,7 +47,7 @@ export default function AGBClient() {
           ? `Grundlage für Anfragen und Aufenthalte bei ${brand.name}.`
           : `The basis for enquiries and stays with ${brand.name}.`
       }
-      reviewed={latest(BOOKING_TERMS_DOCUMENTS) !== null}
+      reviewed={inForce(BOOKING_TERMS_DOCUMENTS) !== null}
     >
       <LegalSection heading={de ? '1. Geltungsbereich' : '1. Scope'}>
         <p>

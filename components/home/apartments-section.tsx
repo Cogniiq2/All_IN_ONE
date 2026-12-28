@@ -64,8 +64,8 @@ export function ApartmentsSection() {
           }
           lede={
             de
-              ? `${perStreetSentence}. Alle gehören unserer Familie und werden von uns selbst betreut. Tippen Sie auf eine Wohnung, um sie im Detail zu sehen — buchbare Apartments buchen Sie direkt von dort aus.`
-              : `${perStreetSentence}. All belong to our family and are looked after by us. Tap an apartment to see it in detail — bookable apartments are booked straight from there.`
+              ? `${perStreetSentence}. Alle gehören unserer Familie und werden von uns selbst betreut. Tippen Sie auf eine Wohnung, um sie im Detail zu sehen — von dort aus fragen Sie Ihren Zeitraum direkt an.`
+              : `${perStreetSentence}. All belong to our family and are looked after by us. Tap an apartment to see it in detail — and enquire about your dates straight from there.`
           }
         />
 

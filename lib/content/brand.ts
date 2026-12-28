@@ -71,16 +71,6 @@ export const contact = {
  * instance. No webhook address or credential is ever in the browser.
  */
 
-/**
- * Hard guard for this staging implementation.
- *
- * The previous frontend could open a live Stripe or PayPal checkout with no
- * availability source behind it. Payment is disabled at the frontend level
- * until a real availability system exists; the enquiry flow replaces it.
- * The external Stripe / PayPal / n8n payment configuration itself was not
- * touched.
- */
-export const PAYMENT_ENABLED = false as const;
 
 /**
  * Languages the interface genuinely supports today. The previous site

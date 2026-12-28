@@ -7,6 +7,7 @@ import { SUCCESS_SCENES } from '@/lib/content/success';
 import { readReceipt } from '@/lib/success/receipt';
 import { SuccessExperience, SuccessStage } from '@/components/success/success-experience';
 import { CtaLink, label } from '@/components/ui-kit/cta';
+import { stayWords } from '@/lib/content/stay-path';
 
 type PrivilegesScene = 'privileges-check-inbox' | 'privileges-welcome' | 'privileges-unsubscribed';
 
@@ -30,7 +31,7 @@ export function PrivilegesSuccess({ scene }: { scene: PrivilegesScene }) {
   const actions =
     scene === 'privileges-welcome' ? (
       <>
-        <CtaLink href="/apartments" invert withArrow>{label('bookNow', locale)}</CtaLink>
+        <CtaLink href="/apartments" invert withArrow>{stayWords().cta[locale]}</CtaLink>
         <CtaLink href="/bayreuth-2026" variant="secondary" invert>{label('discoverBayreuth', locale)}</CtaLink>
       </>
     ) : scene === 'privileges-check-inbox' ? (

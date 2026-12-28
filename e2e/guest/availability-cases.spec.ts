@@ -105,8 +105,8 @@ test('G16 · a residence without a connected source takes the enquiry path: a re
   await next(page);
   await fillContact(page);
   await next(page);
-  await expect(page.getByRole('button', { name: 'Buchung anfragen' })).toBeVisible();
-  await page.getByRole('button', { name: 'Buchung anfragen' }).click();
+  await expect(page.getByRole('button', { name: 'Anfrage senden' })).toBeVisible();
+  await page.getByRole('button', { name: 'Anfrage senden' }).click();
   await expect(page.getByRole('heading', { name: 'Ihre Buchungsanfrage ist bei uns' })).toBeVisible();
   expect(calls.length).toBe(1);
   expect(calls[0].type).toBe('booking-request');
@@ -120,7 +120,7 @@ test('G17 · a residence in preparation only offers "Informiert werden" — no d
   const calls: any[] = [];
   await stubEnquiryEndpoint(page, calls);
   await page.goto('/apartments/opernstrasse-i');
-  await expect(page.getByRole('button', { name: 'Jetzt buchen' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Direkt anfragen' })).toHaveCount(0);
   const notify = page.getByRole('button', { name: /Informiert werden|Benachrichtigen/ }).first();
   await expect(notify).toBeVisible();
   await notify.click();

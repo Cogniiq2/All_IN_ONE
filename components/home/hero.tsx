@@ -13,6 +13,7 @@ import { BrandArtMask, Wordmark } from '@/components/brand/logo';
 import { CtaLink, label } from '@/components/ui-kit/cta';
 import { BookingTrustBadge } from '@/components/ui-kit/booking-trust';
 import { hasBookingTrust } from '@/lib/content/booking-trust';
+import { stayWords } from '@/lib/content/stay-path';
 
 /**
  * The signature entrance.
@@ -211,7 +212,7 @@ export function Hero() {
               same page, so the two are not two buttons to one destination.
             */}
             <CtaLink href="/apartments" invert withArrow>
-              {label('bookNow', locale)}
+              {stayWords().cta[locale]}
             </CtaLink>
             <CtaLink href="#apartments" variant="secondary" invert>
               {label('exploreApartments', locale)}

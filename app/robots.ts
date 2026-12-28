@@ -18,17 +18,16 @@ export default function robots(): MetadataRoute.Robots {
         // this application; the database permissions are the real control and
         // are handled in supabase/migrations/.
         //
-        // The two entries below are about crawl budget and nothing else. The
-        // booking API answers only POSTs and authenticated reads, and
-        // /booking/return is a transactional page carrying a reservation
-        // reference in its query string — it also sends `noindex` in its own
-        // metadata, which is what actually keeps it out of an index.
+        // The booking API answers only POSTs and authenticated reads: crawl
+        // budget, nothing else. /booking/* and /thank-you/* are deliberately NOT
+        // listed: they answer `noindex` (page metadata and X-Robots-Tag), which
+        // a crawler can only obey if it may fetch the page.
         //
-        // /atelier/tickets/ is the same case as /booking/return: each URL
+        // /atelier/tickets/ is different: each URL
         // carries a signed per-order token. The page sends noindex (meta and
         // X-Robots-Tag) itself; the Disallow keeps crawlers from fetching
         // token URLs at all if one ever leaks into a public place.
-        disallow: ['/api/', '/booking/return', '/atelier/tickets/'],
+        disallow: ['/api/', '/atelier/tickets/'],
       },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,

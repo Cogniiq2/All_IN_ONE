@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { ApartmentsClient } from './apartments-client';
-import { SITE_URL } from '@/lib/content/brand';
+import { pageMetadata } from '@/lib/content/page-metadata';
 import { apartments, bookableApartments } from '@/lib/content/apartments';
 
 /**
@@ -13,14 +13,14 @@ import { apartments, bookableApartments } from '@/lib/content/apartments';
 const bookable = bookableApartments().length;
 const inPreparation = apartments.length - bookable;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Apartments in Bayreuth',
   description:
     `${bookable} familiengeführte Apartments in der Bayreuther Innenstadt` +
     (inPreparation > 0 ? `, ${inPreparation} weitere in Vorbereitung` : '') +
-    '. Direkt buchen, persönlich bestätigt.',
-  alternates: { canonical: `${SITE_URL}/apartments` },
-};
+    '. Direkt anfragen, persönlich bestätigt.',
+  path: '/apartments',
+});
 
 export default function ApartmentsPage() {
   return <ApartmentsClient />;

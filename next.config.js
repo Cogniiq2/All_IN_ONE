@@ -118,6 +118,22 @@ const nextConfig = {
         ],
       },
       {
+        // Browsers ignore this over plain http, so local work is unaffected. No
+        // includeSubDomains and no preload: the apex speaks for itself only.
+        source: '/:path*',
+        headers: [{ key: 'Strict-Transport-Security', value: 'max-age=31536000' }],
+      },
+      ...['/booking/:path*', '/thank-you/:path*', '/guest/:path*'].map((source) => ({
+        // One guest's page: never stored by a cache, never indexed, and its
+        // reference never handed to another site.
+        source,
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-store, max-age=0' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+          { key: 'Referrer-Policy', value: 'same-origin' },
+        ],
+      })),
+      {
         // Booking and internal answers are per-guest and per-moment.
         source: '/api/:path*',
         headers: [{ key: 'Cache-Control', value: 'no-store, max-age=0' }],

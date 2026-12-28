@@ -9,6 +9,7 @@ import { EnquiryButton } from '@/components/enquiry/enquiry-button';
 import { label } from '@/components/ui-kit/cta';
 import { LocationCards } from '@/components/contact/location-cards';
 import { GeneralQuestionForm } from '@/components/contact/general-question-form';
+import { stayWords } from '@/lib/content/stay-path';
 
 /**
  * Contact.
@@ -37,7 +38,7 @@ export default function ContactClient() {
   const channels = [
     {
       icon: Send,
-      title: de ? 'Direkt buchen' : 'Book directly',
+      title: stayWords().cta[locale],
       body: de
         ? 'Der direkteste Weg: Zeitraum, Personenzahl, fertig. Verfügbarkeit und Preis bestätigen wir persönlich.'
         : 'The most direct route: dates, number of guests, done. We confirm availability and price personally.',
@@ -45,7 +46,7 @@ export default function ContactClient() {
       // it hands the visitor the apartments rather than opening a form.
       action: (
         <Link href="/apartments" className="link-quiet">
-          {label('bookNow', locale)}
+          {stayWords().cta[locale]}
         </Link>
       ),
     },

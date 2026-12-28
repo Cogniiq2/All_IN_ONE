@@ -79,6 +79,16 @@ export default function BookingReturnClient() {
   const stripeReturn = params?.get('provider') === 'stripe' && params?.get('redirect_status') === 'succeeded';
   const valid = isBookingReference(reference);
 
+  // Stripe appends its client secret to the return address. Nothing here needs
+  // it, so it does not stay in the address bar, the history or a shared link.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const extra = ['payment_intent', 'payment_intent_client_secret'].filter((key) => url.searchParams.has(key));
+    if (extra.length === 0) return;
+    extra.forEach((key) => url.searchParams.delete(key));
+    window.history.replaceState(window.history.state, '', url);
+  }, []);
+
   const [booking, setBooking] = useState<BookingIntentView | null>(null);
   const [loading, setLoading] = useState(valid);
   const [failed, setFailed] = useState(false);
@@ -150,14 +160,21 @@ export default function BookingReturnClient() {
     return 'settling' as const;
   }, [valid, failed, loading, booking]);
 
+  // "Nothing has been charged" is only said when no money ever moved: a booking
+  // that was paid and then cancelled lands here too.
+  const moneyMoved = booking !== null && ['refunded', 'partially_refunded', 'disputed'].includes(booking.paymentStatus);
+
   return (
     <Section>
       <div className="container-narrow text-center">
         <Mark state={state} />
 
         <p className="eyebrow mt-8">{brand.name}</p>
-        <h1 className="display-2 mt-4">{heading(state, de, cancelled)}</h1>
-        <p className="lede mx-auto mt-5">{body(state, de, cancelled)}</p>
+        {/* The page answers by itself when the payment clears: say so aloud. */}
+        <div role="status" aria-live="polite">
+          <h1 className="display-2 mt-4">{heading(state, de, cancelled)}</h1>
+          <p className="lede mx-auto mt-5">{body(state, de, cancelled, moneyMoved)}</p>
+        </div>
 
         {/*
           The stay, but only once the backend has actually described it. It is
@@ -237,7 +254,7 @@ function heading(state: string, de: boolean, cancelled: boolean): string {
   return de ? 'Wir konnten diese Buchung nicht finden' : 'We could not find this booking';
 }
 
-function body(state: string, de: boolean, cancelled: boolean): string {
+function body(state: string, de: boolean, cancelled: boolean, moneyMoved: boolean): string {
   if (state === 'confirmed') {
     return de
       ? 'Alle Anreisedetails schicken wir Ihnen per E-Mail. Ihre Referenz gilt als Reservierungsnummer.'
@@ -251,6 +268,11 @@ function body(state: string, de: boolean, cancelled: boolean): string {
     return de
       ? 'Ihre Zahlung wird noch vom Zahlungsdienst bestätigt. Sobald sie angekommen ist, erhalten Sie Ihre Bestätigung per E-Mail — Sie müssen hier nichts weiter tun.'
       : 'Your payment is still being confirmed by the payment provider. As soon as it arrives you will receive your confirmation by email — there is nothing further to do here.';
+  }
+  if (moneyMoved) {
+    return de
+      ? 'Diese Buchung besteht nicht mehr. Zur Rückzahlung melden wir uns per E-Mail; bei Fragen erreichen Sie uns direkt.'
+      : 'This booking no longer exists. We will write to you by email about the refund; if you have questions, contact us directly.';
   }
   if (state === 'failed' || state === 'stopped') {
     return cancelled

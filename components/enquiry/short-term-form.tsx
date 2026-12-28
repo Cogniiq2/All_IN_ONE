@@ -10,7 +10,7 @@
  * they liked. No availability source exists anywhere in this project (see
  * lib/booking/availability.ts), so that flow could confirm and charge for a
  * week already sold on another platform. Payment is therefore not reachable
- * from the frontend (see PAYMENT_ENABLED in lib/content/brand.ts). The Stripe,
+ * from the frontend. The Stripe,
  * PayPal and n8n configuration itself was not modified — only the frontend
  * path into it was removed.
  *

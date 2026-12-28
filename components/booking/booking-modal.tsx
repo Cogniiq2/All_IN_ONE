@@ -688,7 +688,7 @@ export function BookingModal() {
   // "Informiert werden", which is a note, not a reservation.
   const title = upcoming
     ? de ? 'Informiert werden' : 'Keep me posted'
-    : de ? 'Buchung' : 'Booking';
+    : bookable ? (de ? 'Buchung' : 'Booking') : de ? 'Anfrage' : 'Enquiry';
 
   return (
     <DialogModal
@@ -911,7 +911,7 @@ export function BookingModal() {
                         ? <Sending />
                         : bookable
                         ? ORDER_BUTTON_LABEL[locale]
-                        : de ? 'Buchung anfragen' : 'Request booking'}
+                        : de ? 'Anfrage senden' : 'Send enquiry'}
                     </CtaButton>
                   )}
                 </div>

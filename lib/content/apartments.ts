@@ -562,12 +562,13 @@ export const commercialUnits: CommercialUnit[] = [
 export const rentalUnits: RentalUnit[] = [...apartments, ...commercialUnits];
 
 export const STATUS_LABEL: Record<ApartmentStatus, Localized> = {
-  available: { de: 'Buchbar', en: 'Available' },
+  // Whether it is booked online or enquired about: stayWords().status.
+  available: { de: 'Auf Anfrage', en: 'On request' },
   'in-preparation': { de: 'In Vorbereitung', en: 'In preparation' },
 };
 
 /**
- * Status wording for the rental side. "Buchbar" would be actively wrong there:
+ * Status wording for the rental side. "Auf Anfrage" would say too little there:
  * nothing on /mieten is bookable, it is let under a contract.
  */
 export const LETTING_STATUS_LABEL: Record<UnitStatus, Localized> = {

@@ -628,7 +628,10 @@ async function resolveUncertainPayment(intent: IntentRecord, logger: BookingLogg
   // as a blind retry: PayPal has been READ and says no money moved.
   const captureKey = operationKey.paymentCapture(provider, intent.paymentOrderId);
   const captureOp = await findOperation(captureKey);
-  if (captureOp && (captureOp.outcome === 'outcome_unknown' || captureOp.outcome === 'in_flight')) {
+  // The same for a capture that WAS accepted and declined afterwards: until its
+  // record says so, the lease check reads it as money we forgot to write down.
+  const refused = order.state === 'denied' || order.state === 'cancelled';
+  if (captureOp && (captureOp.outcome === 'outcome_unknown' || captureOp.outcome === 'in_flight' || (refused && captureOp.outcome !== 'failed'))) {
     await completeOperation(captureKey, 'failed', undefined, `provider read: order is ${order.state}`);
   }
   // The create that produced this order: keyed by its attempt since #16, by

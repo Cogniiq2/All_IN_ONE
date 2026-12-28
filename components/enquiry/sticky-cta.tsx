@@ -22,6 +22,7 @@ import { contact } from '@/lib/content/brand';
 import { getApartment } from '@/lib/content/apartments';
 import { useUnitFlow } from '@/components/units/unit-flow-context';
 import { label } from '@/components/ui-kit/cta';
+import { stayWords } from '@/lib/content/stay-path';
 
 export function StickyEnquiryBar({ apartmentSlug }: { apartmentSlug?: string }) {
   const { locale } = useI18n();
@@ -56,7 +57,7 @@ export function StickyEnquiryBar({ apartmentSlug }: { apartmentSlug?: string }) 
           className="cta-primary flex-1"
           tabIndex={visible ? 0 : -1}
         >
-          {label('bookNow', locale)}
+          {stayWords(apartment?.slug).cta[locale]}
         </button>
         <a
           href={contact.whatsapp}

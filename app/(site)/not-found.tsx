@@ -37,7 +37,7 @@ export default function NotFound() {
         <div className="mt-10 flex flex-wrap justify-center gap-x-5 gap-y-2 text-[13px]">
           {[
             { href: '/', label: de ? 'Startseite' : 'Home' },
-            { href: '/book-direct', label: de ? 'Direkt anfragen' : 'Book direct' },
+            { href: '/book-direct', label: de ? 'Direkt anfragen' : 'Enquire directly' },
             { href: '/bayreuth-2026', label: 'Bayreuth' },
             { href: '/faq', label: de ? 'Häufige Fragen' : 'FAQ' },
             { href: '/contact', label: de ? 'Kontakt' : 'Contact' },

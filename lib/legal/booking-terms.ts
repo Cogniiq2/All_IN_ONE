@@ -45,6 +45,8 @@ export interface ApprovedText {
   approvedAt: string;
   /** Who approved it — a role, e.g. "Geschäftsführung, nach anwaltlicher Prüfung". */
   approvedBy: string;
+  /** Last ISO day the approval holds, when counsel limited it. */
+  validUntil?: string;
   text: Localized;
 }
 
@@ -67,6 +69,7 @@ export interface ApprovedDocument {
   version: string;
   approvedAt: string;
   approvedBy: string;
+  validUntil?: string;
   /** The site path the document is published at. */
   path: string;
 }
@@ -81,6 +84,7 @@ export interface PriceCompleteness {
   version: string;
   confirmedAt: string;
   confirmedBy: string;
+  validUntil?: string;
   /**
    * The sentence rendered under the total, e.g. "Gesamtpreis inkl. gesetzlicher
    * Umsatzsteuer und Endreinigung". Its content is a tax and pricing decision
@@ -210,9 +214,48 @@ export function parseAcceptedVersions(value: unknown): AcceptedTermsVersions | n
   return out as AcceptedTermsVersions;
 }
 
-/** The newest record in a registry — the one in force. */
-export function latest<T>(registry: readonly T[]): T | null {
-  return registry.length > 0 ? registry[registry.length - 1] : null;
+/** What an approval must say to count: which version, when, and by whom. */
+interface Approval {
+  version: string;
+  approvedAt?: string;
+  approvedBy?: string;
+  confirmedAt?: string;
+  confirmedBy?: string;
+  validUntil?: string;
+}
+
+const isoDay = (value: string | undefined): string | null => {
+  const day = value?.trim() ?? '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const parsed = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day ? day : null;
+};
+
+/**
+ * The record in force today: signed, dated, not in the future, not expired. The
+ * newest approval wins, whatever the order in the file.
+ *
+ * Adding a record is not approving it. A draft without a date or a name, an
+ * approval that starts next month and one whose `validUntil` has passed are all
+ * skipped; if nothing is left the gate is shut. Two records with the same
+ * version make the guest's stored evidence ambiguous, so neither counts.
+ */
+export function inForce<T extends Approval>(registry: readonly T[], now: Date = new Date()): T | null {
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(now);
+  let best: { record: T; day: string } | null = null;
+  for (const record of registry) {
+    const day = isoDay(record.approvedAt ?? record.confirmedAt);
+    if (!day || day > today) continue;
+    if (!(record.approvedBy ?? record.confirmedBy)?.trim()) continue;
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(record.version) || record.version === 'test-fixture') continue;
+    if (record.validUntil !== undefined) {
+      const until = isoDay(record.validUntil);
+      if (!until || until < today) continue;
+    }
+    if (registry.filter((other) => other.version === record.version).length > 1) continue;
+    if (!best || day >= best.day) best = { record, day };
+  }
+  return best?.record ?? null;
 }
 
 /** A cancellation policy by version, for the confirmation email and for audit. */
