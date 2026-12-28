@@ -1,5 +1,9 @@
 # PayPal sandbox — the end-to-end run
 
+> **Run the payment cases with `scripts/sandbox-harness.mjs`** (`docs/release/proof-checklist.md`), not
+> on the staging Worker: there each case would hold real nights at Beds24. The case table below stays
+> valid; the staging setup in §0 applies only to the one supervised live test.
+
 **Not executed.** Every step below uses sandbox credentials only and touches
 no live account. It needs your PayPal Developer account and a staging
 deployment; nothing in this repository can run it unattended.

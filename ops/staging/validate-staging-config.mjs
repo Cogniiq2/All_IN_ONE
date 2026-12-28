@@ -78,7 +78,9 @@ mustBeUnset('ADMIN_PREVIEW_EMAIL', 'preview-only credential');
 mustBeUnset('ADMIN_PREVIEW_PASSWORD', 'preview-only credential');
 mustBeUnset('ADMIN_DEV_FIXTURES', 'fixtures are for local development only');
 mustNotBeTrue('PAYMENT_REFUND_EXECUTION_ENABLED', 'refund execution is unproven; staging records refund decisions and sends nothing');
-mustNotBeTrue('OPERATOR_PAID_CANCELLATION_ENABLED', 'paid-cancellation on the live Beds24 account is not proven');
+// wrangler.jsonc sets this true on staging, by the owners' approval, for the one supervised live test
+// (docs/staging-live-test.md §1). Outside that test the refusal below is the wanted answer.
+mustNotBeTrue('OPERATOR_PAID_CANCELLATION_ENABLED', 'paid-cancellation on the live Beds24 account is not proven; allowed only for the approved test in docs/staging-live-test.md');
 mustBeUnset('MESSAGING_TEST_COMPLETIONS_ALLOWED', 'set it only for a messaging rehearsal and remove it afterwards');
 
 for (const name of ['BEDS24_REFRESH_TOKEN', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_ANON_KEY',
