@@ -388,7 +388,7 @@ begin
   perform t_assert((r->>'review')::int = 1, 'review fires the day after departure');
   r := bolagio_emit_guest_events(3, 1, 14, '2026-05-30T08:00:00Z');
   perform t_assert((r->>'review')::int = 0, 'nothing fires twice');
-  perform t_assert((select count(*) from bolagio_outbox_events where reference='BLG-DST001' and event_type like 'guest.%' or (reference='BLG-DST001' and event_type='review.requested')) = 4,
+  perform t_assert((select count(*) from bolagio_outbox_events where reference='BLG-DST001' and event_type like 'guest.%\_ready' or (reference='BLG-DST001' and event_type='review.requested')) = 4,
     'exactly four guest events over the whole stay');
 
   -- Per-unit timing: Schulstraße II with a 7-day pre-arrival notice.

@@ -298,6 +298,32 @@ begin
 end $$;
 
 \echo ''
+\echo '── 20261228: guest mail and payment recovery (verified when applied) ──'
+do $$
+declare fn text;
+begin
+  if to_regprocedure('public.bolagio_record_dispute(uuid,text,text,text,integer,text,text)') is null then
+    raise notice 'info — 20261228 20261228120000_guest_mail_and_payment_recovery not applied: its assertions skipped';
+    return;
+  end if;
+  foreach fn in array array['bolagio_queue_guest_mail_event()', 'bolagio_defer_outbox_event(uuid,text,timestamptz,text)',
+    'bolagio_settle_unconfirmed_deliveries()', 'bolagio_record_external_refund(uuid,text,integer,text,text)',
+    'bolagio_record_dispute(uuid,text,text,text,integer,text,text)', 'bolagio_record_incident_page(uuid,timestamptz)',
+    'bolagio_store_paypal_fees(integer)'] loop
+    perform pg_temp.v_assert(has_function_privilege('service_role', 'public.' || fn, 'execute')
+      and not has_function_privilege('anon', 'public.' || fn, 'execute') and not has_function_privilege('authenticated', 'public.' || fn, 'execute'),
+      '20261228 ' || fn || ': service_role only');
+  end loop;
+  perform pg_temp.v_assert(exists (select 1 from pg_trigger where tgname = 'bolagio_booking_intents_guest_mail' and tgrelid = 'public.bolagio_booking_intents'::regclass), '20261228 guest mail events are queued with the change');
+  -- #17 re-applied AFTER #18 would silently restore the older bodies.
+  perform pg_temp.v_assert(pg_get_functiondef('public.bolagio_record_refund_outcome(uuid,text,text,integer,text,text,text)'::regprocedure) like '%EXTERNAL_REFUND_ALREADY_RECORDED%'
+    and pg_get_functiondef('public.bolagio_requeue_message_delivery(uuid,text)'::regprocedure) like '%bolagio_outbox_events%', '20261228 is the last migration that defined its functions (re-apply it after #17)');
+  perform pg_temp.v_assert(pg_get_functiondef('public.bolagio_begin_refund(uuid,text)'::regprocedure) like '%PAYMENT_DISPUTED%', '20261228 no refund while a dispute is open');
+  perform pg_temp.v_assert(pg_get_constraintdef((select oid from pg_constraint where conname = 'bolagio_scheduler_runs_job_check')) like '%hold_sweep%', '20261228 the hold sweep has a heartbeat');
+  perform pg_temp.v_assert(not exists (select 1 from bolagio_booking_intents where paid_amount_cents is not null and refunded_amount_cents + external_refunded_cents > paid_amount_cents), '20261228 no booking has been refunded more than was paid');
+end $$;
+
+\echo ''
 \echo '── Operational snapshot (informational) ────────────────────────────────'
 select * from bolagio_ops_queues order by 1,2;
 select job, ok, finished_at, error from bolagio_scheduler_status order by job;

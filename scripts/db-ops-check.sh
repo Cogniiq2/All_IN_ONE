@@ -2,7 +2,7 @@
 # ════════════════════════════════════════════════════════════════════════════
 # Prove the operations SQL on a throwaway cluster:
 #   preflight (empty) → apply all → verify → per-migration rollback / re-apply cycles
-#   (20260926 … 20261014, 20261217, then 20260922 … 20260920) → verify
+#   (20260926 … 20261014, 20261217, 20261228, then 20260922 … 20260920) → verify
 #
 # Same cluster handling as scripts/db-test.sh. Nothing here touches a real
 # project unless DATABASE_URL points at one — and even then it works in a
@@ -107,6 +107,27 @@ psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261217120000_operati
 R=$(psql "$TEST" -Atc "select case when (select created from bolagio_enquiry_record('{\"division\":\"residences\",\"kind\":\"stay-enquiry\",\"name\":\"Ops Check\",\"email\":\"ops@example.invalid\",\"dedupe_key\":\"ops-check-rollback-1\"}'::jsonb)) = false then 'ok — re-applied 20261217 finds the kept enquiry (no duplicate)' else 'ERROR: re-apply lost the kept enquiry' end;")
 echo "$R"; case "$R" in ok*) ;; *) exit 1 ;; esac
 psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/ops/verify.sql 2>&1 | grep -E "FAILED|passed" | tail -1
+echo "── apply 20261228 (guest mail and payment recovery); roll it back losslessly and re-apply it twice ──"
+psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261228120000_guest_mail_and_payment_recovery.sql >/dev/null 2>&1
+psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/ops/verify.sql 2>&1 | grep -E "20261228|FAILED|passed" | tail -2
+# A recorded dashboard refund has to survive the rollback.
+psql "$TEST" -v ON_ERROR_STOP=1 -q -c "insert into bolagio_scheduler_runs (job, started_at, finished_at, ok) values ('hold_sweep', now(), now(), true);"
+psql "$TEST" -1 -v ON_ERROR_STOP=1 -q -f supabase/ops/rollback_20261228.sql
+R=$(psql "$TEST" -Atc "select case when to_regprocedure('bolagio_record_dispute(uuid,text,text,text,integer,text,text)') is null
+  and not exists (select 1 from pg_trigger where tgname = 'bolagio_booking_intents_guest_mail')
+  and pg_get_functiondef('bolagio_record_refund_outcome(uuid,text,text,integer,text,text,text)'::regprocedure) not like '%external_refunded_cents%'
+  and pg_get_functiondef('bolagio_begin_refund(uuid,text)'::regprocedure) not like '%PAYMENT_DISPUTED%'
+  and exists (select 1 from information_schema.columns where table_name = 'bolagio_booking_intents' and column_name = 'external_refunded_cents')
+  and exists (select 1 from bolagio_scheduler_runs where job = 'hold_sweep')
+  then 'ok — 20261228 rolled back: behaviour gone, records kept' else 'ERROR: 20261228 rollback incomplete or lossy' end;")
+echo "$R"; case "$R" in ok*) ;; *) exit 1 ;; esac
+psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/ops/verify.sql 2>&1 | grep -E "FAILED|passed" | tail -1
+psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261228120000_guest_mail_and_payment_recovery.sql >/dev/null 2>&1
+psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261228120000_guest_mail_and_payment_recovery.sql >/dev/null 2>&1
+psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/ops/verify.sql 2>&1 | grep -E "FAILED|passed" | tail -1
+# The older sections re-create checks narrower than #18's: remove its probe and roll it back first.
+psql "$TEST" -v ON_ERROR_STOP=1 -q -c "delete from bolagio_scheduler_runs where job = 'hold_sweep';"
+psql "$TEST" -1 -v ON_ERROR_STOP=1 -q -f supabase/ops/rollback_20261228.sql
 # 20261217 KEEPS its tables on rollback (records stay). The older sections below drop
 # bolagio_message_deliveries (20260921), which bolagio_mail_events references, so this
 # throwaway database deletes the kept tables by hand — the separately authorised step
@@ -155,6 +176,8 @@ psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261014120000_channel
 # Last: re-applying an older migration re-creates its functions without the pinned
 # search_path (I-02); #17 re-pins them, so it is always re-applied after them.
 psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261217120000_operations_platform.sql >/dev/null 2>&1
+# #18 replaces six functions of #3, #6, #16 and #17, so it comes after all of them.
+psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261228120000_guest_mail_and_payment_recovery.sql >/dev/null 2>&1
 echo "── verify again ──"
 psql "$TEST" -v ON_ERROR_STOP=1 -q -f supabase/ops/verify.sql 2>&1 | grep -E "FAILED|passed" | tail -1
 psql "$DATABASE_URL" -q -c "drop database if exists bolagio_ops_check;"

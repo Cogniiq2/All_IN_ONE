@@ -91,6 +91,7 @@ MIGRATIONS=(
   supabase/migrations/20261214120000_commercial_policies.sql
   supabase/migrations/20261215120000_payment_provider_neutrality.sql
   supabase/migrations/20261217120000_operations_platform.sql
+  supabase/migrations/20261228120000_guest_mail_and_payment_recovery.sql
 )
 
 admin_url() { echo "postgres://postgres@/postgres?host=$(realpath "$SOCK")&port=$PG_PORT"; }

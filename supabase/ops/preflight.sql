@@ -80,6 +80,10 @@ select 'operations_platform (20261217120000)' as migration,
        case when to_regprocedure('public.bolagio_enquiry_record(jsonb)') is not null
              and to_regclass('public.bolagio_ops_events') is not null
             then 'applied' else 'not applied' end as actual;
+select 'guest_mail_and_payment_recovery (20261228120000)' as migration,
+       case when to_regprocedure('public.bolagio_record_dispute(uuid,text,text,text,integer,text,text)') is not null
+             and to_regprocedure('public.bolagio_queue_guest_mail_event()') is not null
+            then 'applied' else 'not applied' end as actual;
 
 \echo ''
 \echo '── 4. Supabase migration history (if the CLI has been used) ────────────'

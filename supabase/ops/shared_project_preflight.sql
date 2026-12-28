@@ -33,6 +33,7 @@
 --   #15  20261214120000_commercial_policies            ← after #14 (one new table, two functions)
 --   #16  20261215120000_payment_provider_neutrality    ← after #15 (enum value, one table, finance checks/views)
 --   #17  20261217120000_operations_platform            ← after #16 (six tables, delivery columns, function fixes)
+--   #18  20261228120000_guest_mail_and_payment_recovery ← after #17 (one column, one trigger, seven functions, six replaced)
 --
 -- On ALL IN ONE (checked read-only 2026-09-26/27) #1–#11 are applied and #12
 -- is not. This script REQUIRES #1–#11 and reports #12 either way: it passes
@@ -99,7 +100,7 @@ end $$;
 -- (not even a temporary object) is created.
 do $$
 declare
-  r record; missing text := ''; gap text := ''; first_missing int := null; twelve boolean := false; thirteen boolean := false; fourteen boolean := false; fifteen boolean := false; sixteen boolean := false; seventeen boolean := false;
+  r record; missing text := ''; gap text := ''; first_missing int := null; twelve boolean := false; thirteen boolean := false; fourteen boolean := false; fifteen boolean := false; sixteen boolean := false; seventeen boolean := false; eighteen boolean := false;
 begin
   for r in
     select * from (values
@@ -127,7 +128,9 @@ begin
                                                        and to_regprocedure('public.bolagio_open_payment_attempt(uuid,bolagio_payment_provider,text)') is not null),
   -- #17's marker is a function its rollback removes: its tables are kept by the rollback.
   (17, '20261217120000_operations_platform',           to_regprocedure('public.bolagio_enquiry_record(jsonb)') is not null
-                                                       and to_regclass('public.bolagio_ops_events') is not null)
+                                                       and to_regclass('public.bolagio_ops_events') is not null),
+  (18, '20261228120000_guest_mail_and_payment_recovery', to_regprocedure('public.bolagio_record_dispute(uuid,text,text,text,integer,text,text)') is not null
+                                                       and to_regprocedure('public.bolagio_queue_guest_mail_event()') is not null)
 ) as c(n, migration, applied)
     order by n
   loop
@@ -142,6 +145,7 @@ begin
     if r.n = 15 then fifteen := r.applied; end if;
     if r.n = 16 then sixteen := r.applied; end if;
     if r.n = 17 then seventeen := r.applied; end if;
+    if r.n = 18 then eighteen := r.applied; end if;
   end loop;
   if gap <> '' then
     raise exception 'PREFLIGHT FAILED: the chain is out of order (%). Restore from backup or finish it by hand, in order.', gap;
@@ -179,6 +183,11 @@ begin
     raise notice 'ok — #17 operations platform applied (re-applying it is idempotent)';
   else
     raise notice 'info — #17 operations platform not applied: apply it after #16';
+  end if;
+  if eighteen then
+    raise notice 'ok — #18 guest mail and payment recovery applied (re-apply it after any re-apply of #17)';
+  else
+    raise notice 'info — #18 guest mail and payment recovery not applied: apply it after #17';
   end if;
 end $$;
 
@@ -561,7 +570,12 @@ declare
     'bolagio_claim_outbox_events_for(text,integer,integer,text[],text[])',
     'bolagio_claim_enquiry_deliveries(text,integer,integer,text[])', 'bolagio_enqueue_payment_fee_requests(integer)',
     'bolagio_claim_payment_fee_requests(text,integer,integer)', 'bolagio_record_payment_fee(jsonb)',
-    'bolagio_defer_payment_fee_request(text,text,boolean)'];
+    'bolagio_defer_payment_fee_request(text,text,boolean)',
+    -- #18
+    'bolagio_queue_guest_mail_event()', 'bolagio_defer_outbox_event(uuid,text,timestamp with time zone,text)',
+    'bolagio_settle_unconfirmed_deliveries()', 'bolagio_record_external_refund(uuid,text,integer,text,text)',
+    'bolagio_record_dispute(uuid,text,text,text,integer,text,text)', 'bolagio_record_incident_page(uuid,timestamp with time zone)',
+    'bolagio_store_paypal_fees(integer)'];
   r record; collisions text := ''; n_rel int := 0; n_type int := 0; n_fn int := 0;
 begin
   for r in

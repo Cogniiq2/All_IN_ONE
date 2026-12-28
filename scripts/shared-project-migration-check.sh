@@ -26,6 +26,8 @@
 #  12  #17 (20261217 operations platform): the same cycle; the rollback drops
 #      behaviour only and keeps enquiries, notes, incidents and deliveries
 #      byte-for-byte; re-apply finds them
+#  13  #18 (20261228 guest mail and payment recovery): the same cycle; the
+#      rollback keeps refund figures and settles unsent lifecycle events
 #   7  rollback_20260927 in one transaction → #1–#11 state again (preflight
 #      passes, verify refuses) → re-apply twice → verify passes → still no
 #      non-bolagio change
@@ -404,6 +406,35 @@ fingerprint > "$WORK/fp_17b.txt"
 diff -q "$WORK/fp_before.txt" "$WORK/fp_17b.txt" >/dev/null && pass "#17 rollback and re-apply touched nothing outside bolagio_" || { fail "#17 rollback/re-apply changed a non-bolagio object"; diff "$WORK/fp_before.txt" "$WORK/fp_17b.txt" | head; }
 got="$(psql "$T" -Atc "select count(*) from bolagio_reservations")"
 [ "$got" = "1" ] && pass "BoLaGio data survived #17 apply, rollback and re-apply" || fail "BoLaGio data changed across #17 ($got reservations)"
+
+echo "── 13. #18 (20261228 guest mail and payment recovery): apply, verify, roll back losslessly, re-apply ──"
+SEP18=supabase/migrations/20261228120000_guest_mail_and_payment_recovery.sql
+must_pass "the preflight passes before #18" supabase/ops/shared_project_preflight.sql
+grep -q "#18 guest mail and payment recovery not applied" "$WORK/out.txt" && pass "…and reports #18 not applied" || fail "it did not report #18 not applied"
+if psql "$T" -1 -v ON_ERROR_STOP=1 -q -f "$SEP18" > "$WORK/apply.txt" 2>&1; then pass "20261228 applied in one transaction"; else fail "20261228 did not apply"; cat "$WORK/apply.txt"; fi
+must_pass "the preflight passes after #18" supabase/ops/shared_project_preflight.sql
+grep -q "#18 guest mail and payment recovery applied" "$WORK/out.txt" && pass "…and reports #18 applied" || fail "it did not report #18 applied"
+must_pass "shared-project verify passes after #18" supabase/ops/shared_project_verify.sql
+grep -q "#18 bolagio_store_paypal_fees(integer): service_role only" "$WORK/out.txt" && pass "the #18 assertions ran" || fail "the #18 assertions did not run"
+fingerprint > "$WORK/fp_18.txt"
+diff -q "$WORK/fp_before.txt" "$WORK/fp_18.txt" >/dev/null && pass "#18 touched nothing outside bolagio_" || { fail "#18 changed a non-bolagio object"; diff "$WORK/fp_before.txt" "$WORK/fp_18.txt" | head; }
+# A dashboard refund and an unsent lifecycle event: the figure stays, the event is settled unsent.
+psql "$T" -q -v ON_ERROR_STOP=1 <<'SQL' >/dev/null
+update bolagio_booking_intents set external_refunded_cents = 1234 where id = (select id from bolagio_booking_intents order by created_at limit 1);
+insert into bolagio_outbox_events (event_type, reference) values ('guest.hold_expired', 'BLG-MIG018');
+SQL
+if psql "$T" -1 -v ON_ERROR_STOP=1 -q -f supabase/ops/rollback_20261228.sql > "$WORK/rb.txt" 2>&1; then pass "rollback_20261228 ran in one transaction"; else fail "rollback_20261228 failed"; cat "$WORK/rb.txt"; fi
+[ "$(psql "$T" -Atc "select (select count(*) from bolagio_booking_intents where external_refunded_cents = 1234) || ':' || (select status || ':' || coalesce(last_error,'') from bolagio_outbox_events where reference = 'BLG-MIG018')")" = "1:succeeded:settled unsent by rollback_20261228" ] \
+  && pass "the rollback kept the refund figure and settled the unsent event" || fail "the rollback lost a figure or left an event to be sent later"
+must_pass "after the #18 rollback the preflight passes" supabase/ops/shared_project_preflight.sql
+grep -q "#18 guest mail and payment recovery not applied" "$WORK/out.txt" && pass "…and reports #18 not applied again" || fail "rollback left #18 detectable"
+must_pass "the verify passes in the rolled-back state" supabase/ops/shared_project_verify.sql
+for i in 1 2; do
+  psql "$T" -1 -v ON_ERROR_STOP=1 -q -f "$SEP18" > "$WORK/apply.txt" 2>&1 && pass "re-apply $i of 20261228" || { fail "re-apply $i of 20261228 failed"; cat "$WORK/apply.txt"; }
+done
+must_pass "the verify passes after the #18 rollback and two re-applies" supabase/ops/shared_project_verify.sql
+fingerprint > "$WORK/fp_18b.txt"
+diff -q "$WORK/fp_before.txt" "$WORK/fp_18b.txt" >/dev/null && pass "#18 rollback and re-apply touched nothing outside bolagio_" || fail "#18 rollback/re-apply changed a non-bolagio object"
 
 rm -rf "$WORK"
 psql "$DATABASE_URL" -q -c "drop database if exists $DB;" >/dev/null 2>&1 || true

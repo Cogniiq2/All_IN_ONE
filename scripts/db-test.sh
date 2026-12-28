@@ -69,7 +69,8 @@ for f in supabase/migrations/20260916120000_booking_foundation.sql \
          supabase/migrations/20261014120000_channel_turnovers.sql \
          supabase/migrations/20261214120000_commercial_policies.sql \
          supabase/migrations/20261215120000_payment_provider_neutrality.sql \
-         supabase/migrations/20261217120000_operations_platform.sql; do
+         supabase/migrations/20261217120000_operations_platform.sql \
+         supabase/migrations/20261228120000_guest_mail_and_payment_recovery.sql; do
   echo "   $f"
   psql "$TEST" -v ON_ERROR_STOP=1 -q -f "$f" 2>&1 | grep -vE "NOTICE|^$" || true
 done
@@ -108,6 +109,10 @@ psql "$TEST" -v ON_ERROR_STOP=1 -f tests/sql/payment-attempts.sql 2>&1 \
 
 echo "── running the operations platform tests (#17) ──"
 psql "$TEST" -v ON_ERROR_STOP=1 -f tests/sql/operations-platform.sql 2>&1 \
+  | sed -n 's/^.*NOTICE:  //p; /════/p; s/^.*ERROR:/ERROR:/p'
+
+echo "── running the guest mail and payment recovery tests (#18) ──"
+psql "$TEST" -v ON_ERROR_STOP=1 -f tests/sql/guest-mail.sql 2>&1 \
   | sed -n 's/^.*NOTICE:  //p; /════/p; s/^.*ERROR:/ERROR:/p'
 
 echo "── running the concurrent race ──"
