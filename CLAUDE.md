@@ -117,6 +117,10 @@ npm run cf:deploy   # build + deploy to Cloudflare (the PREVIEW worker; producti
 npm test            # vitest
 npm run og:image    # re-render public/opengraph-image.png from scripts/og-image/design.tsx
 ./scripts/deploy-preview.sh [--check]  # free review Worker: sealed preflight, size budget, deploy, smoke test
+node scripts/release-preflight.mjs <dotenv> [--paid]   # what a release still lacks; names only, never values
+node scripts/sandbox-harness.mjs <keys outside the repo>  # PayPal/Stripe sandboxes, simulated Beds24, local database
+node scripts/config-matrix.mjs --write   # after adding an environment variable (tests/config-matrix.test.ts)
+./scripts/rehearse-core-cutover.sh       # move to a dedicated database, on synthetic data
 ./scripts/db-test.sh      # real Postgres: constraints, triggers, SKIP LOCKED, the race
 ./scripts/db-ops-check.sh # preflight → migrate → verify → rollback → re-apply
 ./scripts/atelier-db-test.sh  # Atelier DB: verify, security, race, admin, lossless rollbacks
@@ -233,7 +237,9 @@ Current state: a complete direct-booking engine exists (`lib/booking/`, `app/api
 `components/booking/`) — live Beds24 quote with the bedroom package mapped to its Beds24 offer
 (`lib/integrations/beds24/bedroom-pricing.ts`), inventory hold before payment, PayPal, verified
 finalization. It is SHUT: `DIRECT_BOOKING_ENABLED=false` on every environment and
-`bolagio_units.is_bookable=false`, so every guest takes the enquiry flow. The website never
+`bolagio_units.is_bookable=false`, so every guest takes the enquiry flow. The application sends guest
+mail itself once `BOLAGIO_GUEST_MAIL=app` (docs/guest-messaging.md); n8n is staff-only. What remains
+before sales, and where to resume: `docs/release/direct-booking-status.md`. The website never
 computes a price — Beds24 offers carry every rate, surcharge and bedroom difference
 (docs/beds24-contract.md §5). Do not switch either gate on
 without the owners; the pages' wording follows `ONLINE_BOOKING` in `lib/content/stay-path.ts`.

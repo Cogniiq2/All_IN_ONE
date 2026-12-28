@@ -7,6 +7,7 @@ that a lawyer, tax adviser or authority can answer something specific.
 Updated 23 Sep 2026. Background and sources: `docs/legal/compliance-register.md`.
 The wording to approve: `docs/legal/checkout-wording-for-approval.md`.
 The booking AGB brief: `docs/legal/agb-booking-draft.md`.
+**To send (German):** `docs/legal/lawyer-brief.md` and `docs/legal/tax-brief.md`.
 
 > **Source caveat.** The primary statute sites could not be reached from the
 > engineering environment. Citations were cross-checked through official and
@@ -24,7 +25,7 @@ The booking AGB brief: `docs/legal/agb-booking-draft.md`.
 
 | # | Issue | Blocks | Owner | Status |
 |---|---|---|---|---|
-| 1 | Company identity data (Impressum, checkout, privacy) | **Public launch** | GF | Open — shown as visible gaps |
+| 1 | Company identity data (Impressum, checkout, privacy) | **Public launch** | GF | **Complete since 8 Dec 2026** (`lib/legal/company.ts`); § 1 below is history |
 | 2 | Privacy notice: entities, regions, retention, Art. 28 contracts | **Public launch** | GF + DS | Open — draft published with gaps |
 | 3 | Art. 14 information for Booking.com / Airbnb guests | **Already applies today** | GF + DS | Open — operational |
 | 4 | § 36 VSBG statement | Public launch, if > 10 employees | GF | Open |

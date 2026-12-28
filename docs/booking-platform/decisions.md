@@ -48,7 +48,7 @@ Reference amounts are computed from the tariff observed through the read-only st
 |---|---|---|---|
 | D-12 | Approve the five checkout texts: cancellation policy, no-withdrawal notice (§ 312g (2) no. 9 BGB), booking AGB, privacy notice for bookings, price-completeness statement | All five registries empty in `lib/legal/booking-terms.ts`; drafts in `docs/legal/checkout-wording-for-approval.md` | open |
 | D-13 | Cancellation terms and refund rules (free until when, what is retained) | Not decided; the engine stores the accepted version per booking | open |
-| D-14 | Stripe as a processor in the privacy notice; data processing agreement | Listed in `lib/legal/processors.ts` as its own controller; entity, transfer basis and the role still to be confirmed (`docs/legal/lawyer-brief.md` §7) | open |
+| D-14 | Stripe as a processor in the privacy notice; data processing agreement | Listed in `lib/legal/processors.ts` as its own controller; entity, transfer basis and the role still to be confirmed (`docs/legal/lawyer-brief.md` §6) | open |
 | D-15 | VAT treatment: accommodation (7 %), any services, the direct/member reduction as a price reduction of accommodation; Bayreuth overnight tax applicability | Invoice issue gate blocks on review-required tax codes | open |
 | D-16 | Invoice timing (at booking, at check-out) and the issuer data (`INVOICE_*` secrets) | Issuer identity complete in `lib/legal/company.ts`; invoice secrets not set | open |
 
