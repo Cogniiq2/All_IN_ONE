@@ -25,5 +25,7 @@ test('G21 · on a phone the guest books and pays without horizontal overflow', a
   await approveAndReturn(page, orderId, true);
   await expect(page.getByRole('heading', { name: 'Ihre Buchung ist bestätigt' })).toBeVisible();
   await noOverflow(page);
+  // Next.js focuses the skip link after a navigation; only a keyboard user may see it.
+  expect((await page.locator('.skip-link').boundingBox())!.y).toBeLessThan(0);
   expect((await waitForIntent(reference, (r) => r.status === 'confirmed')).payment_status).toBe('paid');
 });

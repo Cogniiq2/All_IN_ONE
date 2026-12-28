@@ -702,7 +702,9 @@
     border-radius: var(--radius-md);
     transition: top 0.2s ease;
   }
-  .skip-link:focus {
+  /* -visible: after a client-side navigation Next.js focuses this first element
+     itself; it must not cover the logo for someone who tapped or clicked. */
+  .skip-link:focus-visible {
     top: 1rem;
   }
 
