@@ -23,7 +23,7 @@ branch `claude/bolagio-direct-booking-finish-9af1609`. Nothing is deployed, merg
 | Fees and settlement | missing fee could look like none | unknown stays unknown; PayPal fees stored | fee and finance tests | real statements |
 | Refunds and disputes made in the dashboard | partly | recorded from the provider's event, once | integration | PP-16, ST-09, ST-10 |
 | Refund started from Control | gated | unchanged: decision is recorded, money is moved by hand in the dashboard | gate tests | sandbox proof before the gate may go |
-| Guest mail | n8n, half built | the application, exactly once, eleven kinds, off by default | messaging tests, mail simulator | ML-01 to ML-06 |
+| Guest mail | n8n, half built | the application, exactly once, ten kinds (review requests stay suppressed), off by default | messaging tests, mail simulator | ML-01 to ML-06 |
 | Staff mail | n8n | unchanged, disabled exports, staff events only | `n8n-workflows`, build without a difference | import by owner |
 | Honest wording while closed | pages said "book" | "Direkt anfragen" from one list | G01, `config-matrix` | – |
 | Schulstraße II separate | mapped | books only its own room when opened | G01b | BD-01 for this property |
@@ -38,7 +38,18 @@ branch `claude/bolagio-direct-booking-finish-9af1609`. Nothing is deployed, merg
 
 ## Test runs on the final code
 
-RUNS
+| Check | Result |
+|---|---|
+| `npm run typecheck`, `npm run lint` | clean |
+| `npm test` | 3118 passed, 1 skipped (a tool that writes e-mail previews to disk) |
+| `npm run test:integration` | 201 passed, on real PostgreSQL with provider simulators |
+| `npm run test:db`, `test:db-ops`, both shared-project scripts, `rehearse-core-cutover.sh` | all passed |
+| `npm run test:e2e` | 56 passed, in Chromium with stand-ins for the PayPal and Stripe scripts |
+| `npm run cf:build` | builds; 2,803 KiB gzip of 3,072 allowed on the Free plan |
+| Compiled Worker, run locally as preview, as production with every switch on, as production without secrets | direct booking refused in all three; preview is noindex; unsigned calls refused or never processed |
+| 24 canary secrets in the build and the runs | in no built file, answer or application log |
+| `release-preflight.mjs --paid` on today's production settings | NOT READY, as it should be |
+| `npm run n8n:build` | no difference |
 
 `npm run test:beds24-write` and `npm run cf:deploy` were **not** run, as instructed.
 
