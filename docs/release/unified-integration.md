@@ -73,7 +73,7 @@ so the booking dialog shows the enquiry path, as visitors see it today. The open
 |---|---|---|
 | `claude/airbnb-channel-messages` `410f6da` | guest messages to Airbnb bookings through Beds24, a pricing coverage check, migration `20261216…` | own review; needs the correction in `branch-integration.md` first |
 | `claude/epic-rubin-lnv4re` `e44b109` | `tools/booking-confirmation/`: a printable confirmation (HTML and PDF), standalone | can follow as `feature/booking-confirmation-pdf`; take only its three commits of 27 December |
-| `claude/bolagio-context-review-f0aily` `8d7913e` | interaction polish from August, on an old state of the site | superseded in part; archive |
+| `claude/bolagio-context-review-f0aily` `8d7913e` | interaction polish from August, on an old state of the site; not in today's site (open pull request 3) | does not fit as it is; the owner decides whether any of it is wanted, then archive |
 | `claude/about-portfolio-section-047f4m` `a22cfc5` | first version of the portfolio section on /about | the site has a later one; archive |
 | `claude/bolagio-finance-tax-system` `8a09d7a` | two hand edits that shorten the shared-project SQL checks | do not merge; archive |
 | `claude/bolagio-cloudflare-preview` `b7b15aa` (today's **default branch**), three `beds24-*workflow*` branches | six raw portfolio PNGs (12 MB), an older read-only workflow | nothing needed; archive after the default branch is changed |
