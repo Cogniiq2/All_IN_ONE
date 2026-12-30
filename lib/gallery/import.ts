@@ -85,7 +85,7 @@ export const detailName = (id: string) => new RegExp(`^${id}-detail-\\d{2}\\.(jp
  * outside this set still shows, but in a fallback font — worth a warning so
  * the fonts can be rebuilt with Latin Extended-A before publication.
  */
-export const FONT_COVERAGE = /^[\u0020-\u007E\u00A0-\u00FF\u0131\u0152\u0153\u0192\u02BB\u02BC\u02C6\u02DA\u02DC\u2010-\u2027\u2030-\u203A\u2044\u20AC\u2116\u2122\u2190-\u2193\u2212\u2215\n\r\t]*$/;
+export const FONT_COVERAGE = /^[\u0020-\u007E\u00A0-\u00FF\u0106\u0107\u010C\u010D\u0110\u0111\u0131\u0152\u0153\u0160\u0161\u017D\u017E\u0192\u02BB\u02BC\u02C6\u02DA\u02DC\u2010-\u2027\u2030-\u203A\u2044\u20AC\u2116\u2122\u2190-\u2193\u2212\u2215\n\r\t]*$/;
 
 export function uncoveredCharacters(text: string): string[] {
   return Array.from(new Set(Array.from(text).filter((c) => !FONT_COVERAGE.test(c))));

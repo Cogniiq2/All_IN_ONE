@@ -145,9 +145,10 @@ describe('runImport', () => {
   });
 
   it('warns when a visible text needs characters the gallery fonts lack', () => {
-    const r = run([{ artwork_id: 'g26-001', title: 'Žuta kuća', description_de: 'Größe „Ä“ — 100 × 80 cm, 4.800 €' }]);
+    // Croatian letters (Č Ć Đ Š Ž) are in the subset since Milan Marin's register; Polish ł and Hungarian ő are not.
+    const r = run([{ artwork_id: 'g26-001', title: 'Žuta kuća — Łódź', description_de: 'Größe „Ä“ — 100 × 80 cm, 4.800 €, Győr' }]);
     const w = r.issues.filter((i) => i.level === 'warning').map((i) => i.message).join();
-    expect(w.match(/outside the gallery fonts: (.*?) — they/)?.[1]).toBe('Ž ć');
+    expect(w.match(/outside the gallery fonts: (.*?) — they/)?.[1]).toBe('Ł ź ő');
   });
 
   it('reads the currency, defaults to EUR, and refuses one that is not configured', () => {

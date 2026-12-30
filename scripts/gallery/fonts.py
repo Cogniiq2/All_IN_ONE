@@ -20,6 +20,9 @@ What it does — no outline is redrawn, nothing is restyled:
      files; the content import (lib/gallery/import.ts → FONT_COVERAGE) warns
      when a real title or text needs a character outside this set. If one
      does, add  + list(range(0x100, 0x180))  to UNICODES and rebuild.
+     Exception, added for the artist's biography and exhibition record (Grožnjan,
+     Novigrad, Sečovlje, Đakovo …): the Croatian / Bosnian / Slovenian letters
+     Č č Ć ć Đ đ Š š Ž ž — ten glyphs, ≈ 3 KB across the three files.
   3. Keeps every OpenType layout feature (kerning, ligatures, figures).
   4. Writes WOFF2 to app/(gallery)/gallery/fonts/.
 """
@@ -37,6 +40,8 @@ UNICODES = (
     + [0x0131, 0x0152, 0x0153, 0x0192, 0x02BB, 0x02BC, 0x02C6, 0x02DA, 0x02DC]
     + list(range(0x2010, 0x2028)) + list(range(0x2030, 0x203B)) + [0x2044, 0x20AC, 0x2116, 0x2122]
     + list(range(0x2190, 0x2194)) + [0x2212, 0x2215]
+    # Č č Ć ć Đ đ Š š Ž ž
+    + [0x010C, 0x010D, 0x0106, 0x0107, 0x0110, 0x0111, 0x0160, 0x0161, 0x017D, 0x017E]
 )
 
 FONTS = [

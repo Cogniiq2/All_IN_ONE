@@ -42,3 +42,14 @@ export function formatOpening(iso: string, locale: Locale): string {
   const time = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true }).format(d).replace(':00', '').replace(/\s/g, ' ');
   return `${day}, from ${time}`;
 }
+
+/** Before the opening it is announced; from the moment it has begun, it is history. */
+export function hasOpened(iso: string, now: Date = new Date()): boolean {
+  return now.getTime() >= new Date(iso).getTime();
+}
+
+/** "Eröffnet am 12. Dezember 2026" / "Opened on 12 December 2026" — Bayreuth time, no hour. */
+export function formatOpened(iso: string, locale: Locale): string {
+  const day = new Intl.DateTimeFormat(locale === 'de' ? 'de-DE' : 'en-GB', { timeZone: 'Europe/Berlin', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(iso));
+  return locale === 'de' ? `Eröffnet am ${day}` : `Opened on ${day}`;
+}

@@ -110,7 +110,13 @@ export function ArtworkView({ work: w, nav, basePath, preview = false }: Artwork
               <div>
                 <div className="g-label-number">
                   <span className="g-num" aria-hidden="true">{catalogueNumber(w.order)}</span>
-                  {w.artist && <span className="g-label">{w.artist.name}</span>}
+                  {w.artist &&
+                    (w.artist.profilePath ? (
+                      // The biography, with a way back to exactly this work (validated there against the exhibited ids).
+                      <Link href={`${w.artist.profilePath}?werk=${w.id}#biografie`} className="g-label g-artist-link">{w.artist.name}</Link>
+                    ) : (
+                      <span className="g-label">{w.artist.name}</span>
+                    ))}
                 </div>
                 <h1 id="g-work-title" className="g-title g-artwork-title">
                   <span className="g-sr">{catalogueNumber(w.order)} — </span>
@@ -204,6 +210,18 @@ export function ArtworkView({ work: w, nav, basePath, preview = false }: Artwork
               {e.curatorial && <p className="g-essay-credit">{tr(G.artwork.essayCredit)}</p>}
             </div>
           </section>
+        )}
+
+        {/* ── The artist, after the reading: a quiet way into his story ── */}
+        {w.artist?.profilePath && (
+          <aside className="g-artist-entry" aria-label={tr(G.artwork.aboutArtist)} data-reveal>
+            <span className="g-label g-label--quiet">{tr(G.artwork.aboutArtist)}</span>
+            <Link href={`${w.artist.profilePath}?werk=${w.id}`} className="g-link g-story-primary">
+              {w.artist.name}
+              <Arrow />
+            </Link>
+            <span className="g-small">{tr(G.artwork.aboutArtistLink)}</span>
+          </aside>
         )}
 
         {/* ── Further texts, only those that exist ──────────────────────── */}

@@ -43,7 +43,8 @@ export interface WorkCardVM {
 
 export interface WorkVM extends WorkCardVM {
   titleTranslation: Text | null;
-  artist: { id: string; name: string } | null;
+  /** `profilePath`: the artist's own page — only on the public exhibition, never in a preview. */
+  artist: { id: string; name: string; profilePath: string | null } | null;
   medium: Text | null;
   materials: Text | null;
   style: Text | null;
@@ -116,7 +117,7 @@ export function cardVM(a: Artwork, basePath: string): WorkCardVM {
 
 export function workVM(
   a: Artwork,
-  artist: { id: string; name: string } | undefined,
+  artist: { id: string; name: string; profilePath?: string } | undefined,
   basePath: string,
   environment: 'local' | 'preview' | 'staging' | 'production',
 ): WorkVM {
@@ -138,7 +139,7 @@ export function workVM(
   return {
     ...cardVM(a, basePath),
     titleTranslation: a.titleTranslation,
-    artist: artist ? { id: artist.id, name: artist.name } : null,
+    artist: artist ? { id: artist.id, name: artist.name, profilePath: basePath === '/gallery' ? (artist.profilePath ?? null) : null } : null,
     medium: a.medium,
     materials: a.materials,
     style: a.style,

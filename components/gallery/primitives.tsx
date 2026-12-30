@@ -45,6 +45,36 @@ export function ArtworkImg({
 }
 
 /**
+ * An artist's portrait: AVIF, then WebP, then JPEG — the same sizes in each format, the
+ * photograph's intrinsic size reserved so the layout never shifts. Never cropped by markup.
+ */
+export function PortraitImg({
+  portrait,
+  alt,
+  sizes,
+  className,
+  loading = 'lazy',
+  fetchPriority,
+}: {
+  portrait: { src: string; width: number; height: number; sources?: { avif: string; webp: string; jpeg: string } };
+  alt: string;
+  sizes: string;
+  className?: string;
+  loading?: 'eager' | 'lazy';
+  fetchPriority?: 'high' | 'low' | 'auto';
+}) {
+  const s = portrait.sources;
+  return (
+    <picture>
+      {s && <source type="image/avif" srcSet={s.avif} sizes={sizes} />}
+      {s && <source type="image/webp" srcSet={s.webp} sizes={sizes} />}
+      {/* eslint-disable-next-line @next/next/no-img-element -- images are unoptimized site-wide; the exact intrinsic size is set */}
+      <img className={className} src={portrait.src} srcSet={s?.jpeg} sizes={sizes} width={portrait.width} height={portrait.height} alt={alt} loading={loading} fetchPriority={fetchPriority} decoding="async" />
+    </picture>
+  );
+}
+
+/**
  * The gallery's name as a mark: the official logo when configured (lib/gallery/content.ts), else the
  * typographic wordmark. Rendered inside the existing `.g-wordmark` element, so size and placement
  * follow it. `decorative` when the surrounding link already carries the accessible name.
