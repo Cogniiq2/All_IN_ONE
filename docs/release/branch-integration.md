@@ -3,6 +3,9 @@
 Checked on 28 December 2026 by trial merges and a database rehearsal, both thrown away.
 Nothing was merged.
 
+**Since then (30 December 2026):** the gallery is merged. Current state, ancestry and the way to
+`main`: `docs/release/unified-integration.md`.
+
 | Branch | Tip | Result |
 |---|---|---|
 | `origin/main` | `7009c83` | merges cleanly. Not the base of this work |

@@ -42,6 +42,8 @@ app/                      App Router routes. Each route: page.tsx (server, metad
                           Never linked from the public site. See docs/admin-control.md.
     (control)/finance/    Finance & Tax operating system (docs/finance/*.md)
     (control)/atelier/    Atelier operations: evenings, door check-in, refunds, enquiries
+  (flight)/schulstrasse/  Schulstraße scroll flight (three.js, loaded in the browser only). PREVIEW:
+                          noindex, unlinked, outside the sitemap until the owners approve it.
   (site)/atelier/         BoLaGio Atelier (Drink & Paint with Galerie 26) — docs/atelier/
   globals.css             Design tokens (HSL custom properties) + base layer
   sitemap.ts, robots.ts, not-found.tsx (share image + icons are static files in public/, see SHARE_IMAGE / SITE_ICONS in lib/content/media.ts)
@@ -116,6 +118,7 @@ npm run cf:preview  # build + local worker preview
 npm run cf:deploy   # build + deploy to Cloudflare (the PREVIEW worker; production is --env production)
 npm test            # vitest
 npm run og:image    # re-render public/opengraph-image.png from scripts/og-image/design.tsx
+./scripts/local-preview.sh     # the whole site on http://127.0.0.1:8787, demonstration data, publishes nothing
 ./scripts/deploy-preview.sh [--check]  # free review Worker: sealed preflight, size budget, deploy, smoke test
 node scripts/release-preflight.mjs <dotenv> [--paid]   # what a release still lacks; names only, never values
 node scripts/sandbox-harness.mjs <keys outside the repo>  # PayPal/Stripe sandboxes, simulated Beds24, local database

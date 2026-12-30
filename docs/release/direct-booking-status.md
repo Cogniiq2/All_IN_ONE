@@ -2,6 +2,8 @@
 
 **Resume here.** Last update 28 December 2026. Base `9af1609` (`claude/bolagio-success-screens`),
 branch `claude/bolagio-direct-booking-finish-9af1609`. Nothing is deployed, merged or switched on.
+Since 30 December 2026 this work is part of `integration/bolagio-unified`
+(`docs/release/unified-integration.md`).
 
 | Question | Verdict |
 |---|---|

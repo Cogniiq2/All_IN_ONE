@@ -46,6 +46,8 @@
       // No per-version preview addresses: every uploaded version would otherwise answer on its
       // own <version>-bolagio-staging.*.workers.dev URL with staging's secrets and live Beds24.
       // The normal staging workers.dev address is unaffected (it is staging's only address).
+      // Takes effect with the next `wrangler deploy --env staging` (or the dashboard switch);
+      // `wrangler versions upload`, which branch builds run, only reads the setting.
       "preview_urls": false,
       // Live Beds24 against the real account, PayPal SANDBOX, labelled TEST
       // terms. Direct booking is OFF (owner decision, 16 Dec 2026: the Atelier
