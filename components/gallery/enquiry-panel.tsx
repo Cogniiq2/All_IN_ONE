@@ -66,6 +66,12 @@ export function EnquiryPanel({ open, onClose, work, preview = false }: { open: b
     }
   }, [open]);
 
+  // Leaving the page with the browser's Back button unmounts this without close():
+  // the scroll lock sits on <html> and would follow the visitor to every next page.
+  useEffect(() => () => {
+    document.documentElement.style.overflow = '';
+  }, []);
+
   const close = useCallback(() => {
     const d = dialog.current;
     setShown(false);

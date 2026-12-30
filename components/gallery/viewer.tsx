@@ -141,6 +141,12 @@ export function Viewer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  // Leaving the page with the browser's Back button unmounts this without close():
+  // the scroll lock sits on <html> and would follow the visitor to every next page.
+  useEffect(() => () => {
+    document.documentElement.style.overflow = '';
+  }, []);
+
   /* ── close ────────────────────────────────────────────────────────────── */
   const close = useCallback(() => {
     const d = dialog.current;
