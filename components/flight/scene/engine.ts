@@ -318,7 +318,8 @@ export class FlightEngine {
     this.renderer.render(this.scene, this.camera);
   }
 
-  dispose() {
+  /** `release` also ends the WebGL context; its canvas can then never draw again. */
+  dispose(release = false) {
     this.scene.traverse((node) => {
       if (node instanceof THREE.Mesh) {
         node.geometry.dispose();
@@ -327,5 +328,6 @@ export class FlightEngine {
     });
     this.textures.forEach((texture) => texture.dispose());
     this.renderer.dispose();
+    if (release) this.renderer.forceContextLoss();
   }
 }

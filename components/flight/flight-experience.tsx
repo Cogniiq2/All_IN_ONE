@@ -242,7 +242,10 @@ function Stop({ stop, live, locale }: { stop: FlightStop; live: boolean; locale:
 
 function supportsWebGL(): boolean {
   try {
-    return Boolean(document.createElement('canvas').getContext('webgl2'));
+    const gl = document.createElement('canvas').getContext('webgl2');
+    // Only a question: give the context back at once, browsers allow few of them.
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return Boolean(gl);
   } catch {
     return false;
   }
@@ -428,7 +431,7 @@ function fly({ root, stage, canvas, sheet, onDark, onChapter, onFail }: Flight):
       })
     )
     .then((made) => {
-      if (ended) return made.dispose();
+      if (ended) return made.dispose(!canvas.isConnected);
       engine = made;
       measure();
       rest();
@@ -444,7 +447,9 @@ function fly({ root, stage, canvas, sheet, onDark, onChapter, onFail }: Flight):
     window.removeEventListener('pointermove', onPointer);
     canvas.removeEventListener('webglcontextlost', onLost);
     observer.disconnect();
-    engine?.dispose();
+    // Off the page for good, the canvas gives its context back. Still on it (reduced
+    // motion switched on), it keeps the context: a lost one could not start again.
+    engine?.dispose(!canvas.isConnected);
     // Hand every element back to the stylesheet.
     const touched = [canvas, sheet, ink, ...intro, ...stops.flatMap((s) => [s.section, s.picture, s.others, ...s.panels])];
     for (const el of touched) el.removeAttribute('style');
